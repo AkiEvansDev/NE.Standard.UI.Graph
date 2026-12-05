@@ -2,21 +2,29 @@
 // touches several parts at once, which an op log would have to stay correct through.
 
 const DefaultDepth = 100;
+const CompactCommitThreshold = 64;
+const MaxPendingCommits = 512;
+
+type HistoryEntry = {
+    snapshot: string;
+    version: number;
+};
 
 export class DocumentHistory<TDocument> {
     private readonly read: (value: unknown) => TDocument;
     private readonly depth: number;
-    private readonly past: string[] = [];
-    private readonly future: string[] = [];
+    private readonly past: HistoryEntry[] = [];
+    private readonly future: HistoryEntry[] = [];
+    private readonly commits: ((document: unknown) => void)[] = [];
     private present: string;
-    private saved: string;
+    private saved: HistoryEntry;
 
     public constructor(document: TDocument, read: (value: unknown) => TDocument, depth: number = DefaultDepth) {
         this.read = read;
         this.depth = depth;
         this.present = JSON.stringify(document);
         // What was loaded is what is saved: the canvas is clean until the viewer edits it.
-        this.saved = this.present;
+        this.saved = { snapshot: this.present, version: 0 };
     }
 
     public get canUndo(): boolean {
@@ -29,7 +37,7 @@ export class DocumentHistory<TDocument> {
 
     /** Whether anything has been recorded since the last `markSaved`. */
     public get dirty(): boolean {
-        return this.present !== this.saved;
+        return this.present !== this.materialize(this.saved);
     }
 
     /** Serialized snapshot of the present step, so callers can compare without re-stringifying the present document. */
@@ -44,13 +52,14 @@ export class DocumentHistory<TDocument> {
         if (next === this.present)
             return false;
 
-        this.past.push(this.present);
+        this.past.push({ snapshot: this.present, version: this.commits.length });
 
         if (this.past.length > this.depth)
             this.past.shift();
 
         this.future.length = 0;
         this.present = next;
+        this.trimCommits();
 
         return true;
     }
@@ -68,13 +77,10 @@ export class DocumentHistory<TDocument> {
      * is saved, so neither undo nor redo takes the canvas back to a value the server has moved on from.
      */
     public commit(change: (document: TDocument) => void): void {
-        for (let index = 0; index < this.past.length; index++)
-            this.past[index] = rewrite(this.past[index], change);
+        this.commits.push(change as (document: unknown) => void);
 
-        for (let index = 0; index < this.future.length; index++)
-            this.future[index] = rewrite(this.future[index], change);
-
-        this.saved = rewrite(this.saved, change);
+        if (this.commits.length >= MaxPendingCommits)
+            this.flushCommits();
     }
 
     /** The present step, read afresh, when a document strayed from it — what a refused edit puts back; null when it did not stray. */
@@ -88,37 +94,123 @@ export class DocumentHistory<TDocument> {
         this.future.length = 0;
         this.present = JSON.stringify(document);
 
-        if (saved)
-            this.saved = this.present;
+        if (saved) {
+            this.commits.length = 0;
+            this.saved = { snapshot: this.present, version: 0 };
+        }
+        else {
+            this.trimCommits();
+        }
     }
 
     /** The document now on the server: the present one, or the one a save sent if the viewer has edited since it went. */
     public markSaved(saved: string = this.present): void {
-        this.saved = saved;
+        this.saved = { snapshot: saved, version: this.commits.length };
+        this.trimCommits();
     }
 
     public undo(): TDocument | null {
-        const previous = this.past.pop();
+        const entry = this.past.pop();
 
-        if (previous === undefined)
+        if (entry === undefined)
             return null;
 
-        this.future.push(this.present);
+        const previous = this.materialize(entry);
+
+        this.future.push({ snapshot: this.present, version: this.commits.length });
         this.present = previous;
+        this.trimCommits();
 
         return this.read(JSON.parse(previous));
     }
 
     public redo(): TDocument | null {
-        const next = this.future.pop();
+        const entry = this.future.pop();
 
-        if (next === undefined)
+        if (entry === undefined)
             return null;
 
-        this.past.push(this.present);
+        const next = this.materialize(entry);
+
+        this.past.push({ snapshot: this.present, version: this.commits.length });
         this.present = next;
+        this.trimCommits();
 
         return this.read(JSON.parse(next));
+    }
+
+    /** Applies any pending committed changes to `entry` in a single parse/stringify pass. */
+    private materialize(entry: HistoryEntry): string {
+        if (entry.version === this.commits.length)
+            return entry.snapshot;
+
+        const document = JSON.parse(entry.snapshot) as TDocument;
+
+        for (let index = entry.version; index < this.commits.length; index++)
+            this.commits[index](document);
+
+        entry.snapshot = JSON.stringify(document);
+        entry.version = this.commits.length;
+
+        return entry.snapshot;
+    }
+
+    /** Drops committed callbacks that every held snapshot has already caught up past. */
+    private trimCommits(): void {
+        if (this.commits.length === 0)
+            return;
+
+        let min = this.saved.version;
+
+        for (let index = 0; index < this.past.length; index++)
+            min = Math.min(min, this.past[index].version);
+
+        for (let index = 0; index < this.future.length; index++)
+            min = Math.min(min, this.future[index].version);
+
+        if (min === this.commits.length) {
+            this.commits.length = 0;
+            this.saved.version = 0;
+
+            for (let index = 0; index < this.past.length; index++)
+                this.past[index].version = 0;
+
+            for (let index = 0; index < this.future.length; index++)
+                this.future[index].version = 0;
+
+            return;
+        }
+
+        if (min < CompactCommitThreshold)
+            return;
+
+        this.commits.splice(0, min);
+        this.saved.version -= min;
+
+        for (let index = 0; index < this.past.length; index++)
+            this.past[index].version -= min;
+
+        for (let index = 0; index < this.future.length; index++)
+            this.future[index].version -= min;
+    }
+
+    private flushCommits(): void {
+        this.materialize(this.saved);
+
+        for (let index = 0; index < this.past.length; index++)
+            this.materialize(this.past[index]);
+
+        for (let index = 0; index < this.future.length; index++)
+            this.materialize(this.future[index]);
+
+        this.commits.length = 0;
+        this.saved.version = 0;
+
+        for (let index = 0; index < this.past.length; index++)
+            this.past[index].version = 0;
+
+        for (let index = 0; index < this.future.length; index++)
+            this.future[index].version = 0;
     }
 }
 

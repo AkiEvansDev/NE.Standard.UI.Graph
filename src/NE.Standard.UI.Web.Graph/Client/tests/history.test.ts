@@ -165,3 +165,42 @@ test("a document that strayed from the present step is put back to it, and one t
     assert.equal(history.revert(withNode(3))?.nodes.length, 1);
     assert.equal(history.canUndo, false);
 });
+
+test("hundreds of committed state pushes over a deep history apply lazily and accurately on undo, redo and compaction", () => {
+    const history = new DocumentHistory(withNode(1), readDocument, 50);
+    const stats = { evaluations: 0 };
+    const makeCommit = (nextValue: number) => (document: GraphDocument): void => {
+        stats.evaluations++;
+        const node = document.nodes.find(candidate => candidate.id === "n0");
+
+        if (node !== undefined)
+            node.values.Count = nextValue;
+    };
+
+    for (let step = 2; step <= 40; step++)
+        history.record(withNode(step));
+
+    for (let run = 1; run <= 600; run++) {
+        history.commit(makeCommit(run));
+
+        const current = withNode(40);
+        current.nodes[0].values.Count = run;
+        history.absorb(JSON.stringify(current));
+        history.markSaved();
+    }
+
+    assert.equal(history.dirty, false);
+
+    // At 512 commits one compaction flushed the entries once, and the remaining 88 commits wait until a step is actually undone.
+    const beforeUndo = stats.evaluations;
+    const undone = history.undo();
+
+    assert.equal(undone?.nodes.length, 39);
+    assert.equal(undone?.nodes[0].values.Count, 600);
+    assert.equal(stats.evaluations - beforeUndo, 88);
+
+    const redone = history.redo();
+
+    assert.equal(redone?.nodes.length, 40);
+    assert.equal(redone?.nodes[0].values.Count, 600);
+});

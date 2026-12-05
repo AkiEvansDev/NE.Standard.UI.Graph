@@ -248,7 +248,7 @@ public sealed class UINodeRuns
                 _running = null;
 
             running.Dispose();
-            await Push(new SetRunningEffect(_canvasId, running: false)).ConfigureAwait(false);
+            await send([new SetRunningEffect(_canvasId, running: false)], CancellationToken.None).ConfigureAwait(false);
         }
     }
 
