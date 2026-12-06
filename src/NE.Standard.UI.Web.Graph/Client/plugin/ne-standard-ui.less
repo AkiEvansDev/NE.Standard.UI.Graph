@@ -19,6 +19,8 @@
 // Its other half: where nothing hovers, what a hover would reveal shows on the thing the reader chose instead (a chosen tab's close),
 // or, on a lone thing with no state to wait for, at all times (a picture's pencil, a shelf tile's cross).
 @ui-cannot-hover: ~"(hover: none)";
+// A finger's coarse pointer: invisible hit areas grow here without changing any visual box or spacing (`mixins/interactive.less`).
+@ui-coarse-pointer: ~"(pointer: coarse)";
 
 @ui-space-1: 0.25rem;  
 @ui-space-2: 0.5rem;   
@@ -515,13 +517,14 @@
     cursor: pointer;
 }
 
-// The least a pointer's target measures (WCAG 2.5.8, target size).
+// The least a pointer's target measures (WCAG 2.5.8, target size), and the invisible reach a coarse touch pointer gets.
 @ui-hit-target: 24px;
+@ui-touch-hit-target: 32px;
 
 // A control drawn smaller than a target takes the press over a target's square round its middle, on its `@layer` pseudo-element: it
 // draws nothing and takes no room, so nothing moves. Where a neighbour shares its column it grows one way only, `@block: start` up (an
 // upper stepper) or `end` down, so neither takes the other's press. The host is positioned and leaves `@layer` free.
-.ui-hit-area(@layer: after; @block: both) {
+.ui-hit-area(@layer: after; @block: both; @touch: @ui-touch-hit-target) {
     @pseudo: ~"::@{layer}";
 
     &@{pseudo} {
@@ -537,6 +540,24 @@
         & when (@block = end) {
             top: 0;
             bottom: ~"min(0px, calc(100% - @{ui-hit-target}))";
+        }
+    }
+
+    & when not (@touch = @ui-hit-target) {
+        @media @{ui-coarse-pointer} {
+            &@{pseudo} {
+                inset: ~"min(0px, calc(50% - @{touch} / 2))";
+
+                & when (@block = start) {
+                    top: ~"min(0px, calc(100% - @{touch}))";
+                    bottom: 0;
+                }
+
+                & when (@block = end) {
+                    top: 0;
+                    bottom: ~"min(0px, calc(100% - @{touch}))";
+                }
+            }
         }
     }
 }
@@ -1508,7 +1529,8 @@
     color: var(--ui-text-muted);
     cursor: pointer;
     .ui-interactive-base();
-    .ui-hit-area();
+    // Two adornments inside one field (clear + picker) stand 8 px apart on 14 px boxes, so their 24 px zones already meet at the seam.
+    .ui-hit-area(after; both; @ui-hit-target);
     transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
 
     @media @{ui-can-hover} {
@@ -1727,7 +1749,7 @@
     // Each grows only as far as the field's edge, the stepper's step (`@ui-space-1`) out: on a small field a target's square reached
     // 12 px past it, into the caption's line above and the next row below.
     &:first-child {
-        .ui-hit-area(after; start);
+        .ui-hit-area(after; start; @ui-hit-target);
 
         &::after {
             top: ~"clamp(calc(-1 * @{ui-space-1}), calc(100% - @{ui-hit-target}), 0px)";
@@ -1735,7 +1757,7 @@
     }
 
     &:last-child {
-        .ui-hit-area(after; end);
+        .ui-hit-area(after; end; @ui-hit-target);
 
         &::after {
             bottom: ~"clamp(calc(-1 * @{ui-space-1}), calc(100% - @{ui-hit-target}), 0px)";

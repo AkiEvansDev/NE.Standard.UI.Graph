@@ -154,12 +154,18 @@
     transition: opacity @ui-motion-fast @ui-motion-ease, transform @ui-motion-fast @ui-motion-ease;
 }
 
-    // Its reach is three times the dot, as a pin's is.
+    // Its reach is three times the dot, and widens invisibly under a coarse finger without growing the drawn dot.
     .ui-graph__handle::after {
         content: "";
         position: absolute;
         inset: -@ui-space-2;
         border-radius: 50%;
+    }
+
+    @media @{ui-coarse-pointer} {
+        .ui-graph__handle::after {
+            inset: -@ui-space-3;
+        }
     }
 
     .ui-graph[data-ui-graph-direction="down"] .ui-graph__handle,
@@ -183,11 +189,22 @@
         left: -0.4375rem;
     }
 
-    // While a link is pulled, only the node it leaves keeps its handle: every other node shows where the link would enter it. Not
-    // under the hover query: the handle is what a finger pulls a link from, and a tap's hover is what brings it up there.
-    .ui-graph:not(.ui-graph--connecting) .ui-graph__node:hover > .ui-graph__handle,
+    // While a link is pulled, only the node it leaves keeps its handle: every other node shows where the link would enter it. Under a
+    // hovering pointer the node's hover shows it; where nothing hovers, a chosen node on an editable sheet keeps it up.
     .ui-graph--connecting .ui-graph__node[data-ui-graph-link-source] > .ui-graph__handle {
         opacity: 1;
+    }
+
+    @media @{ui-can-hover} {
+        .ui-graph:not(.ui-readonly):not(.ui-graph--connecting) .ui-graph__node:hover > .ui-graph__handle {
+            opacity: 1;
+        }
+    }
+
+    @media @{ui-cannot-hover} {
+        .ui-graph:not(.ui-readonly):not(.ui-graph--connecting) .ui-graph__node[data-ui-graph-selected] > .ui-graph__handle {
+            opacity: 1;
+        }
     }
 
 // The entry point: the same dot facing the layer before — a ring while a link is pulled, filled on the node it would land on.

@@ -351,3 +351,10 @@ test("a graph card uses the caption line height and tight description spacing ma
     assert.match(description, /overflow: clip;/);
     assert.match(description, /overflow-clip-margin: 0\.25em;/);
 });
+
+test("selected editable graph nodes keep their link handle visible without hover, and coarse pointers widen invisible pin, handle and resize hit areas", () => {
+    assert.match(css, /@media \(hover: none\)[\s\S]*?\.ui-graph:not\(\.ui-readonly\):not\(\.ui-graph--connecting\) \.ui-graph__node\[data-ui-graph-selected\] > \.ui-graph__handle \{\s*opacity: 1;\s*\}/);
+    assert.match(css, /@media \(pointer: coarse\)[\s\S]*?\.ui-graph__handle::after \{\s*inset: -0\.75rem;\s*\}/);
+    assert.match(css, /@media \(pointer: coarse\)[\s\S]*?\.ui-graph__pin::after \{\s*inset-inline: -0\.75rem;\s*\}/);
+    assert.match(css, /@media \(pointer: coarse\)[\s\S]*?\.ui-graph__resize::before \{\s*content: "";\s*position: absolute;\s*inset: -0\.5rem;\s*\}/);
+});

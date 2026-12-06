@@ -402,12 +402,19 @@
         top: calc(@ui-control-height-sm / 2 - 0.3125rem);
     }
 
-    // The target is three times the dot: aiming at a pin is the commonest thing done on the canvas and the dot is 10px across.
+    // The target is three times the dot: aiming at a pin is the commonest thing done on the canvas and the dot is 10px across;
+    // horizontally widened under a coarse finger without crossing adjacent 24px-spaced rows.
     .ui-graph__pin::after {
         content: "";
         position: absolute;
         inset: -@ui-space-2;
         border-radius: 50%;
+    }
+
+    @media @{ui-coarse-pointer} {
+        .ui-graph__pin::after {
+            inset-inline: -@ui-space-3;
+        }
     }
 
     // The centre says the pin is live: a disc grows inside the ring under the pointer to say an edge would land here.

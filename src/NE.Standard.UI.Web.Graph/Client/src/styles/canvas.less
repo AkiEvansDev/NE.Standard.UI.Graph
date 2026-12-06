@@ -370,6 +370,14 @@
         .ui-resize-dots(var(--ui-graph-resize-ink));
     }
 
+    @media @{ui-coarse-pointer} {
+        .ui-graph__resize::before {
+            content: "";
+            position: absolute;
+            inset: -@ui-space-2;
+        }
+    }
+
     @media @{ui-can-hover} {
         .ui-graph__resize:hover {
             --ui-graph-resize-ink: @ui-scroll-ink;
