@@ -156,10 +156,11 @@
   },
   "overrides": [
     {
-      // node:test's `test()` returns a promise the runner itself awaits.
+      // node:test's `test()` returns a promise the runner itself awaits, and fake DOM / stub objects stand in for class instances.
       "files": ["**/tests/**"],
       "rules": {
-        "typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "name": ["test", "describe", "it", "suite"], "package": "node:test" }] }]
+        "typescript/no-floating-promises": ["error", { "allowForKnownSafeCalls": [{ "from": "package", "name": ["test", "describe", "it", "suite"], "package": "node:test" }] }],
+        "typescript/no-unsafe-class-instance-assignment": "off"
       }
     },
     {
