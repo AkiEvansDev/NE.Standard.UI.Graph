@@ -1246,15 +1246,15 @@
 .ui-entry-list() {
     flex-direction: column;
     gap: @ui-list-entry-gap;
+    --ui-popup-fade-gap: @ui-list-entry-gap;
 
     > * {
         flex-shrink: 0;
     }
 }
 
-// Caps a list-shaped popup to the viewport height, padded @padding, its inline end widened to the room only while it overflows: sized as
-// it opens, it has no rows to jump, and one that fits stays even on both sides (core/scrollbar.less). Where no scroll timeline runs, the
-// thumb stands over the entries' own padding. Skip it where a tail is drawn outside the box, since overflow would clip it.
+// Caps a list-shaped popup to the viewport height, padded @padding, its inline end widened to the room only while it overflows:
+// used by panel popups (Flyout, ColorInput, TemporalInput) whose content may need the overlay bar.
 .ui-popup-scroll(@padding: 0px) {
     max-height: calc(100dvh - 2 * @ui-popup-viewport-margin);
     overflow: auto;
@@ -1263,12 +1263,89 @@
     .ui-scroll-room-y-while-overflowing();
 }
 
+// Hides native and overlay scrollbars in a popup list/menu and shades scrolled top and bottom edges along its own scroll timeline.
+.ui-popup-list-shades(@padding: @ui-space-1; @exclude-before: ~""; @exclude-after: ~"") {
+    @pad-block: if((length(@padding) > 1), extract(@padding, 1), @padding);
+    @pad-inline: if((length(@padding) > 1), extract(@padding, 2), @padding);
+    @neg-inline: (0 - @pad-inline);
+    @shade: if((@pad-block = 0px), @ui-space-4, calc(@ui-space-4 + @pad-block));
+    @solid-stop: if((@pad-block > 0), 2px, 0);
+    @guard-before: if((@exclude-before = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-before}))");
+    @guard-after: if((@exclude-after = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-after}))");
+
+    --ui-popup-fade-gap: 0px;
+    scrollbar-width: none;
+    --ui-overlay-thumb: none;
+
+    &::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+    }
+
+    @supports (animation-timeline: scroll()) {
+        scroll-timeline: --ui-popup-y y;
+
+        // Zero block padding lets sticky `::before`/`::after` pin flush to the inner borders while still contributing `@pad-block` flow air.
+        & when (@pad-block > 0) {
+            &@{guard-before}:not(:empty) {
+                padding-top: 0;
+            }
+
+            &@{guard-after}:not(:empty) {
+                padding-bottom: 0;
+            }
+        }
+
+        &@{guard-before}:not(:empty)::before,
+        &@{guard-after}:not(:empty)::after {
+            content: "";
+            display: block;
+            flex: 0 0 auto;
+            grid-column: 1 / -1;
+            position: sticky;
+            z-index: 2;
+            height: @shade;
+            margin-inline: @neg-inline;
+            pointer-events: none;
+            opacity: 0;
+            animation-timing-function: linear;
+            animation-fill-mode: both;
+            animation-timeline: --ui-popup-y;
+        }
+
+        &@{guard-before}:not(:empty)::before {
+            top: 0;
+            margin-top: 0;
+            margin-bottom: calc(-1 * (@ui-space-4 + var(--ui-popup-fade-gap, 0px)));
+            background-image: linear-gradient(to bottom, var(--ui-ground, @ui-popup-ground) @solid-stop, transparent);
+            animation-name: ui-scroll-edge-start;
+        }
+
+        &@{guard-after}:not(:empty)::after {
+            bottom: 0;
+            margin-top: calc(-1 * (@ui-space-4 + var(--ui-popup-fade-gap, 0px)));
+            margin-bottom: 0;
+            background-image: linear-gradient(to top, var(--ui-ground, @ui-popup-ground) @solid-stop, transparent);
+            animation-name: ui-scroll-edge-end;
+        }
+    }
+}
+
+// Caps a dropdown list or popup menu to the viewport height with symmetric padding, no scrollbar or scrollbar room, and top/bottom scroll shades.
+.ui-popup-list-scroll(@padding: @ui-space-1; @exclude-before: ~""; @exclude-after: ~"") {
+    max-height: calc(100dvh - 2 * @ui-popup-viewport-margin);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: @padding;
+    .ui-popup-list-shades(@padding; @exclude-before; @exclude-after);
+}
+
 // A list of entries floating over the page — a context menu, a split button's, a collapsed menu's flyout, a tab strip's overflow, the
 // language and the page size lists: above the field popups, capped to the window, closed until its open rule shows it, and padded
 // round its entries.
 .ui-popup-list(@min-width: 10rem) {
     .ui-popup-surface(@ui-z-list);
-    .ui-popup-scroll(@ui-space-1);
+    .ui-popup-list-scroll(@ui-space-1);
     .ui-popup-closed();
     min-width: @min-width;
 }
