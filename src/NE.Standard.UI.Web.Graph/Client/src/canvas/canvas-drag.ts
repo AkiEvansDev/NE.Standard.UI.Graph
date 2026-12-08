@@ -27,6 +27,7 @@ const GroupLeastWidth = 120;
 export type DragHost = {
     readonly nodeElements: ReadonlyMap<string, HTMLElement>;
     kind(): CanvasKind;
+    zoom?(): number;
     items(): readonly CanvasItem[];
     groups(): readonly CanvasGroup[];
     nodeRect(id: string): Rect | null;
@@ -231,7 +232,7 @@ export class CanvasDrag {
             node.y = this.levelTop(id, node.y, moving, gridSize) ?? place.y;
             node.x = place.x;
 
-            this.placeNode(id, node);
+            this.placeNode(id, node, true);
         }
     }
 
@@ -307,11 +308,24 @@ export class CanvasDrag {
         this.host.drawGroups();
     }
 
-    private placeNode(id: string, node: CanvasItem): void {
+    private placeNode(id: string, node: CanvasItem, exact = false): void {
         const element = this.host.nodeElements.get(id);
 
-        element?.style.setProperty("--ui-graph-node-x", String(node.x));
-        element?.style.setProperty("--ui-graph-node-y", String(node.y));
+        if (element === undefined)
+            return;
+
+        if (exact) {
+            element.style.setProperty("--ui-graph-node-x", String(node.x));
+            element.style.setProperty("--ui-graph-node-y", String(node.y));
+            return;
+        }
+
+        const scale = (globalThis.devicePixelRatio || 1) * (this.host.zoom?.() || 1);
+        const x = Number.isFinite(scale) && scale > 0 ? Math.round(node.x * scale) / scale : node.x;
+        const y = Number.isFinite(scale) && scale > 0 ? Math.round(node.y * scale) / scale : node.y;
+
+        element.style.setProperty("--ui-graph-node-x", String(x));
+        element.style.setProperty("--ui-graph-node-y", String(y));
     }
 }
 
@@ -350,6 +364,9 @@ export function snapBoxes(elements: Iterable<HTMLElement>, gridSize: number): vo
     const sizes = [...elements].map(element => ({ element, width: element.offsetWidth, height: element.offsetHeight, folded: element.hasAttribute(CollapsedAttribute) }));
 
     for (const { element, width, height, folded } of sizes) {
+        if (width <= 0 || height <= 0)
+            continue;
+
         const wide = Math.ceil((width - 0.5) / gridSize) * gridSize;
         const tall = Math.ceil((height - 0.5) / gridSize) * gridSize;
 

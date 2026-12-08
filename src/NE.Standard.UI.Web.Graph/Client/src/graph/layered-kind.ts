@@ -95,6 +95,36 @@ export class LayeredKind extends DraftedLayeredKind<GraphDocument, GraphNode, Gr
         });
     }
 
+    public itemSignature(item: CanvasItem): string {
+        const node = this.collection.item(item.id);
+        const conflict = this.collection.conflict(item.id);
+
+        return [
+            this.shape,
+            this.editable ? 1 : 0,
+            node?.title ?? "",
+            node?.description ?? "",
+            node?.icon ?? "",
+            node?.image ?? "",
+            node?.shape ?? "",
+            node?.color ?? "",
+            node?.badgeTitle ?? "",
+            node?.tooltip ?? "",
+            conflict ?? ""
+        ].join("\u001f");
+    }
+
+    public updateItemInPlace(item: CanvasItem, element: HTMLElement): void {
+        const nextX = String(item.x);
+        const nextY = String(item.y);
+
+        if (element.style.getPropertyValue("--ui-graph-node-x") !== nextX)
+            element.style.setProperty("--ui-graph-node-x", nextX);
+
+        if (element.style.getPropertyValue("--ui-graph-node-y") !== nextY)
+            element.style.setProperty("--ui-graph-node-y", nextY);
+    }
+
     public edgeEnds(edge: CanvasEdge): EdgeEnds | null {
         const link = this.linkById.get(edge.id);
         const ends = link === undefined ? null : this.sheet.ends(link);

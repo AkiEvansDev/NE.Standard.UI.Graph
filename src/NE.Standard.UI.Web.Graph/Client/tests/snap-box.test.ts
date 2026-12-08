@@ -48,6 +48,17 @@ test("a box that stands on the grid is left alone, and so is every box while the
     assert.equal(loose.written.size, 0);
 });
 
+test("a zero-sized box in a hidden tab is left alone until it has real dimensions", () => {
+    const hidden = box(0, 0);
+
+    snapBoxes([hidden.element], 20);
+    assert.equal(hidden.written.size, 0);
+
+    Object.assign(hidden.element, { offsetWidth: 185, offsetHeight: 45 });
+    snapBoxes([hidden.element], 20);
+    assert.deepEqual([...hidden.written], [["--ui-graph-node-w", "200"], ["--ui-graph-node-h", "60"]]);
+});
+
 /** A node dropped at `y` on a grid of 20, whose kind says its wires run level at `levels`; answers where it settles. */
 function drop(y: number, levels: readonly number[]): { x: number; y: number; asked: ReadonlySet<string>[] } {
     const node = { id: "n", x: 47, y };

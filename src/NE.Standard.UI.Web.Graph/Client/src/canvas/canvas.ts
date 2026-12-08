@@ -91,7 +91,7 @@ export class GraphEngine {
                 return;
 
             for (const component of change.components)
-                this.canvases.get(component as HTMLElement)?.load(change.value);
+                this.ensureAttached(component)?.load(change.value);
         });
 
         this.cleanups.push(
@@ -158,14 +158,14 @@ export class GraphEngine {
 
     /** The kind drawing the canvas an effect is addressed to, when it is the kind the effect is for. */
     public kindOf<TKind extends CanvasKind>(component: Element, type: abstract new (...args: never[]) => TKind): TKind | null {
-        const kind = this.canvases.get(component as HTMLElement)?.kind;
+        const kind = this.ensureAttached(component)?.kind;
 
         return kind instanceof type ? kind : null;
     }
 
     /** What became of the command a save raised: it is clean only once the server has taken it. */
     public saveCompleted(component: Element, success: boolean, id: number | undefined, reason: string, dispatched = true): void {
-        const canvas = this.canvases.get(component as HTMLElement);
+        const canvas = this.ensureAttached(component);
 
         if (canvas === undefined)
             return;
@@ -181,7 +181,21 @@ export class GraphEngine {
 
     /** The save effect: a command asking the canvas to commit what the viewer is looking at, under a reason it names. */
     public requestSave(component: Element, reason: string): void {
-        this.canvases.get(component as HTMLElement)?.documentState.requestSave(reason);
+        this.ensureAttached(component)?.documentState.requestSave(reason);
+    }
+
+    private ensureAttached(component: Element): Canvas | undefined {
+        if (!(component instanceof HTMLElement))
+            return undefined;
+
+        const existing = this.canvases.get(component);
+
+        if (existing !== undefined || !component.isConnected || !component.matches(RootSelector))
+            return existing;
+
+        this.attach([component]);
+
+        return this.canvases.get(component);
     }
 }
 
@@ -262,6 +276,7 @@ class Canvas {
         const host = {
             nodeElements: this.nodeElements,
             kind: () => this.kind,
+            zoom: () => this.view.zoom,
             items: () => this.kind.items(),
             groups: () => this.documentState.document.groups,
             itemColor: (item: CanvasItem) => this.kind.itemColor(item),
@@ -892,6 +907,8 @@ class Canvas {
                     this.dragging.resize(drag, scene);
                 else
                     this.updateReroute(drag, scene);
+
+                this.viewport.dispatchEvent(new Event("scroll"));
                 break;
 
             case "marquee":

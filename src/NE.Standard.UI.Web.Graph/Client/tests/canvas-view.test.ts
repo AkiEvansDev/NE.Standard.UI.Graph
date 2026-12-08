@@ -472,3 +472,69 @@ test("pinchTo transforms an overscanned SVG grid in 2D without rebuilding paths 
 
     view.dispose();
 });
+
+test("a graph mounted in a hidden tab draws its minimap when the tab reveals the viewport", () => {
+    const minimapNodes = FakeElement.of("ui-graph__map-nodes", { "data-ui-graph-map-nodes": "" });
+    const minimapView = FakeElement.of("ui-graph__map-view", { "data-ui-graph-map-view": "" });
+    const minimap = FakeElement.of("ui-graph__map", { "data-ui-graph-map": "" }).append(minimapNodes, minimapView);
+    const viewport = FakeElement.of("ui-graph__viewport").append(FakeElement.of("ui-graph__scene"));
+    const root = FakeElement.of("ui-graph", { "data-ui-graph-minimap": "" }).append(viewport, minimap);
+    const handlers = new Set<() => void>();
+
+    root.rect = { left: 0, top: 0, width: 0, height: 0 };
+    viewport.rect = { left: 0, top: 0, width: 0, height: 0 };
+    minimap.rect = { left: 0, top: 0, width: 0, height: 0 };
+
+    const store = real<ClientStore>({ readJson: () => null, write: () => {} });
+    const context = real<PluginEngineContext>({
+        store,
+        names: { collapsed: "data-ui-collapsed" },
+        observeSize: (_element: unknown, handler: () => void) => {
+            handlers.add(handler);
+            return () => void handlers.delete(handler);
+        }
+    });
+    const host: CanvasViewHost = {
+        items: () => [{ id: "a", x: 10, y: 20 }],
+        groups: () => [],
+        itemColor: () => "red",
+        nodeRect: () => ({ x: 10, y: 20, width: 120, height: 60 }),
+        nodeExtent: () => ({ x: 10, y: 20, width: 120, height: 60 })
+    };
+    const view = new CanvasView(real(root), real<CanvasSettings>({ minZoom: 0.1, maxZoom: 2.5 }), context, host);
+
+    view.drawMinimap();
+    assert.equal(minimapNodes.children.length, 0);
+
+    root.rect = { left: 0, top: 0, width: 800, height: 500 };
+    viewport.rect = { left: 0, top: 0, width: 800, height: 500 };
+    minimap.rect = { left: 0, top: 0, width: 160, height: 100 };
+
+    const g = globalThis as { getComputedStyle?: unknown; document?: unknown };
+    const prevStyle = g.getComputedStyle;
+    const prevDocument = g.document;
+
+    g.getComputedStyle = () => ({ paddingLeft: "0px", paddingTop: "0px", paddingRight: "0px", paddingBottom: "0px" });
+    g.document = { createElement: (tag: string) => real(new FakeElement(tag)) };
+
+    try {
+        for (const handler of [...handlers])
+            handler();
+
+        assert.equal(minimapNodes.children.length, 1);
+        assert.ok(String(minimapView.style.width).endsWith("px"));
+    }
+    finally {
+        if (prevStyle === undefined)
+            delete g.getComputedStyle;
+        else
+            g.getComputedStyle = prevStyle;
+
+        if (prevDocument === undefined)
+            delete g.document;
+        else
+            g.document = prevDocument;
+
+        view.dispose();
+    }
+});

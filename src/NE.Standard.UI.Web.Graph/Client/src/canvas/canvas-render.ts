@@ -441,6 +441,7 @@ export class CanvasRender {
                     paintedFrom,
                     line: painted.group,
                     singlePath: painted.singlePath,
+                    linePieces: painted.linePieces,
                     arrow: null,
                     arrowFrom: "",
                     reroutes: [],
@@ -451,18 +452,7 @@ export class CanvasRender {
             }
             else if (entry.paintedFrom !== paintedFrom) {
                 entry.paintedFrom = paintedFrom;
-
-                if (drawing.pieces === null && entry.singlePath !== null) {
-                    entry.line.setAttribute("class", lineClass);
-                    entry.line.style.setProperty("--ui-graph-pin-color", color);
-                    entry.singlePath.setAttribute("d", drawing.path);
-                }
-                else {
-                    const painted = createPaintedEdge(drawing, color, lineClass);
-
-                    entry.line = painted.group;
-                    entry.singlePath = painted.singlePath;
-                }
+                updatePaintedEdge(entry, drawing, color, lineClass);
             }
 
             nextEdges.set(edge.id, entry);
@@ -770,6 +760,7 @@ type DrawnEdge = {
     paintedFrom: string;
     line: SVGGElement;
     singlePath: SVGPathElement | null;
+    readonly linePieces: SVGLineElement[];
     arrow: SVGPathElement | null;
     arrowFrom: string;
     readonly reroutes: SVGCircleElement[];
@@ -842,7 +833,7 @@ function paintedEdge(drawing: EdgeDrawing, color: string, className: string): SV
     return createPaintedEdge(drawing, color, className).group;
 }
 
-function createPaintedEdge(drawing: EdgeDrawing, color: string, className: string): { readonly group: SVGGElement; readonly singlePath: SVGPathElement | null } {
+function createPaintedEdge(drawing: EdgeDrawing, color: string, className: string): { readonly group: SVGGElement; readonly singlePath: SVGPathElement | null; readonly linePieces: SVGLineElement[] } {
     const group = document.createElementNS(SvgNamespace, "g");
 
     group.setAttribute("class", className);
@@ -854,24 +845,74 @@ function createPaintedEdge(drawing: EdgeDrawing, color: string, className: strin
         path.setAttribute("d", drawing.path);
         group.append(path);
 
-        return { group, singlePath: path };
+        return { group, singlePath: path, linePieces: [] };
     }
+
+    const linePieces: SVGLineElement[] = [];
 
     for (const piece of drawing.pieces) {
         const line = document.createElementNS(SvgNamespace, "line");
 
-        line.setAttribute("x1", coordinate(piece.x1));
-        line.setAttribute("y1", coordinate(piece.y1));
-        line.setAttribute("x2", coordinate(piece.x2));
-        line.setAttribute("y2", coordinate(piece.y2));
-
-        if (piece.along > 0)
-            line.setAttribute("stroke-dashoffset", coordinate(piece.along));
-
+        writeEdgePiece(line, piece);
         group.append(line);
+        linePieces.push(line);
     }
 
-    return { group, singlePath: null };
+    return { group, singlePath: null, linePieces };
+}
+
+function updatePaintedEdge(entry: DrawnEdge, drawing: EdgeDrawing, color: string, className: string): void {
+    entry.line.setAttribute("class", className);
+    entry.line.style.setProperty("--ui-graph-pin-color", color);
+
+    if (drawing.pieces === null) {
+        for (const piece of entry.linePieces)
+            piece.remove();
+
+        entry.linePieces.length = 0;
+
+        if (entry.singlePath === null) {
+            entry.singlePath = document.createElementNS(SvgNamespace, "path");
+            entry.line.append(entry.singlePath);
+        }
+
+        entry.singlePath.setAttribute("d", drawing.path);
+        return;
+    }
+
+    if (entry.singlePath !== null) {
+        entry.singlePath.remove();
+        entry.singlePath = null;
+    }
+
+    const needed = drawing.pieces.length;
+
+    while (entry.linePieces.length > needed)
+        entry.linePieces.pop()!.remove();
+
+    for (let index = 0; index < needed; index++) {
+        let line = entry.linePieces[index];
+
+        if (line === undefined) {
+            line = document.createElementNS(SvgNamespace, "line");
+            entry.line.append(line);
+            entry.linePieces.push(line);
+        }
+
+        writeEdgePiece(line, drawing.pieces[index]);
+    }
+}
+
+function writeEdgePiece(line: SVGLineElement, piece: { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number; readonly along: number }): void {
+    line.setAttribute("x1", coordinate(piece.x1));
+    line.setAttribute("y1", coordinate(piece.y1));
+    line.setAttribute("x2", coordinate(piece.x2));
+    line.setAttribute("y2", coordinate(piece.y2));
+
+    if (piece.along > 0)
+        line.setAttribute("stroke-dashoffset", coordinate(piece.along));
+    else
+        line.removeAttribute("stroke-dashoffset");
 }
 
 /** A coordinate as the markup carries it: two decimals at most, as the edge's path writes its own. */

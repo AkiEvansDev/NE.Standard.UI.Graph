@@ -4,6 +4,43 @@
 
 @import (reference) "../../plugin/ne-standard-ui.less";
 
+// Register node and group motion channels as typed numbers so the compositor can transform layers without per-frame style invalidation.
+@property --ui-graph-node-x {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --ui-graph-node-y {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --ui-graph-node-w {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --ui-graph-node-h {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --ui-graph-group-x {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+@property --ui-graph-group-y {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
 // The map's own height, which the corner it stands in counts too.
 @ui-graph-minimap-height: 6.5rem;
 // On a phone the map is a smaller box at the zoom bar's end: as wide as the bar, it covered half the canvas's width.
@@ -36,7 +73,7 @@
 
     display: flex;
     flex-direction: column;
-    gap: @ui-space-1;
+    gap: @ui-field-caption-gap;
     .ui-responsive-property(min-width, --ui-min-width, 0);
 }
 

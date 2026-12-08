@@ -59,6 +59,7 @@ export abstract class DraftedLayeredKind<TDocument extends DraftedDocument, TIte
 
     /** Lets go of the sheet's watch for a size; the canvas's root has left the page. */
     public dispose(): void {
+        this.collection.dispose();
         this.sheet.dispose();
     }
 

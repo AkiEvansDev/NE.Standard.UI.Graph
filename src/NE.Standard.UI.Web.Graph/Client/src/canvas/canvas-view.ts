@@ -68,6 +68,7 @@ export class CanvasView {
     private minimapContent: Rect | null = null;
     private minimapPlace: MinimapPlacement | null = null;
     private minimapBox: { readonly left: number; readonly top: number; readonly width: number; readonly height: number } | null = null;
+    private readonly minimapStyles = new WeakMap<HTMLElement, { left: string; top: string; width: string; height: string; background: string }>();
 
     private zoomValue = 1;
     // The share the zoom's label last said: a pan writes nothing, and a language switch forgets it so the label is written again.
@@ -144,6 +145,7 @@ export class CanvasView {
         if (!this.fitted || (width === this.fittedWidth && height === this.fittedHeight)) {
             this.resetGridTransform();
             this.drawGrid();
+            this.drawMinimap();
             return;
         }
 
@@ -153,6 +155,7 @@ export class CanvasView {
             this.fittedHeight = height;
             this.resetGridTransform();
             this.drawGrid();
+            this.drawMinimap();
             return;
         }
 
@@ -332,7 +335,11 @@ export class CanvasView {
     }
 
     public applyView(): void {
-        this.scene.style.transform = `translate(${this.panXValue}px, ${this.panYValue}px) scale(${this.zoomValue})`;
+        const dpr = typeof globalThis.devicePixelRatio === "number" && Number.isFinite(globalThis.devicePixelRatio) && globalThis.devicePixelRatio > 0 ? globalThis.devicePixelRatio : 1;
+        const tx = Math.round(this.panXValue * dpr) / dpr;
+        const ty = Math.round(this.panYValue * dpr) / dpr;
+
+        this.scene.style.transform = `translate(${tx}px, ${ty}px) scale(${this.zoomValue})`;
 
         // On the grid, the one element that reads them: set on the root, they would restyle every node of the sheet each frame.
         if (this.grid !== null && this.gridStyleZoom !== this.zoomValue) {
@@ -766,14 +773,46 @@ export class CanvasView {
             }
 
             const color = this.host.itemColor(node);
+            const left = `${map.offsetX + (rect.x - this.minimapContent.x) * map.scale}px`;
+            const top = `${map.offsetY + (rect.y - this.minimapContent.y) * map.scale}px`;
+            const width = `${Math.max(2, rect.width * map.scale)}px`;
+            const height = `${Math.max(2, rect.height * map.scale)}px`;
+            const cached = this.minimapStyles.get(box);
 
-            box.style.left = `${map.offsetX + (rect.x - this.minimapContent.x) * map.scale}px`;
-            box.style.top = `${map.offsetY + (rect.y - this.minimapContent.y) * map.scale}px`;
-            box.style.width = `${Math.max(2, rect.width * map.scale)}px`;
-            box.style.height = `${Math.max(2, rect.height * map.scale)}px`;
+            if (cached === undefined) {
+                box.style.left = left;
+                box.style.top = top;
+                box.style.width = width;
+                box.style.height = height;
+                box.style.background = color;
+                this.minimapStyles.set(box, { left, top, width, height, background: color });
+            }
+            else {
+                if (cached.left !== left) {
+                    box.style.left = left;
+                    cached.left = left;
+                }
 
-            // The sheet's own colours, so the map reads as the sheet rather than as a field of identical marks.
-            box.style.background = color;
+                if (cached.top !== top) {
+                    box.style.top = top;
+                    cached.top = top;
+                }
+
+                if (cached.width !== width) {
+                    box.style.width = width;
+                    cached.width = width;
+                }
+
+                if (cached.height !== height) {
+                    box.style.height = height;
+                    cached.height = height;
+                }
+
+                if (cached.background !== color) {
+                    box.style.background = color;
+                    cached.background = color;
+                }
+            }
         }
 
         while (cursor !== null) {

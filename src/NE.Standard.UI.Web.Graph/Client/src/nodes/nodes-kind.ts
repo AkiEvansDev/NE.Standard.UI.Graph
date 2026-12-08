@@ -151,8 +151,6 @@ export class NodesKind implements CanvasKind {
     // --- the sheet -------------------------------------------------------------------------------------------------------------
 
     public items(): readonly CanvasItem[] {
-        this.seriesCount = null;
-
         return this.document.nodes;
     }
 
@@ -160,7 +158,6 @@ export class NodesKind implements CanvasKind {
         // The wires are about to be drawn again, over nodes that may have moved: where they end and turn is read afresh.
         this.wires = null;
         this.nodesById = null;
-        this.seriesCount = null;
 
         return this.document.edges;
     }
@@ -396,6 +393,13 @@ export class NodesKind implements CanvasKind {
 
     public nodeResized(id: string): void {
         this.pinOffsets.delete(id);
+
+        if (this.services.settings.snapping) {
+            const element = this.services.nodeElements.get(id);
+
+            if (element !== undefined && element.offsetWidth > 0 && element.offsetHeight > 0)
+                snapBoxes([element], this.services.settings.gridSize);
+        }
     }
 
     /** A parameters column aimed at this canvas arrived on the page — drawn after the canvas, or drawn again: its rows are written. */

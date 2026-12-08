@@ -30,6 +30,9 @@ export class DraftedCollection<TDocument extends DraftedDocument, TItem extends 
     // The collection as the server has it; what is drawn is it with the draft laid over, worked out again whenever either changes.
     private readonly server: TItem[];
     private serverById = new Map<string, TItem>();
+    private serverSnapshot: string;
+    private flushPending = false;
+    private disposed = false;
     private serverVersion = 0;
     private drawnKey = "";
     private drawn: TItem[] = [];
@@ -44,15 +47,41 @@ export class DraftedCollection<TDocument extends DraftedDocument, TItem extends 
         this.model = model;
         this.placeAt = placeAt;
         this.server = Array.isArray(read) ? read.map(model.read).filter((item): item is TItem => item !== null) : [];
+        this.serverSnapshot = JSON.stringify(this.server);
     }
 
     private get document(): TDocument {
         return this.services.documentState.document;
     }
 
-    /** A change to the bound collection, the initial reset and insert among them: the sheet is drawn again, and a new item placed. */
+    /** Stops any queued collection flush once the canvas has left the page. */
+    public dispose(): void {
+        this.disposed = true;
+    }
+
+    /** A change to the bound collection, the initial reset and insert among them: the sheet is drawn again on microtask batching, skipping an SSR-matching Reset+Insert no-op. */
     public applyChange(change: CollectionChange): void {
         applyCollectionChange(this.server, change, this.model.read);
+
+        if (this.flushPending)
+            return;
+
+        this.flushPending = true;
+        queueMicrotask(() => this.flushChanges());
+    }
+
+    private flushChanges(): void {
+        this.flushPending = false;
+
+        if (this.disposed)
+            return;
+
+        const snapshot = JSON.stringify(this.server);
+
+        if (snapshot === this.serverSnapshot)
+            return;
+
+        this.serverSnapshot = snapshot;
         this.serverVersion++;
         this.services.draw();
     }

@@ -203,3 +203,61 @@ test("a removed resource takes itself off the plan's targets and what it brings 
     assert.deepEqual(document.plan.targets, [{ resource: "ore", amount: 3 }]);
     assert.deepEqual(document.plan.bought, []);
 });
+
+test("SSR-matching Reset and Insert skip redraws, changed Reset+Insert coalesce to one draw, and standalone Reset draws once", async () => {
+    const initial = [node("a", "A", "b"), node("b", "B")];
+    const document = graphDocument([]);
+    const state = { document, version: 0, edited: () => state.version++ };
+    let draws = 0;
+    const services = real<CanvasServices<GraphDocument>>({
+        root: { getAttribute: (name: string) => (name === NodesAttribute ? JSON.stringify(initial) : null) },
+        context: { strings: { text: (key: string) => key }, numbers: { readCulture: () => ({ decimalSeparator: "." }), format: (value: number) => String(value) } },
+        documentState: state,
+        settings: { readOnly: false },
+        selection: { selectOnly: () => undefined },
+        draw: () => {
+            draws++;
+        },
+        pointerScene: () => ({ x: 0, y: 0 }),
+        renameItem: () => undefined
+    });
+    const collection = new DraftedCollection(services, GraphDraftModel, (id, at) => document.nodes.push({ id, x: at.x, y: at.y }));
+
+    // Case 1: Reset + identical Insert matches the SSR snapshot and performs 0 redraws.
+    collection.applyChange({ componentId: 1, dynamicParameters: [], action: "Reset", component: real({}), items: [], moves: [] });
+    collection.applyChange({
+        componentId: 1,
+        dynamicParameters: [],
+        action: "Insert",
+        component: real({}),
+        items: [
+            { key: "a", oldKey: null, index: 0, item: { id: "a", title: "A", links: [{ id: "a>b", to: "b" }] } },
+            { key: "b", oldKey: null, index: 1, item: { id: "b", title: "B", links: [] } }
+        ],
+        moves: []
+    });
+    await Promise.resolve();
+    assert.equal(draws, 0);
+
+    // Case 2: Reset + changed Insert coalesces into 1 draw with no empty intermediate state.
+    collection.applyChange({ componentId: 1, dynamicParameters: [], action: "Reset", component: real({}), items: [], moves: [] });
+    collection.applyChange({
+        componentId: 1,
+        dynamicParameters: [],
+        action: "Insert",
+        component: real({}),
+        items: [{ key: "c", oldKey: null, index: 0, item: { id: "c", title: "C", links: [] } }],
+        moves: []
+    });
+    await Promise.resolve();
+    assert.equal(draws, 1);
+    collection.refresh();
+    assert.deepEqual(collection.items.map(item => item.id), ["c"]);
+
+    // Case 3: Standalone Reset on non-empty collection draws once on microtask.
+    collection.applyChange({ componentId: 1, dynamicParameters: [], action: "Reset", component: real({}), items: [], moves: [] });
+    await Promise.resolve();
+    assert.equal(draws, 2);
+    collection.refresh();
+    assert.deepEqual(collection.items, []);
+});

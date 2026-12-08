@@ -249,7 +249,8 @@ test("one value per meaning: out of play, the glass over the canvas, the chosen 
     // The marquee is a faint brand tint, not the chosen wash (a grey block on the dark theme); a swatch's ring the core colour input's edge; the caption's chip a focused field's edge.
     assert.match(bodies(".ui-graph__marquee"), /background: color-mix\(in srgb, var\(--ui-mark-selected\) 10%, transparent\);/);
     assert.match(bodies(".ui-graph .ui-menu-item[data-ui-graph-swatch]::before"), /border: var\(--ui-border-width\) solid var\(--ui-color-border\);/);
-    assert.match(bodies(".ui-graph__caption-edit"), /border-color: var\(--ui-mark-field\);\s*box-shadow: 0 0 0 var\(--ui-input-focus-ring, 2px\) color-mix\(in srgb, var\(--ui-mark-field\) 28%, transparent\);/);
+    assert.match(bodies(".ui-graph__caption-edit"), /border-color: var\(--ui-mark-field\);/);
+    assert.doesNotMatch(bodies(".ui-graph__caption-edit"), /box-shadow:/);
 });
 
 test("an empty list draws no rows, and the canvas's heavier words take the theme's title weight", () => {
@@ -273,8 +274,8 @@ test("the grid is two steps, minor lines fading out below zoom 0.4 down to 0.16 
 test("the log's clear button stands in the open log's top-right corner so the status text in the head never shifts", () => {
     const rules = (selector: string): string => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => match[1].trim() === selector).map(match => match[2]).join("");
 
-    assert.match(rules(".ui-graph__log-clear"), /position: absolute;\s*right: 0\.25rem;\s*bottom: calc\(var\(--ui-graph-log-height\) - var\(--ui-border-width\) - 1\.75rem - 0\.25rem\);\s*z-index: 1;/);
-    assert.match(rules(".ui-graph__log-entries"), /padding: 0\.25rem 2\.25rem 0\.25rem 0;/);
+    assert.match(rules(".ui-graph__log-clear"), /position: absolute;\s*right: 0\.25rem;\s*bottom: calc\(var\(--ui-graph-log-height\) - var\(--ui-border-width\) - 1\.5rem - 0\.25rem\);\s*z-index: 1;/);
+    assert.match(rules(".ui-graph__log-entries"), /padding: 0\.25rem 2rem 0\.25rem 0;/);
 });
 
 test("the picker's current entry and the plan's target names and rows wash with the pointer and keyboard rather than brand ink", () => {

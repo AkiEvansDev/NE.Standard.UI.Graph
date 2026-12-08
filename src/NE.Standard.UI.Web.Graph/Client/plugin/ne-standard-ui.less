@@ -28,15 +28,17 @@
 @ui-space-4: 1rem;     
 @ui-space-5: 1.5rem;   
 
-@ui-control-height: 2.5rem;
-// A button says its own size — see UISize. @ui-control-height stays the medium one so other controls reading it are unaffected.
-@ui-button-height-sm: 1.75rem;
-@ui-button-height-lg: 3rem;  
+@ui-control-height: 2rem;
+// A button says its own size — see UISize. Unified with fields (24 / 32 / 40 px) so adjacent controls share one row height.
+@ui-button-height-sm: 1.5rem;
+@ui-button-height-lg: 2.5rem;
 // A field says its own size too — see UISize. A small one is a line of caption text with room for a glyph, for a dense surface.
 @ui-control-height-sm: 1.5rem;
-@ui-control-height-lg: 3rem;
+@ui-control-height-lg: 2.5rem;
 // A small field's side padding, and the gap between the parts of its row: half a medium field's padding, for a caption line.
 @ui-field-padding-sm: 0.375rem;
+// A field's caption-to-box gap (`ui-input-root`, `AlignWithFieldBoxes`, `UIPage.Labelled`), tightened to bind labels closely to boxes.
+@ui-field-caption-gap: 0.125rem;
 
 // The icon scale: every glyph's and icon's size is one of these whole pixels, in rem at the default 16 px root. At a fraction of its
 // text (1.25em of 14 px) an icon lands on half a pixel, where the icon fonts round their ascent and stand the glyph off centre.
@@ -112,6 +114,9 @@
 // A scrollbar's thumb and its arrows, and a dragged bar's thick line: one ink at rest, a firmer one under the pointer or held.
 @ui-scroll-ink: color-mix(in srgb, var(--ui-color-on-surface) 32%, transparent);
 @ui-scroll-ink-hover: color-mix(in srgb, var(--ui-color-on-surface) 48%, transparent);
+// A barless popup list's recessed edge shadow (darker than the popup ground so inter-row gaps never read as extra padding) and pixel ramp.
+@ui-popup-scroll-shadow: color-mix(in srgb, var(--ui-color-shadow) 64%, transparent);
+@ui-scroll-edge-ramp: 1rem;
 
 // An outline button's edge, in its own ink. 48% under the pointer, not near-solid: it only firms up the hairline, since the wash
 // already says "pointed at".
@@ -1091,7 +1096,7 @@
     background: @ui-popup-ground;
     // A field inside mixes its fill into the popup's colour, not the page's.
     --ui-surface-fill: @ui-popup-ground;
-    --ui-field-ground-share: 12%;
+    --ui-field-ground-share: 8%;
     // Muted text inside fades the popup's own ink, not a filled ground the popup's anchor stands on.
     --ui-faint-base: initial;
     --ui-ground: @ui-popup-ground;
@@ -1268,8 +1273,8 @@
     @pad-block: if((length(@padding) > 1), extract(@padding, 1), @padding);
     @pad-inline: if((length(@padding) > 1), extract(@padding, 2), @padding);
     @neg-inline: (0 - @pad-inline);
-    @shade: if((@pad-block = 0px), @ui-space-4, calc(@ui-space-4 + @pad-block));
-    @solid-stop: if((@pad-block > 0), 2px, 0);
+    @shade: if((@pad-block = 0px), @fade, calc(@fade + @pad-block));
+    @fade: @ui-space-3;
     @guard-before: if((@exclude-before = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-before}))");
     @guard-after: if((@exclude-after = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-after}))");
 
@@ -1316,17 +1321,19 @@
         &@{guard-before}:not(:empty)::before {
             top: 0;
             margin-top: 0;
-            margin-bottom: calc(-1 * (@ui-space-4 + var(--ui-popup-fade-gap, 0px)));
-            background-image: linear-gradient(to bottom, var(--ui-ground, @ui-popup-ground) @solid-stop, transparent);
+            margin-bottom: calc(-1 * (@fade + var(--ui-popup-fade-gap, 0px)));
+            background-image: linear-gradient(to bottom, @ui-popup-scroll-shadow, transparent);
             animation-name: ui-scroll-edge-start;
+            animation-range: 0px @ui-scroll-edge-ramp;
         }
 
         &@{guard-after}:not(:empty)::after {
             bottom: 0;
-            margin-top: calc(-1 * (@ui-space-4 + var(--ui-popup-fade-gap, 0px)));
+            margin-top: calc(-1 * (@fade + var(--ui-popup-fade-gap, 0px)));
             margin-bottom: 0;
-            background-image: linear-gradient(to top, var(--ui-ground, @ui-popup-ground) @solid-stop, transparent);
+            background-image: linear-gradient(to top, @ui-popup-scroll-shadow, transparent);
             animation-name: ui-scroll-edge-end;
+            animation-range: ~"calc(100% - @{ui-scroll-edge-ramp}) 100%";
         }
     }
 }
@@ -1394,13 +1401,16 @@
 
 // --- mixins/lift.less ---
 
-// A popup opened on a surface ground — a surface panel, a dialog, a node — stands one step off it: 8 % more of the text, and a
-// field, a border and a control's mark step off that ground too so they keep their contrast over it.
+// A popup opened on a surface ground — a surface panel, a dialog, a node — stands one step off it: 8 % more of the text, and
+// direct children's borders and control marks step off that ground while the outer panel/drawer border itself stays the page's structural border.
 .ui-popup-ground-lifted(@ground) {
     --ui-popup-ground: color-mix(in srgb, @ground 92%, var(--ui-color-on-surface) 8%);
-    --ui-field-ground-share: 12%;
-    --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, @ground) 82%, var(--ui-color-on-surface) 18%);
-    --ui-color-mark: color-mix(in srgb, var(--ui-surface-fill, @ground) 76%, var(--ui-color-on-surface) 24%);
+    --ui-field-ground-share: 8%;
+
+    > * {
+        --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, @ground) 88%, var(--ui-color-on-surface) 12%);
+        --ui-color-mark: color-mix(in srgb, var(--ui-surface-fill, @ground) 80%, var(--ui-color-on-surface) 20%);
+    }
 }
 
 // --- mixins/dialog.less ---
@@ -1526,7 +1536,7 @@
 .ui-field-ground() {
     // One step off whatever it stands on, falling back to the page background; mixed from on-surface, so it steps up dark and down light.
     --ui-field-ground: var(--ui-surface-fill, var(--ui-color-background));
-    --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 8%)), var(--ui-field-ground));
+    --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 6%)), var(--ui-field-ground));
     .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-input); var(--ui-field-rest));
     background: var(--ui-field-rest);
     transition: border-color @ui-motion-fast @ui-motion-ease, box-shadow @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;
@@ -1538,7 +1548,7 @@
 .ui-input-root(@display: flex; @capped: true) {
     display: @display;
     flex-direction: column;
-    gap: @ui-space-1;
+    gap: @ui-field-caption-gap;
     align-self: var(--ui-align-v, var(--ui-center, center));
     .ui-responsive-property(height, --ui-height, fit-content);
     font: inherit;
@@ -1864,12 +1874,11 @@
     line-height: 1;
 }
 
-// A field's active edge and soft outer halo, for ui-input.less and a field-shaped non-input (a band button): focus or an open popup.
+// A field's active edge, for ui-input.less and a field-shaped non-input (a band button): focus or an open popup, kept to a crisp 1 px border with no outer halo.
 .ui-field-edge-active(@color: var(--ui-mark-field)) {
     border-color: @color;
-    box-shadow: 0 0 0 var(--ui-input-focus-ring, 2px) color-mix(in srgb, @color @ui-halo-share, transparent);
 
-    // Forced colours drop the shadow and force the edge's colour: the selection colour's outline stands for both (core/preferences.less).
+    // Forced colours force the edge's colour: the selection colour's outline stands for both (core/preferences.less).
     @media (forced-colors: active) {
         outline: 2px solid Highlight;
         outline-offset: -2px;
