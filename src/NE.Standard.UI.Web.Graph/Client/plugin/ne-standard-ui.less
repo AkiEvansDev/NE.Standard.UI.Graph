@@ -1667,7 +1667,12 @@
     }
 }
 
-// A button group sized to a caption row or a field's actions (26px tall inside its 1px border and 2px pad).
+// A segmented strip's raised neutral pill over its `--ui-field-rest` track, and its subtle 1px contour.
+@ui-segmented-pill-ground: ~"light-dark(#ffffff, color-mix(in srgb, var(--ui-color-on-surface) 14%, var(--ui-field-rest)))";
+@ui-segmented-pill-edge: ~"0 1px 2px light-dark(rgba(0, 0, 0, 0.06), transparent), inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08))";
+@ui-segmented-segment-weight: 500;
+
+// A button group sized to a caption row or a field's actions (24px tall inside its 2px track pad).
 .ui-compact-button-group() {
     .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
 
@@ -1678,13 +1683,17 @@
     .ui-button-group__item > .ui-button > .ui-button__content.ui-text-type--body {
         font-size: var(--ui-text-caption-font-size);
         line-height: var(--ui-text-caption-line-height);
-        font-weight: var(--ui-text-caption-font-weight);
+        font-weight: @ui-segmented-segment-weight;
         --ui-text-glyph: @ui-glyph-sm;
+    }
+
+    .ui-button-group__item[data-ui-selected] > .ui-button > .ui-button__content.ui-text-type--body {
+        font-weight: var(--ui-selected-font-weight, @ui-segmented-segment-weight);
     }
 
     .ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
-        .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-button-height-sm} - 4px - 2 * var(--ui-border-width, 1px))");
+        .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-button-height-sm} - 4px)");
     }
 
     :where(&) :where(.ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon) {
