@@ -1661,6 +1661,35 @@
     > .ui-flyout > .ui-flyout__anchor > .ui-button {
         .ui-field-action-button();
     }
+
+    > .ui-button-group {
+        .ui-compact-button-group();
+    }
+}
+
+// A button group sized to a caption row or a field's actions (26px tall inside its 1px border and 2px pad).
+.ui-compact-button-group() {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+
+    .ui-button-group__item > .ui-button {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-2);
+    }
+
+    .ui-button-group__item > .ui-button > .ui-button__content.ui-text-type--body {
+        font-size: var(--ui-text-caption-font-size);
+        line-height: var(--ui-text-caption-line-height);
+        font-weight: var(--ui-text-caption-font-weight);
+        --ui-text-glyph: @ui-glyph-sm;
+    }
+
+    .ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem);
+        .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-button-height-sm} - 4px - 2 * var(--ui-border-width, 1px))");
+    }
+
+    :where(&) :where(.ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon) {
+        font-size: @ui-glyph-md;
+    }
 }
 
 // Compound `.ui-button` roots whose press padding lives on an inner child (`.ui-split-button__main` or `.ui-language-switcher__trigger`).
