@@ -364,14 +364,14 @@ test("camera transitions interpolate over 160 ms on Fit, zoom buttons and go-to-
         assert.equal(frames.size, 1);
         assert.equal(canvas.view.zoom, startZoom);
 
-        stepFrame(1000);
-        stepFrame(1040);
+        stepFrame(100_000);
+        stepFrame(100_040);
         assert.ok(canvas.view.zoom > startZoom && canvas.view.zoom < startZoom * 1.2);
 
         // Second `+` mid-flight composes onto `startZoom * 1.2` -> `startZoom * 1.44`.
         canvas.view.zoomBy(1.2, 683, 300, true);
-        stepFrame(2000);
-        stepFrame(2000 + CameraTransitionMs);
+        stepFrame(200_000);
+        stepFrame(200_000 + CameraTransitionMs);
         assert.ok(Math.abs(canvas.view.zoom - startZoom * 1.44) < 1e-9);
         assert.equal(frames.size, 0);
 
@@ -379,16 +379,16 @@ test("camera transitions interpolate over 160 ms on Fit, zoom buttons and go-to-
         const beforePanX = canvas.view.panX;
         canvas.view.centerOnRect({ x: 800, y: 100, width: 100, height: 80 }, 0, 0);
         assert.equal(frames.size, 1);
-        stepFrame(3000);
-        stepFrame(3080);
+        stepFrame(300_000);
+        stepFrame(300_080);
         assert.notEqual(canvas.view.panX, beforePanX);
-        stepFrame(3000 + CameraTransitionMs);
+        stepFrame(300_000 + CameraTransitionMs);
         assert.equal(frames.size, 0);
 
         // Pointer gesture, pan, wheel zoom, pinch, and dispose each cancel an active transition immediately.
         canvas.view.fit();
-        stepFrame(4000);
-        stepFrame(4040);
+        stepFrame(400_000);
+        stepFrame(400_040);
         const midZoom = canvas.view.zoom;
         canvas.view.beginGesture();
         assert.equal(frames.size, 0);

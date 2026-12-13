@@ -851,7 +851,7 @@ function matchesComplex(element: FakeElement, compounds: readonly string[], comb
     return false;
 }
 
-const Token = /^(?:([a-z]+)|\.([\w-]+)|\[([\w-]+)(?:([\^*~]?)=(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^'"\]]*)))?\]|:not\(((?:[^()]|\([^()]*\))*)\)|:is\(((?:[^()]|\([^()]*\))*)\)|:(disabled|scope|active|focus-visible|modal|popover-open))/;
+const Token = /^(?:([a-z]+)|\.([\w-]+)|\[([\w-]+)(?:([\^*~]?)=(?:"((?:[^"\\]|\\.)*)"|'([^']*)'|([^'"\]]*)))?\]|:not\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|:(?:is|where)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)|:(disabled|scope|active|focus-visible|modal|popover-open))/;
 
 function matchesCompound(element: FakeElement, compound: string, scope: FakeElement | null): boolean {
     let rest = compound.trim();
