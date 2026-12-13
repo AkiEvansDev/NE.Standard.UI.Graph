@@ -1104,9 +1104,12 @@
     border-radius: @ui-popup-radius;
     corner-shape: @ui-corner-shape;
     background: @ui-popup-ground;
-    // A field inside mixes its fill into the popup's colour, not the page's.
+    // A field or nested Surface panel inside mixes its fill into the popup's colour, not the page's.
+    @popup-surface-step: color-mix(in srgb, @ui-popup-ground 94%, var(--ui-color-on-surface) 6%);
     --ui-surface-fill: @ui-popup-ground;
     --ui-field-ground-share: 6%;
+    --ui-surface-step: @popup-surface-step;
+    --ui-surface-step-edge: color-mix(in srgb, @popup-surface-step 92%, var(--ui-color-on-surface) 8%);
     // Muted text inside fades the popup's own ink, not a filled ground the popup's anchor stands on.
     --ui-faint-base: initial;
     --ui-ground: @ui-popup-ground;
@@ -1411,11 +1414,35 @@
 
 // --- mixins/lift.less ---
 
-// A popup opened on a surface ground — a surface panel, a dialog, a node — stands one step off it: 8 % more of the text, and
-// direct children's borders and control marks step off that ground while the outer panel/drawer border itself stays the page's structural border.
-.ui-popup-ground-lifted(@ground) {
+// Steps nested `.ui-surface--surface` panels and their outer 1px contour 8 % off an enclosing surface ground.
+.ui-surface-step-lifted(@ground) {
+    @step: color-mix(in srgb, @ground 92%, var(--ui-color-on-surface) 8%);
+    --ui-surface-step: @step;
+    --ui-surface-step-edge: color-mix(in srgb, @step 92%, var(--ui-color-on-surface) 8%);
+}
+
+// Restores page-level Surface ground and border inside a Background, Tinted or bottom-sheet container.
+.ui-surface-step-reset() {
+    --ui-surface-step: initial;
+    --ui-surface-step-edge: initial;
+}
+
+// A popup or nested Surface panel on a surface ground — a surface panel, a dialog, a drawer, a node — stands one step off it:
+// 8 % more of the text, and direct children's borders and control marks step off that ground while the outer panel/drawer border
+// itself stays on its enclosing border. `@step-self` is false on `.ui-surface--surface` itself so reading `--ui-surface-step` does not cycle.
+.ui-popup-ground-lifted(@ground; @step-self: true) {
     --ui-popup-ground: color-mix(in srgb, @ground 92%, var(--ui-color-on-surface) 8%);
     --ui-field-ground-share: 8%;
+
+    & when (@step-self = true) {
+        .ui-surface-step-lifted(@ground);
+    }
+
+    & when (@step-self = false) {
+        :where(&) > :where(*) {
+            .ui-surface-step-lifted(var(--ui-color-surface));
+        }
+    }
 
     > * {
         --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, @ground) 92%, var(--ui-color-on-surface) 8%);
@@ -2058,9 +2085,9 @@
     transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease, --ui-row-cursor-wash @ui-motion-fast @ui-motion-ease;
 }
 
-// The floating layers a row may hold — its action bar, a right-click menu, a control's popup in its template. They stand on their own
-// ground, so the row's quiet-button rules stop at them: reaching in, they took every hover off a chosen row's bar and menu.
-@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup";
+// The floating layers and spanning detail sub-panels a row may hold — its action bar, a right-click menu, a control's popup in its
+// template, or a grid's row detail. They stand on their own ground, so the row's quiet-button rules stop at them.
+@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup, [role='gridcell'][aria-colspan]:not([data-ui-table-column])";
 @ui-row-own: ~":not(:is(@{ui-row-floating}) *)";
 
 // A row under the pointer: a wash, since the host may have no surface of its own. `@buttons` defaults to true for external/add-on
