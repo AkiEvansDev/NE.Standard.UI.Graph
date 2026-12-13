@@ -26,7 +26,9 @@ export class NodesPickerBinding {
         // The picker offers what the picker may offer: a hidden kind is still drawn and run, it is just no longer added by hand.
         this.offered = catalog.filter(type => type.hidden !== true);
 
-        this.picker = Picker.create(services.root, () => this.offered, context.strings, context.dom, context.icons, context.roving, context.focus, context.shortcuts, type => this.addNode(type));
+        this.picker = Picker.create(services.root, () => this.entriesForCurrentOpen(), context.strings, context.dom, context.icons, context.roving, context.focus, context.shortcuts, type => this.addNode(type), () => {
+            this.loose = null;
+        });
     }
 
     public setCatalog(catalog: readonly NodeType[]): void {
@@ -39,10 +41,10 @@ export class NodesPickerBinding {
         this.picker?.open();
     }
 
-    /** The picker for a wire let go on nothing: the kind chosen stands where it was dropped and takes the wire if it can. */
+    /** The picker for a wire let go on nothing: filters to kinds with a compatible input and wires the chosen kind where it was dropped. */
     public openFor(wire: LooseWire): void {
-        this.picker?.open();
         this.loose = wire;
+        this.picker?.open();
     }
 
     public close(): void {
@@ -59,6 +61,21 @@ export class NodesPickerBinding {
 
     public revive(): void {
         this.picker?.listen();
+    }
+
+    private entriesForCurrentOpen(): readonly NodeType[] {
+        const wire = this.loose;
+
+        if (wire === null)
+            return this.offered;
+
+        return this.offered.filter(type => this.canAcceptWire(type, wire));
+    }
+
+    private canAcceptWire(type: NodeType, wire: LooseWire): boolean {
+        const probe = createNode(type, 0, 0);
+
+        return type.inputs.some(pin => pin.hasPin !== false && isPinVisible(pin, probe, type) && canConnect(wire.fromType, pin.type));
     }
 
     private addNode(type: NodeType): void {

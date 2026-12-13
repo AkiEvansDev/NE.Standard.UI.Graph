@@ -3,8 +3,9 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { FakeElement, FakeEvent, fakeDocument, installFakeDom, real } from "./fake-dom.ts";
+import { FakeDialog, FakeElement, FakeEvent, FakeInput, fakeDocument, installFakeDom, real } from "./fake-dom.ts";
 import { NodesKind } from "../src/nodes/nodes-kind.ts";
+import { NodesPickerBinding } from "../src/nodes/nodes-picker-binding.ts";
 import { cloneConfiguredEditor, readPinValue } from "../src/nodes/node-view.ts";
 import { canResetPin, duplicate, readPinChoices, resetPin, resolvePinOptions, slice } from "../src/nodes/model.ts";
 import type { CanvasServices } from "../src/canvas/canvas-kind.ts";
@@ -945,4 +946,104 @@ test("picture pins stamp effective data-ui-file-max-size on compact and large ed
     finally {
         fakeDocument.createElement = baseCreateElement;
     }
+});
+
+test("NodesPickerBinding.openFor filters the picker to node kinds with a compatible visible input pin and restores the full catalogue after closing", () => {
+    const numberSource: NodeType = {
+        key: "num-source",
+        title: "Number Source",
+        inputs: [],
+        outputs: [{ name: "Out", title: "Out", type: "number", editor: "None" }]
+    };
+    const numberMath: NodeType = {
+        key: "num-add",
+        title: "Add Numbers",
+        inputs: [{ name: "A", title: "A", type: "number", editor: "Number" }],
+        outputs: [{ name: "Sum", title: "Sum", type: "number", editor: "None" }]
+    };
+    const textOnly: NodeType = {
+        key: "text-upper",
+        title: "Uppercase",
+        inputs: [{ name: "Text", title: "Text", type: "text", editor: "Text" }],
+        outputs: [{ name: "Out", title: "Out", type: "text", editor: "None" }]
+    };
+    const anySink: NodeType = {
+        key: "any-log",
+        title: "Log Value",
+        inputs: [{ name: "Value", title: "Value", type: "any", editor: "None" }],
+        outputs: []
+    };
+
+    const viewport = FakeElement.of("ui-graph__viewport", { tabindex: "0" });
+    const dialog = new FakeDialog();
+    const search = new FakeInput();
+    const rail = FakeElement.of("ui-graph__picker-rail", { "data-ui-graph-picker-rail": "", role: "tree" });
+    const list = FakeElement.of("ui-graph__picker-list", { "data-ui-graph-picker-list": "", role: "listbox" });
+    let nextId = 0;
+
+    dialog.setAttribute("data-ui-graph-picker", "");
+    dialog.append(
+        FakeElement.of("ui-graph__picker-search", { "data-ui-graph-picker-search": "" }).append(search),
+        FakeElement.of("ui-graph__picker-main").append(rail, list, FakeElement.of("", { "data-ui-graph-picker-empty": "" }))
+    );
+
+    const canvas = FakeElement.of("ui-graph").append(viewport, dialog);
+    fakeDocument.body.replaceChildren(canvas);
+
+    const document: GraphDocument = {
+        nodes: [{ id: "n1", type: "num-source", x: 0, y: 0, values: {} }],
+        edges: [],
+        groups: [],
+        key: null,
+        parameters: []
+    };
+
+    const binding = new NodesPickerBinding(real<CanvasServices<GraphDocument>>({
+        root: canvas,
+        settings: { readOnly: false, snapping: false, gridSize: 20, edgeShape: "orthogonal" },
+        documentState: { document, edited: () => undefined, committed: () => undefined, settle: () => undefined, requestSave: () => undefined },
+        selection: { selectOnly: () => undefined },
+        pointerScene: () => ({ x: 100, y: 120 }),
+        snapPlace: (_id: string, point: { x: number; y: number }) => point,
+        context: {
+            dom: {
+                ensureId: (element: Element, prefix: string) => {
+                    if (element.id.length === 0)
+                        element.id = `${prefix}-${++nextId}`;
+
+                    return element.id;
+                }
+            },
+            strings: { text: (key: string) => key },
+            icons: { apply: () => undefined },
+            roving: {
+                target: () => null,
+                applyTabIndex: () => undefined
+            },
+            focus: {
+                first: () => null,
+                stops: () => [],
+                giveBack: () => undefined,
+                trapTab: () => undefined
+            },
+            shortcuts: {
+                words: () => null,
+                aria: () => null,
+                matches: () => false,
+                isComposing: () => false,
+                isFieldKey: () => false,
+                isPlainKey: () => true,
+                isEscapeClaimed: () => false
+            }
+        }
+    }), [numberSource, numberMath, textOnly, anySink]);
+
+    binding.openFor({ fromNode: "n1", fromPin: "Out", fromType: "number", at: { x: 240, y: 160 } });
+    assert.deepEqual(list.children.map(entry => entry.getAttribute("data-ui-graph-kind")), ["num-add", "any-log"]);
+
+    binding.close();
+    binding.open();
+    assert.deepEqual(list.children.map(entry => entry.getAttribute("data-ui-graph-kind")), ["num-source", "num-add", "text-upper", "any-log"]);
+
+    binding.dispose();
 });

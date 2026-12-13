@@ -49,13 +49,13 @@
 
 // One share per meaning across the kinds (the framework's DECISIONS), read by every file after this one.
 // A node's own colour as a ground: a node's head, a reroute's box, a circle's face.
-@ui-graph-node-tint: color-mix(in srgb, var(--ui-graph-node-ink) 28%, var(--ui-color-surface));
+@ui-graph-node-tint: color-mix(in srgb, var(--ui-graph-node-ink) 16%, var(--ui-color-surface));
 // What is out of play stands back: a node or a pin a pulled link cannot land on, a node off for a run, a node a failure skipped.
 @ui-graph-stepped-back: 0.45;
 // The surface laid over the canvas, the sheet still showing through: the map, a run's bar, an editor's upload veil.
 @ui-graph-glass: color-mix(in srgb, var(--ui-color-surface) 85%, transparent);
-// A halo in the chosen colour off a thing's edge: a chosen frame, the node a pulled link would land on.
-@ui-graph-chosen-halo: 0 0 0 2px color-mix(in srgb, var(--ui-mark-selected) 45%, transparent);
+// A halo in the chosen colour off a thing's edge: a chosen node or frame, the node a pulled link would land on.
+@ui-graph-chosen-halo: 0 0 0 2px color-mix(in srgb, var(--ui-mark-selected) 24%, transparent);
 
 .ui-graph {
     --ui-graph-grid-size: 32;
@@ -102,9 +102,9 @@
         .ui-user-select(text);
     }
 
-    // While a connection is pulled, the crosshair stays regardless of what's underneath (a node, an editor, a button), since the aim is a pin, not whatever it crosses.
+    // While a connection is pulled, the crosshair stays over cursor-bearing parts without restyling every descendant via `*`.
     .ui-graph--connecting .ui-graph__viewport,
-    .ui-graph--connecting .ui-graph__viewport * {
+    .ui-graph--connecting .ui-graph__viewport :is(.ui-graph__node-head, .ui-graph__node--compact, .ui-graph__card, .ui-graph__bubble, .ui-graph__craft, .ui-graph__edge, .ui-graph__edge-label, .ui-graph__reroute, .ui-graph__group-band, .ui-graph__resize, .ui-graph__minimap, .ui-graph__menu-panel, .ui-graph__plan, .ui-graph__rename, .ui-graph__editor, button, input, textarea, select, a, label, [role="button"], .ui-button, .ui-select__trigger, .ui-color-input__row, .ui-file-input__row, .ui-image-input__surface, .ui-checkbox, .ui-switch) {
         cursor: crosshair;
     }
 
@@ -332,11 +332,11 @@
     translate: calc(var(--ui-graph-group-x) * 1px) calc(var(--ui-graph-group-y) * 1px);
     width: calc(var(--ui-graph-group-width) * 1px);
     height: calc(var(--ui-graph-group-height) * 1px);
-    border: var(--ui-border-width) solid var(--ui-graph-group-color);
+    border: var(--ui-border-width) solid color-mix(in srgb, var(--ui-graph-group-color) 44%, var(--ui-color-border));
     // A node canvas's NodeCornerRadius, a corner each as its nodes take it, else the card's: a square sheet's frames are square too.
     border-radius: var(--ui-graph-node-corner-tl, var(--ui-radius-card)) var(--ui-graph-node-corner-tr, var(--ui-radius-card)) var(--ui-graph-node-corner-br, var(--ui-radius-card)) var(--ui-graph-node-corner-bl, var(--ui-radius-card));
     corner-shape: @ui-corner-shape;
-    background: color-mix(in srgb, var(--ui-graph-group-color) 8%, transparent);
+    background: color-mix(in srgb, var(--ui-graph-group-color) 6%, transparent);
 }
 
     // A spread shadow, so the halo follows each corner the frame has, a square one staying square.
@@ -458,8 +458,8 @@
     top: calc(var(--ui-graph-marquee-y) * 1px);
     width: calc(var(--ui-graph-marquee-width) * 1px);
     height: calc(var(--ui-graph-marquee-height) * 1px);
-    border: var(--ui-border-width) dashed var(--ui-mark-selected);
-    background: color-mix(in srgb, var(--ui-mark-selected) 10%, transparent);
+    border: var(--ui-border-width) solid color-mix(in srgb, var(--ui-color-on-surface) 32%, var(--ui-color-border));
+    background: color-mix(in srgb, var(--ui-color-on-surface) 4%, transparent);
     pointer-events: none;
 }
 

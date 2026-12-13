@@ -11,11 +11,12 @@ public static class PlannerIcons
     public const string Resource = MaterialIcons.Category;
     public const string Import = MaterialIcons.Upload;
     public const string Export = MaterialIcons.Download;
+    public const string Samples = MaterialIcons.Inventory2;
     public const string Picture = MaterialIcons.AddPhotoAlternate;
     public const string Swatch = MaterialIcons.Circle;
 
     /// <summary>The page's own controls, drawn outlined.</summary>
-    public static readonly string[] Outlined = [Add, Delete, Resource, Import, Export, Picture];
+    public static readonly string[] Outlined = [Add, Delete, Resource, Import, Export, Samples, Picture];
 
     /// <summary>The colours' dots and every glyph a resource can wear, drawn filled.</summary>
     public static string[] Filled()

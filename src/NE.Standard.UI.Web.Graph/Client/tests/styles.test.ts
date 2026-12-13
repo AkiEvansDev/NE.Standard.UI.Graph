@@ -25,7 +25,7 @@ test("on a phone the map is a smaller box, and the corner counts it at that heig
     assert.match(phone, /--ui-graph-corner-height: calc\([^;]*4rem[^;]*\);/);
 });
 
-test("a chosen node wears a primary ring and glow off its edge, the ring saying chosen alone; a state is its edge, which chosen keeps", () => {
+test("a chosen node wears a primary ring and crisp halo off its edge, the ring saying chosen alone; a state is its edge, which chosen keeps", () => {
     const rule = (selector: string): string => {
         const at = css.indexOf(`\n${selector} {`);
 
@@ -43,10 +43,16 @@ test("a chosen node wears a primary ring and glow off its edge, the ring saying 
     assert.match(target, /border-color: var\(--ui-color-accent-ink\);/);
     assert.match(rule(".ui-graph__node[data-ui-graph-conflict][data-ui-graph-target]"), /border-color: var\(--ui-color-warning\);/);
 
-    // The only glow is the chosen ring's: no state draws a shadow of its own.
-    const glows = [...css.matchAll(/([^{}]+)\{[^}]*box-shadow: 0 0 10px[^}]*\}/g)].map(match => match[1].trim());
+    // No blurred glow anywhere, and only chosen items or a valid link drop draw the crisp 2px halo: no state draws a shadow of its own.
+    const blurs = [...css.matchAll(/([^{}]+)\{[^}]*box-shadow: 0 0 10px[^}]*\}/g)].map(match => match[1].trim());
+    const halos = [...css.matchAll(/([^{}]+)\{[^}]*box-shadow: 0 0 0 2px color-mix\(in srgb, var\(--ui-mark-selected\)[^}]*\}/g)].map(match => match[1].trim());
 
-    assert.deepEqual(glows, [".ui-graph__node[data-ui-graph-selected]::after"]);
+    assert.deepEqual(blurs, []);
+    assert.deepEqual(halos, [
+        ".ui-graph__group[data-ui-graph-selected]",
+        ".ui-graph__node[data-ui-graph-selected]::after",
+        '.ui-graph--connecting .ui-graph__node[data-ui-graph-drop="yes"]'
+    ]);
     assert.doesNotMatch(css, /\[data-ui-graph-(state|conflict|target)[^{]*\{[^}]*box-shadow/);
 
     const screen = css.slice(0, css.indexOf("@media (forced-colors: active)"));
@@ -124,7 +130,7 @@ test("a chosen node's ring is 1px, 2px off its edge whatever the edge's width, u
     assert.match(ring, /z-index: -1;/);
     assert.match(ring, /border: 1px solid var\(--ui-mark-selected\);/);
     assert.match(ring, /border-radius: min\(var\(--ui-graph-node-radius-tl\) \* 1000, var\(--ui-graph-node-radius-tl\) \+ var\(--ui-graph-node-chosen-gap\) \+ 1px\) /);
-    assert.match(ring, /box-shadow: 0 0 10px 0 color-mix\(in srgb, var\(--ui-mark-selected\) 55%, transparent\);/);
+    assert.match(ring, /box-shadow: 0 0 0 2px color-mix\(in srgb, var\(--ui-mark-selected\) 24%, transparent\);/);
     assert.match(ring, /pointer-events: none;/);
     // Raised within the node layer's own stack, never over the marquee or a caption's field beside it.
     assert.match(rule(".ui-graph__nodes"), /isolation: isolate;/);
@@ -243,11 +249,12 @@ test("one value per meaning: out of play, the glass over the canvas, the chosen 
     ].map(selector => share(selector, /opacity: ([^;]+);/)));
 
     one([".ui-graph__minimap", ".ui-graph__editor[data-ui-graph-uploading]::after", ".ui-graph__run"].map(selector => share(selector, /background: ([^;]+);/)));
-    one(['.ui-graph__group[data-ui-graph-selected]', '.ui-graph--connecting .ui-graph__node[data-ui-graph-drop="yes"]'].map(selector => share(selector, /box-shadow: ([^;]+);/)));
+    one(['.ui-graph__node[data-ui-graph-selected]::after', '.ui-graph__group[data-ui-graph-selected]', '.ui-graph--connecting .ui-graph__node[data-ui-graph-drop="yes"]'].map(selector => share(selector, /box-shadow: ([^;]+);/)));
     one([".ui-graph__node-head", ".ui-graph__node--compact", ".ui-graph__bubble-face"].map(selector => share(selector, /background: ([^;]+);/)));
 
-    // The marquee is a faint brand tint, not the chosen wash (a grey block on the dark theme); a swatch's ring the core colour input's edge; the caption's chip a focused field's edge.
-    assert.match(bodies(".ui-graph__marquee"), /background: color-mix\(in srgb, var\(--ui-mark-selected\) 10%, transparent\);/);
+    // The marquee is a calm neutral drag contour; a swatch's ring the core colour input's edge; the caption's chip a focused field's edge.
+    assert.match(bodies(".ui-graph__marquee"), /border: var\(--ui-border-width\) solid color-mix\(in srgb, var\(--ui-color-on-surface\) 32%, var\(--ui-color-border\)\);/);
+    assert.match(bodies(".ui-graph__marquee"), /background: color-mix\(in srgb, var\(--ui-color-on-surface\) 4%, transparent\);/);
     assert.match(bodies(".ui-graph .ui-menu-item[data-ui-graph-swatch]::before"), /border: var\(--ui-border-width\) solid var\(--ui-color-border\);/);
     assert.match(bodies(".ui-graph__caption-edit"), /border-color: var\(--ui-mark-field\);/);
     assert.doesNotMatch(bodies(".ui-graph__caption-edit"), /box-shadow:/);
@@ -332,6 +339,10 @@ test("grid lines overscan without composited scene texture blur, nodes isolate l
     assert.match(rules(".ui-graph--panning .ui-graph__viewport"), /cursor: grabbing;/);
     assert.match(rules(".ui-graph--panning .ui-graph__scene"), /pointer-events: none;/);
     assert.doesNotMatch(css, /\.ui-graph--panning\s+\.ui-graph__viewport\s+\*/);
+    assert.doesNotMatch(css, /\.ui-graph--connecting\s+\.ui-graph__viewport\s+\*/);
+    assert.doesNotMatch(rules("dialog.ui-graph__picker"), /transition:/);
+    assert.match(rules("dialog.ui-graph__picker:not([open])"), /transition:/);
+    assert.match(rules(".ui-graph__picker-list"), /padding: 0\.5rem 1rem;/);
 });
 
 test("synthesized pins on missing-kind nodes are excluded from live pin hover affordances (#307)", () => {
@@ -358,4 +369,13 @@ test("selected editable graph nodes keep their link handle visible without hover
     assert.match(css, /@media \(pointer: coarse\)[\s\S]*?\.ui-graph__handle::after \{\s*inset: -0\.75rem;\s*\}/);
     assert.match(css, /@media \(pointer: coarse\)[\s\S]*?\.ui-graph__pin::after \{\s*inset-inline: -0\.75rem;\s*\}/);
     assert.match(css, /@media \(pointer: coarse\)[\s\S]*?\.ui-graph__resize::before \{\s*content: "";\s*position: absolute;\s*inset: -0\.5rem;\s*\}/);
+});
+
+test("typed pins and coloured graph cards, bubbles and crafts publish their colour as --ui-tooltip-accent for the page's unified tooltip bar", () => {
+    const rules = (selector: string): string => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => match[1].trim() === selector).map(match => match[2]).join("");
+
+    assert.match(rules(".ui-graph__pin"), /--ui-tooltip-accent: var\(--ui-graph-pin-color\);/);
+    assert.match(rules(".ui-graph__card"), /--ui-tooltip-accent: var\(--ui-graph-node-ink\);/);
+    assert.match(rules(".ui-graph__bubble"), /--ui-tooltip-accent: var\(--ui-graph-node-ink\);/);
+    assert.match(rules(".ui-graph__craft"), /--ui-tooltip-accent: var\(--ui-graph-node-ink\);/);
 });

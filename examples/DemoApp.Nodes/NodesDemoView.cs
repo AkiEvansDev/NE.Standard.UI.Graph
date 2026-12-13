@@ -186,34 +186,27 @@ public abstract class NodesDemoView : UIViewBase
     private static int CountLines(string source)
         => source.Count(static c => c == '\n') + 1;
 
-    /// <summary>One source in the framework's code field, read-only, with its own copy button.</summary>
-    private static ContainerComponent CreateCodePane(string source, int rows)
-        => new ContainerComponent()
-            .AddChild(new CodeInputComponent()
-                .SetLanguage(UICodeLanguages.CSharp)
-                .SetValue(source)
-                .SetIsReadOnly(true)
-                .SetStatusBar(false)
-                .SetSearch(false)
-                .SetCompletions(false)
-                .SetAccessibleName("nodes.code")
-                // One row over the text's own: a long line brings a horizontal scrollbar, which would cover the last one.
-                .SetRows(rows)
-                .SetPlacement(1, 1, 24, 1)
-            )
+    /// <summary>One source in the framework's code field, read-only, with its own integrated title and copy button.</summary>
+    private static CodeInputComponent CreateCodePane(string source, int rows)
+        => new CodeInputComponent()
+            .SetIcon(MaterialIcons.Outlined(CodeIcon))
+            .SetTitle("nodes.code")
+            .SetLanguage(UICodeLanguages.CSharp)
+            .SetValue(source)
+            .SetIsReadOnly(true)
+            .SetStatusBar(false)
+            .SetSearch(false)
+            .SetCompletions(false)
             // A literal rather than the field's value: the text is fixed, and a literal needs no id unique across the page.
-            .AddChild(new ButtonComponent()
+            .SetHeaderAction(new ButtonComponent()
                 .SetVariant(UIButtonVariant.Ghost)
                 .SetSize(UISize.Small)
                 .SetIcon(MaterialIcons.Outlined(CopyIcon))
                 .SetTooltip("nodes.copy")
-                .SetHorizontalAlignment(UIAlignment.End)
-                .SetVerticalAlignment(UIAlignment.Start)
-                // Clear of the text's vertical scrollbar, which runs down the same edge once the source is longer than the box.
-                .SetMargin(UIThickness.All(4, 4, 16, 4))
                 .InteractOn(EventNames.Click, CopyToClipboardEffect.Literal(source))
-                .SetPlacement(1, 1, 24, 1)
             )
+            // One row over the text's own: a long line brings a horizontal scrollbar, which would cover the last one.
+            .SetRows(rows)
             .SetPlacement(1, 1, 24, 1);
 
     /// <summary>The sidebar every page wears: the pages under their headings, the one being read marked.</summary>

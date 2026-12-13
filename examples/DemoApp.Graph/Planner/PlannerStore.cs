@@ -32,6 +32,16 @@ public sealed class PlannerStore(PlannerDatabase database)
     public const int DefaultOutput = 1;
     public const double DefaultSeconds = 2;
 
+    /// <summary>Whether the database holds neither resources nor builds yet.</summary>
+    public bool IsEmpty()
+    {
+        using SqliteConnection connection = database.Open();
+        using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT NOT EXISTS (SELECT 1 FROM resources) AND NOT EXISTS (SELECT 1 FROM builds)";
+
+        return (long)command.ExecuteScalar()! != 0;
+    }
+
     /// <summary>Every resource with its recipe, by name.</summary>
     public IReadOnlyList<ResourceRecord> ListResources()
     {

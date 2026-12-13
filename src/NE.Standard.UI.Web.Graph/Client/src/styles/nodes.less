@@ -82,7 +82,7 @@
         z-index: 1;
     }
 
-    // Chosen, a 1px ring in the theme's brand colour stands `--ui-graph-node-chosen-gap` off the edge, with a soft glow: the edge
+    // Chosen, a 1px ring in the theme's brand colour stands `--ui-graph-node-chosen-gap` off the edge, with a crisp halo: the edge
     // keeps its own colour and dashes, so a failure, a conflict or a target still says itself there, and the ring says chosen alone.
     // The brand, not the focus ring's colour: a chosen node is not a focused one. Under the pins, which stand over it.
     .ui-graph__node[data-ui-graph-selected]::after {
@@ -93,7 +93,7 @@
         border: 1px solid var(--ui-mark-selected);
         border-radius: .ui-graph-ring-corner(tl)[@value] .ui-graph-ring-corner(tr)[@value] .ui-graph-ring-corner(br)[@value] .ui-graph-ring-corner(bl)[@value];
         corner-shape: var(--ui-graph-node-corner-shape, @ui-corner-shape);
-        box-shadow: 0 0 10px 0 color-mix(in srgb, var(--ui-mark-selected) 55%, transparent);
+        box-shadow: @ui-graph-chosen-halo;
         pointer-events: none;
     }
 
@@ -370,6 +370,7 @@
 @ui-graph-pin-dot: color-mix(in srgb, #000 82%, var(--ui-graph-pin-color));
 
 .ui-graph__pin {
+    --ui-tooltip-accent: var(--ui-graph-pin-color);
     position: absolute;
     width: 0.625rem;
     height: 0.625rem;
@@ -746,21 +747,27 @@ dialog.ui-graph__picker {
     border: none;
     overflow: hidden;
     .ui-dialog-look();
-    // The framework's dialog's own exit: it fades out, held in the top layer until the fade ends.
-    .ui-dialog-exit();
 }
 
-    // The framework's dialog's own entrance: the panel rises into place as the veil fades in.
+    dialog.ui-graph__picker:not([open]) {
+        // The framework's dialog's own exit: it fades out, held in the top layer until the fade ends.
+        .ui-dialog-exit();
+    }
+
+    // Immediate fast fade-in without a 200 ms rising slide or competing exit transition, so a wire dropped on the sheet answers at once.
     dialog.ui-graph__picker[open] {
         display: flex;
         flex-direction: column;
         opacity: 1;
-        .ui-dialog-enter();
+        animation: ui-dialog-backdrop-in @ui-motion-fast @ui-motion-enter;
     }
 
     // The same veil the framework's dialogs draw over the page, leaving with the panel.
     dialog.ui-graph__picker::backdrop {
         .ui-dialog-veil();
+    }
+
+    dialog.ui-graph__picker:not([open])::backdrop {
         .ui-dialog-backdrop-exit();
     }
 
@@ -915,7 +922,8 @@ dialog.ui-graph__picker {
     display: flex;
     flex: 1 1 auto;
     .ui-entry-list();
-    padding: @ui-space-2;
+    // Matches `.ui-graph__picker-head`'s 16 px inline inset so the entries' right edge lines up with the search field and stays clear of the overlay thumb.
+    padding: @ui-space-2 @ui-space-4;
     overflow: auto;
 }
 

@@ -204,6 +204,7 @@ logs/
 _attic/
 
 # The graph demo's planner database, created at its first start; no prefix, so the rule holds in the slice's mirror too.
+**/DemoApp.Graph/data/
 **/DemoApp.Graph.Web/data/
 **/DemoApp.Graph.Desktop/data/
 

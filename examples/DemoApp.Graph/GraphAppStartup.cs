@@ -7,9 +7,25 @@ namespace DemoApp.Graph;
 
 public sealed class GraphAppStartup : UIStartupBase
 {
-    /// <summary>Where the planner's database lives: beside the host, under <c>data/</c>.</summary>
-    public static string DataDirectory
-        => Path.Combine(Directory.GetCurrentDirectory(), "data");
+    /// <summary>Where the planner's database lives: shared under <c>DemoApp.Graph/data/</c> in the repository, else beside the host.</summary>
+    public static string DataDirectory { get; } = ResolveDataDirectory();
+
+    private static string ResolveDataDirectory()
+    {
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
+
+        while (directory is not null)
+        {
+            var shared = Path.Combine(directory.FullName, "DemoApp.Graph");
+
+            if (File.Exists(Path.Combine(shared, "DemoApp.Graph.csproj")))
+                return Path.Combine(shared, "data");
+
+            directory = directory.Parent;
+        }
+
+        return Path.Combine(AppContext.BaseDirectory, "data");
+    }
 
     protected override void ConfigureServices(IServiceCollection services)
     {

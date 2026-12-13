@@ -36,7 +36,7 @@ public sealed class PlannerDatabase
         return connection;
     }
 
-    /// <summary>Creates every table that is missing; an existing file is left as it is.</summary>
+    /// <summary>Creates every table that is missing, and seeds the starter factory catalogue when the database is empty.</summary>
     public void EnsureCreated()
     {
         using SqliteConnection connection = Open();
@@ -95,6 +95,8 @@ public sealed class PlannerDatabase
         AddColumnIfMissing(connection, "builds", "objective TEXT NULL");
         AddColumnIfMissing(connection, "builds", "bought TEXT NULL");
         AddColumnIfMissing(connection, "builds", "pinned INTEGER NOT NULL DEFAULT 0");
+
+        PlannerSeed.SeedIfEmpty(new PlannerStore(this));
     }
 
     /// <summary>A column added after the table first shipped; a file created before it is brought along.</summary>

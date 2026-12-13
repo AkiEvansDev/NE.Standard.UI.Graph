@@ -166,6 +166,9 @@ export class NodesWiring {
         const toPin = target?.getAttribute(PinAttribute) ?? null;
 
         if (toNode === null || toPin === null) {
+            // Clear connecting marks before opening the modal so drop cleanup and dialog promotion coalesce into one style pass.
+            this.clearDropTargets();
+
             // Dropped on nothing: an edge pulled off an input stays off, which is how a connection is removed; a new wire asks
             // which node to take it, unless it was let go on a node, which is no place for another.
             if (connection.detached !== null)

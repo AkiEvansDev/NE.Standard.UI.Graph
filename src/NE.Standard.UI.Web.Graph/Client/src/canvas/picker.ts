@@ -67,6 +67,7 @@ export class Picker<TEntry extends PickerEntry> {
     private readonly focus: Focus;
     private readonly shortcuts: ShortcutWords;
     private readonly choose: (entry: TEntry) => void;
+    private readonly onClose?: () => void;
 
     private category = AllCategories;
     // The category the rail's one Tab stop stands on: the arrows move it without choosing.
@@ -87,7 +88,7 @@ export class Picker<TEntry extends PickerEntry> {
     private lastTouch = false;
     private stopInputWatch: (() => void) | null = null;
 
-    private constructor(root: HTMLElement, panel: HTMLDialogElement, search: HTMLInputElement, rail: HTMLElement, list: HTMLElement, empty: HTMLElement, home: HTMLElement | null, entries: () => readonly TEntry[], words: PickerWords, icons: Icons, ids: PickerIds, roving: RovingFocus, focus: Focus, shortcuts: ShortcutWords, choose: (entry: TEntry) => void) {
+    private constructor(root: HTMLElement, panel: HTMLDialogElement, search: HTMLInputElement, rail: HTMLElement, list: HTMLElement, empty: HTMLElement, home: HTMLElement | null, entries: () => readonly TEntry[], words: PickerWords, icons: Icons, ids: PickerIds, roving: RovingFocus, focus: Focus, shortcuts: ShortcutWords, choose: (entry: TEntry) => void, onClose?: () => void) {
         this.root = root;
         this.panel = panel;
         this.search = search;
@@ -104,6 +105,7 @@ export class Picker<TEntry extends PickerEntry> {
         this.focus = focus;
         this.shortcuts = shortcuts;
         this.choose = choose;
+        this.onClose = onClose;
 
         this.listen();
         this.search.addEventListener("input", () => this.draw(true));
@@ -136,11 +138,12 @@ export class Picker<TEntry extends PickerEntry> {
         // However the dialog closed — Escape closes it natively, past close() — the field no longer controls an open list.
         this.panel.addEventListener("close", () => {
             this.search.setAttribute("aria-expanded", "false");
+            this.onClose?.();
             this.returnKeyboard();
         });
     }
 
-    public static create<TEntry extends PickerEntry>(root: HTMLElement, entries: () => readonly TEntry[], words: PickerWords, ids: PickerIds, icons: Icons, roving: RovingFocus, focus: Focus, shortcuts: ShortcutWords, choose: (entry: TEntry) => void): Picker<TEntry> | null {
+    public static create<TEntry extends PickerEntry>(root: HTMLElement, entries: () => readonly TEntry[], words: PickerWords, ids: PickerIds, icons: Icons, roving: RovingFocus, focus: Focus, shortcuts: ShortcutWords, choose: (entry: TEntry) => void, onClose?: () => void): Picker<TEntry> | null {
         const panel = root.querySelector<HTMLDialogElement>(PickerSelector);
         const search = panel?.querySelector<HTMLInputElement>(SearchSelector) ?? null;
         const rail = panel?.querySelector<HTMLElement>(RailSelector) ?? null;
@@ -159,7 +162,7 @@ export class Picker<TEntry extends PickerEntry> {
         list.tabIndex = -1;
         panel.querySelector(RailToggleSelector)?.setAttribute("aria-controls", ids.ensureId(rail, "ui-graph-picker-rail"));
 
-        return new Picker(root, panel, search, rail, list, empty, root.querySelector<HTMLElement>(HomeSelector), entries, words, icons, ids, roving, focus, shortcuts, choose);
+        return new Picker(root, panel, search, rail, list, empty, root.querySelector<HTMLElement>(HomeSelector), entries, words, icons, ids, roving, focus, shortcuts, choose, onClose);
     }
 
     /** Tracks whether the last pointer/keyboard interaction was touch so opening on a tablet leaves the virtual keyboard closed. */
@@ -234,6 +237,8 @@ export class Picker<TEntry extends PickerEntry> {
 
         if (this.panel.open)
             this.panel.close();
+        else
+            this.onClose?.();
     }
 
     public wordsChanged(): void {

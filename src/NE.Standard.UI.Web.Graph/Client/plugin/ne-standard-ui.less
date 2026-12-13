@@ -108,26 +108,26 @@
 
 // What a progress runs along — a progress bar's and ring's track, a chart's share bar's rest and its gauge's ring, a node's run line:
 // the ink's share as the empty track. A number, so a ring faded as one group takes it as its opacity. A range's track is the mark.
-@ui-track-share: 0.18;
-@ui-track-ink: color-mix(in srgb, currentColor percentage(@ui-track-share), transparent);
+@ui-track-share: 0.08;
+@ui-track-ink: color-mix(in srgb, @ui-text-ink var(--ui-track-share, percentage(@ui-track-share)), transparent);
 
 // A scrollbar's thumb and its arrows, and a dragged bar's thick line: one ink at rest, a firmer one under the pointer or held.
-@ui-scroll-ink: color-mix(in srgb, var(--ui-color-on-surface) 32%, transparent);
-@ui-scroll-ink-hover: color-mix(in srgb, var(--ui-color-on-surface) 48%, transparent);
+@ui-scroll-ink: color-mix(in srgb, var(--ui-color-on-surface) 16%, transparent);
+@ui-scroll-ink-hover: color-mix(in srgb, var(--ui-color-on-surface) 28%, transparent);
 // A barless popup list's recessed edge shadow (darker than the popup ground so inter-row gaps never read as extra padding) and pixel ramp.
 @ui-popup-scroll-shadow: color-mix(in srgb, var(--ui-color-shadow) 64%, transparent);
 @ui-scroll-edge-ramp: 1rem;
 
 // An outline button's edge, in its own ink. 48% under the pointer, not near-solid: it only firms up the hairline, since the wash
 // already says "pointed at".
-@ui-outline-edge: color-mix(in srgb, currentColor 34%, transparent);
-@ui-outline-edge-hover: color-mix(in srgb, currentColor 48%, transparent);
+@ui-outline-edge: color-mix(in srgb, currentColor 20%, transparent);
+@ui-outline-edge-hover: color-mix(in srgb, currentColor 30%, transparent);
 
 // A colour's own tint under its words or its glyph: a tinted badge's ground, an icon's Circle disc, a multi-select's chip. The theme
 // bounds a raw colour's words against this share (`WebThemeCssBuilder.BadgeTintShare`, held equal by ThemeShareSyncTests).
 @ui-own-tint-share: 16%;
 // The neutral tint of the words around, with no colour named: a Surface badge tinted, a round picture's stand-in circle.
-@ui-neutral-tint: color-mix(in srgb, currentColor 10%, transparent);
+@ui-neutral-tint: color-mix(in srgb, currentColor 6%, transparent);
 
 // A small mark that offers a press and firms up under the pointer: a grid's idle sort mark, a node's pin.
 @ui-offer-opacity: 0.35;
@@ -147,10 +147,12 @@
 @ui-row-height-sm: 2.5rem;
 @ui-row-height-lg: 4rem;
 
-// One step off a row's ground for a table's header and footer, and a subtler 2% step for striped even rows so hover (4% in dark mode)
-// stays clearly distinct from the stripe.
-@ui-table-tint: 6%;
-@ui-table-ground: color-mix(in srgb, var(--ui-color-on-surface) @ui-table-tint, transparent);
+// Header and footer sit directly on the table's own ground, separated by a firmer 1px anchor rule; inter-row dividers soften to 75% of the border,
+// and striped even rows take a subtle 2% step so hover (4% in dark mode) stays clearly distinct from the stripe.
+@ui-table-tint: 0%;
+@ui-table-ground: transparent;
+@ui-table-edge-rule: color-mix(in srgb, var(--ui-color-mark) 50%, var(--ui-color-border));
+@ui-table-row-rule: color-mix(in srgb, var(--ui-color-border) 75%, transparent);
 @ui-table-stripe: color-mix(in srgb, var(--ui-color-on-surface) 2%, transparent);
 
 // The ink of the ground a part stands on, and its muted fade. `--ui-faint-base` is the ground's on-colour where the ground is filled
@@ -161,7 +163,7 @@
 // on every theme fill (Success, the lowest, 4.6:1). One expression rather than a second property to set beside every base: the base's
 // own veil, mixed under the page's share, lifts the ink only where a base is set — unset or reset, the veil is transparent and the
 // page's muted is what it was.
-@ui-text-muted-share: 0.64;
+@ui-text-muted-share: 0.60;
 @ui-text-muted-filled-share: 0.87;
 // An aside's share of its ink, under the 4.5:1 floor on purpose: a muted separator's title at 55% of the muted ink, a text's fold at
 // 55% of its words — at the muted ink itself they read as loud as the words around them (DECISIONS).
@@ -182,12 +184,15 @@
 // surface. A Background or Tinted ground is the page's level again and takes the step back; a popup on the body is handed its
 // opener's (`carryPopupGround`, anchored-popup.ts).
 @ui-popup-ground: var(--ui-popup-ground, var(--ui-popup-base, var(--ui-color-surface)));
+// A surface button's own ground, one firm step above Filled inputs on any surface.
+@ui-button-surface-ground: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-button-surface-share, 12%), var(--ui-surface-fill, var(--ui-color-background)));
 
 // A Tinted fill — a surface's, a dialog's, a tinted menu's popup: the colour at the mode's share over the mode's ground
 // (WebThemeCssBuilder), a fifth over the page on a light palette, more of it over the raised ground on a dark one, where a fifth
 // over the near-black page read as a black green. A rule mixing a colour of its own sets `@ui-tint-color` in its scope.
 @ui-tint-color: var(--ui-color-primary);
 @ui-tinted-fill: color-mix(in srgb, @ui-tint-color var(--ui-tint-share, 20%), var(--ui-tint-ground, var(--ui-color-background)));
+@ui-tinted-border: color-mix(in srgb, @ui-tint-color 24%, var(--ui-surface-fill));
 
 // A link on a filled ground: the brand ink could be the ground's own colour (1:1 on Primary), so there it takes the ground's ink,
 // as the text around it does, and its underline — at rest only there; on the page the hue says "link" and a hover draws the line.
@@ -212,6 +217,9 @@
 
 // A thing being dragged stays in its place as a ghost (a column's caption, a tab, a tree row), so the gap it will leave is what moves.
 @ui-drag-ghost-opacity: 0.45;
+// A spatial drop placement line (row, column or tree reorder) and a drop target's dashed frame (`.ui-drop-edge()`): neutral rather
+// than brand-coloured, calm and matched to a focused field's neutral edge (~#5C5C5C dark / ~#9E9E9C light).
+@ui-drop-mark: color-mix(in srgb, var(--ui-color-on-surface) 22%, var(--ui-color-mark));
 // A label a loading ring stands over rather than replacing (a tab with no icon to turn into the ring) fades under it.
 @ui-loading-label-opacity: 0.35;
 
@@ -940,7 +948,7 @@
 
 // What a drop target wears while something it takes is over it (runtime.less, a field's box in ui-input.less): a dashed edge inside
 // it, in an ink, not a fill, so it reads 3:1 on the ground it stands on, a field's fill included; `@ink` the refusal's for a refused one.
-.ui-drop-edge(@ink: var(--ui-mark-selected)) {
+.ui-drop-edge(@ink: @ui-drop-mark) {
     outline: 2px dashed @ink;
     outline-offset: -2px;
 }
@@ -1090,13 +1098,15 @@
 
 // A floating panel's look alone — edge, corners, ground, elevation — for a panel not placed as a popup (a find panel in its field).
 .ui-popup-look() {
+    --ui-color-border: color-mix(in srgb, @ui-popup-ground 92%, var(--ui-color-on-surface) 8%);
+    --ui-color-mark: color-mix(in srgb, @ui-popup-ground 86%, var(--ui-color-on-surface) 14%);
     border: var(--ui-border-width, 1px) solid var(--ui-color-border);
     border-radius: @ui-popup-radius;
     corner-shape: @ui-corner-shape;
     background: @ui-popup-ground;
     // A field inside mixes its fill into the popup's colour, not the page's.
     --ui-surface-fill: @ui-popup-ground;
-    --ui-field-ground-share: 8%;
+    --ui-field-ground-share: 6%;
     // Muted text inside fades the popup's own ink, not a filled ground the popup's anchor stands on.
     --ui-faint-base: initial;
     --ui-ground: @ui-popup-ground;
@@ -1105,7 +1115,7 @@
 
 // A popup's tail: its own corner rotated onto the edge facing its anchor, drawn on an `::after` of the popup. `@placement` is where the
 // popup stands from the anchor (data-ui-placement's side); --ui-popup-arrow is the anchor's centre along that edge, so a shifted popup
-// still aims at it. A tooltip's and a slider's bubble.
+// still aims at it. Used by a slider's value bubble.
 .ui-popup-arrow(@placement) {
     content: "";
     position: absolute;
@@ -1408,8 +1418,8 @@
     --ui-field-ground-share: 8%;
 
     > * {
-        --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, @ground) 88%, var(--ui-color-on-surface) 12%);
-        --ui-color-mark: color-mix(in srgb, var(--ui-surface-fill, @ground) 80%, var(--ui-color-on-surface) 20%);
+        --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, @ground) 92%, var(--ui-color-on-surface) 8%);
+        --ui-color-mark: color-mix(in srgb, var(--ui-surface-fill, @ground) 86%, var(--ui-color-on-surface) 14%);
     }
 }
 
@@ -1536,7 +1546,7 @@
 .ui-field-ground() {
     // One step off whatever it stands on, falling back to the page background; mixed from on-surface, so it steps up dark and down light.
     --ui-field-ground: var(--ui-surface-fill, var(--ui-color-background));
-    --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 6%)), var(--ui-field-ground));
+    --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 8%)), var(--ui-field-ground));
     .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-input); var(--ui-field-rest));
     background: var(--ui-field-rest);
     transition: border-color @ui-motion-fast @ui-motion-ease, box-shadow @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;

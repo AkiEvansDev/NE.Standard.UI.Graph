@@ -62,6 +62,7 @@ internal sealed class ResourcesView : GraphDemoView, IUIViewDefinition
     private static ContainerComponent CreateList()
         => new ContainerComponent()
             .SetHeight(Filled(UILayoutLength.Absolute(StackedListHeight)))
+            .SetScrollbarAir(UIResponsive<double>.Create(12, xl: 16))
             .SetRow(1, UIGridUnit.Auto())
             .AddRow(UIGridUnit.Auto())
             .AddRow(UIGridUnit.Star())
@@ -78,8 +79,10 @@ internal sealed class ResourcesView : GraphDemoView, IUIViewDefinition
             )
             .AddChild(UILayout.Row(4,
                     UIButtons.Ghost("planner.import", MaterialIcons.Outlined(PlannerIcons.Import)).SetSize(UISize.Small).OnClick(nameof(ResourcesController.OpenImport)),
-                    UIButtons.Ghost("planner.export", MaterialIcons.Outlined(PlannerIcons.Export)).SetSize(UISize.Small).OnClick(nameof(ResourcesController.ExportAsync))
+                    UIButtons.Ghost("planner.export", MaterialIcons.Outlined(PlannerIcons.Export)).SetSize(UISize.Small).OnClick(nameof(ResourcesController.ExportAsync)),
+                    UIButtons.Ghost("planner.samples", MaterialIcons.Outlined(PlannerIcons.Samples)).SetSize(UISize.Small).OnClick(nameof(ResourcesController.LoadSamples))
                 )
+                .SetWrap(true)
                 .SetMargin(UIThickness.All(0, 12, 0, 12))
                 .SetPlacement(1, 2, 24, 1)
             )

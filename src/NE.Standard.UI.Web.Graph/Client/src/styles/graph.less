@@ -4,6 +4,7 @@
 @import (reference) "../../plugin/ne-standard-ui.less";
 
 .ui-graph__card {
+    --ui-tooltip-accent: var(--ui-graph-node-ink);
     flex-direction: row;
     align-items: center;
     gap: @ui-space-2;
@@ -67,6 +68,7 @@
     min-height: 0;
     padding: 0;
     border-color: var(--ui-graph-node-ink);
+    --ui-tooltip-accent: var(--ui-graph-node-ink);
     cursor: move;
     .ui-user-select(none);
 }

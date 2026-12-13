@@ -9,8 +9,8 @@ using NE.Standard.UI.Primitives.Recursive;
 namespace DemoApp.Graph.Planner;
 
 /// <summary>
-/// The catalogue the planner starts from empty: resources added one by one, each set up with the recipe that makes it, and what it is
-/// made from drawn beside the form. Every change is written as it is made.
+/// The planner's resource catalogue, seeded with a starter factory when empty: resources added or edited in place with the recipe that
+/// makes each one, and what it is made from drawn beside the form. Every change is written as it is made.
 /// </summary>
 internal sealed partial class ResourcesController : UIControllerBase
 {
@@ -391,6 +391,23 @@ internal sealed partial class ResourcesController : UIControllerBase
         var content = PlannerFiles.WriteResources(Store.ListResources(), Store.ReadPictures());
 
         _ = await Context.Downloads.DownloadAsync(Context.Handle, PlannerFiles.ResourcesFileName, PlannerFiles.ResourcesContentType, content, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>Merges the starter factory resources and sample builds back into the planner's database.</summary>
+    [UICommand]
+    public UICommandResult LoadSamples()
+    {
+        var open = SelectedKey;
+        var count = PlannerSeed.Load(Store);
+
+        Reload();
+
+        if (open is not null && Find(open) is not null)
+            Open(open);
+        else
+            OpenFirst();
+
+        return UICommandResult.Ok([new ShowNotificationEffect(UIPhrase.Of("planner.resources.samples-loaded", ("count", count)), UIColorStyle.Success)]);
     }
 
     [UICommand]
