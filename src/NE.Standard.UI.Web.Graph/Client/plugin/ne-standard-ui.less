@@ -1818,6 +1818,19 @@
     &.ui-button--ghost {
         color: var(--ui-text-muted);
         .ui-reveal-hover-off({ color: var(--ui-color-on-surface); });
+
+        // Explicitly coloured ghost labels/icons ignore the inherited button colour change, so brighten them on hover/active.
+        @media @{ui-can-hover} {
+            &@{ui-button-live}:hover > .ui-button__content:is([class*="ui-color--"]:not(.ui-color--default), [style*="color"]),
+            &@{ui-button-live}:hover > .ui-button__content > .ui-text__icon:is([class*="ui-color--"]:not(.ui-color--default), [style*="color"]) {
+                .ui-brighten-hover();
+            }
+        }
+
+        &@{ui-button-live}:active > .ui-button__content:is([class*="ui-color--"]:not(.ui-color--default), [style*="color"]),
+        &@{ui-button-live}:active > .ui-button__content > .ui-text__icon:is([class*="ui-color--"]:not(.ui-color--default), [style*="color"]) {
+            .ui-brighten-hover();
+        }
     }
 }
 
