@@ -1100,6 +1100,8 @@
 .ui-popup-look() {
     --ui-color-border: color-mix(in srgb, @ui-popup-ground 92%, var(--ui-color-on-surface) 8%);
     --ui-color-mark: color-mix(in srgb, @ui-popup-ground 86%, var(--ui-color-on-surface) 14%);
+    --ui-field-border: color-mix(in srgb, @ui-popup-ground 86%, var(--ui-color-on-surface) 14%);
+    --ui-field-mark: color-mix(in srgb, @ui-popup-ground 80%, var(--ui-color-on-surface) 20%);
     border: var(--ui-border-width, 1px) solid var(--ui-color-border);
     border-radius: @ui-popup-radius;
     corner-shape: @ui-corner-shape;
@@ -1114,6 +1116,10 @@
     --ui-faint-base: initial;
     --ui-ground: @ui-popup-ground;
     .ui-elevation-2();
+
+    :where(&) > :where(:not(.ui-surface--surface, .ui-surface--background, .ui-surface--tinted)) {
+        --ui-popup-ground: var(--ui-surface-step);
+    }
 }
 
 // A popup's tail: its own corner rotated onto the edge facing its anchor, drawn on an `::after` of the popup. `@placement` is where the
@@ -1421,15 +1427,19 @@
     --ui-surface-step-edge: color-mix(in srgb, @step 92%, var(--ui-color-on-surface) 8%);
 }
 
-// Restores page-level Surface ground and border inside a Background, Tinted or bottom-sheet container.
+// Restores page-level Surface ground, border and field edges inside a Background, Tinted or bottom-sheet container.
 .ui-surface-step-reset() {
     --ui-surface-step: initial;
     --ui-surface-step-edge: initial;
+    --ui-field-border: initial;
+    --ui-field-mark: initial;
+    --ui-color-border: var(--ui-page-border);
+    --ui-color-mark: var(--ui-page-mark);
 }
 
 // A popup or nested Surface panel on a surface ground — a surface panel, a dialog, a drawer, a node — stands one step off it:
-// 8 % more of the text, and direct children's borders and control marks step off that ground while the outer panel/drawer border
-// itself stays on its enclosing border. `@step-self` is false on `.ui-surface--surface` itself so reading `--ui-surface-step` does not cycle.
+// 8 % more of the text, and direct children's borders, control marks and Filled field contours step off that ground while the outer
+// panel/drawer border itself stays on its enclosing border. `@step-self` is false on `.ui-surface--surface` itself so reading `--ui-surface-step` does not cycle.
 .ui-popup-ground-lifted(@ground; @step-self: true) {
     --ui-popup-ground: color-mix(in srgb, @ground 92%, var(--ui-color-on-surface) 8%);
     --ui-field-ground-share: 8%;
@@ -1438,15 +1448,15 @@
         .ui-surface-step-lifted(@ground);
     }
 
-    & when (@step-self = false) {
-        :where(&) > :where(*) {
-            .ui-surface-step-lifted(var(--ui-color-surface));
+    :where(&) > :where(:not(.ui-surface--surface, .ui-surface--background, .ui-surface--tinted)) {
+        & when (@step-self = false) {
+            .ui-surface-step-lifted(var(--ui-surface-fill));
         }
-    }
 
-    > * {
-        --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, @ground) 92%, var(--ui-color-on-surface) 8%);
-        --ui-color-mark: color-mix(in srgb, var(--ui-surface-fill, @ground) 86%, var(--ui-color-on-surface) 14%);
+        --ui-color-border: color-mix(in srgb, var(--ui-surface-fill, var(--ui-color-surface)) 92%, var(--ui-color-on-surface) 8%);
+        --ui-color-mark: color-mix(in srgb, var(--ui-surface-fill, var(--ui-color-surface)) 86%, var(--ui-color-on-surface) 14%);
+        --ui-field-border: color-mix(in srgb, var(--ui-surface-fill, var(--ui-color-surface)) 84%, var(--ui-color-on-surface) 16%);
+        --ui-field-mark: color-mix(in srgb, var(--ui-surface-fill, var(--ui-color-surface)) 78%, var(--ui-color-on-surface) 22%);
     }
 }
 
@@ -1569,11 +1579,40 @@
 
 // Mixins rather than rules on ui-input.less's shared list, which imports after each field's own file and would override its differences.
 
+// Steps borders, control marks and nested controls/popups off a Filled track or field box (`--ui-field-rest`).
+.ui-field-lifted-edges() {
+    --ui-color-border: var(--ui-field-border, var(--ui-page-border));
+    --ui-color-mark: var(--ui-field-mark, var(--ui-page-mark));
+
+    :where(&) > :where(:not(.ui-field-box, .ui-button-group, .ui-color-input__tabs)) {
+        --ui-surface-fill: var(--ui-field-rest);
+        --ui-popup-ground: color-mix(in srgb, var(--ui-field-rest) 92%, var(--ui-color-on-surface) 8%);
+        --ui-field-ground-share: 8%;
+        --ui-field-border: color-mix(in srgb, var(--ui-field-rest) 84%, var(--ui-color-on-surface) 16%);
+        --ui-field-mark: color-mix(in srgb, var(--ui-field-rest) 78%, var(--ui-color-on-surface) 22%);
+    }
+}
+
+// Restores the enclosing surface's own border, mark and child fill on non-Filled appearances (`Outline`, `Underline`, `Ghost`, `Quiet`).
+.ui-field-unfilled-edges() {
+    --ui-color-border: inherit;
+    --ui-color-mark: inherit;
+
+    :where(&) > :where(:not(.ui-field-box, .ui-button-group, .ui-color-input__tabs)) {
+        --ui-surface-fill: inherit;
+        --ui-popup-ground: inherit;
+        --ui-field-ground-share: inherit;
+        --ui-field-border: inherit;
+        --ui-field-mark: inherit;
+    }
+}
+
 // Split out from .ui-input-field() so <textarea>, which can't take the flex row, can still share the field's fill, border and colours.
 .ui-field-ground() {
     // One step off whatever it stands on, falling back to the page background; mixed from on-surface, so it steps up dark and down light.
     --ui-field-ground: var(--ui-surface-fill, var(--ui-color-background));
     --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 8%)), var(--ui-field-ground));
+    .ui-field-lifted-edges();
     .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-input); var(--ui-field-rest));
     background: var(--ui-field-rest);
     transition: border-color @ui-motion-fast @ui-motion-ease, box-shadow @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;
