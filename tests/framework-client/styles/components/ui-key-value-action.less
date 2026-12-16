@@ -1,0 +1,290 @@
+@import "../core/tokens.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/field.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+
+.ui-key-value-action {
+    // Column layout lives on the inner __host, one of four template variants (key, value, action, contentless host).
+    display: flex;
+    flex-direction: column;
+    // Border and fill follow BorderThickness/-Color/-Radius and Surface, the same knobs Card uses.
+    .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-row); var(--ui-color-border));
+    background: var(--ui-surface-color, transparent);
+    // Rows carry the inset, so wash and separator run border to border with no negative margin, which subgrid clips unevenly.
+    padding: 0;
+}
+
+// Rows share the list's tracks by subgrid; key and value use minmax() so neither collapses the other. On a phone the key's track is
+// capped at under half the row, its words ellipsised past it: as wide as its longest key, it left the values a few letters.
+.ui-key-value-action__host {
+    --ui-key-value-key-track: minmax(8rem, max-content);
+    display: grid;
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, 1fr) auto;
+}
+
+@media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+    .ui-key-value-action__host {
+        --ui-key-value-key-track: fit-content(45%);
+    }
+}
+
+// The list's inset, a step wider than a field's, so the wash leaves the key some air.
+.ui-key-value-action__row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    column-gap: @ui-space-3;
+    // Explicit, so ShowActions off does not collapse the row; an even 30px content box puts a 28px control on whole pixels.
+    min-height: calc(@ui-button-height-sm + 2px + (@ui-space-1 * 2));
+    // A pixel short at the bottom, which the separator below takes back: see the note on .ui-expander__header.
+    padding: @ui-space-1 @ui-space-4 calc(@ui-space-1 - 1px);
+    border-bottom: 1px solid var(--ui-color-border);
+    // The pointer's wash fades in and out, as a list's or a table's row's does; a row is a component root, whose fade leads the list.
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease;
+}
+
+// Clipped to the padding box, off the separator.
+@media @{ui-can-hover} {
+    // Its own rows, not a nested list's, and not a disabled one (`@ui-row-live`), as an items view's, a table's and a tree's.
+    .ui-key-value-action--row-hover > .ui-key-value-action__host > .ui-key-value-action__row@{ui-row-live}:hover {
+        .ui-row-hover(false);
+        background-clip: padding-box;
+
+        // One wash, not two: the editing cell's own — its focus's, its pointer's — comes off under a hover the row already answers.
+        .ui-input--ghost:not(.ui-disabled) > :is(@{ui-input-field-state}) {
+            background: none;
+        }
+    }
+}
+
+    // A row with no separator takes the pixel back into its padding, so its content box stays the even 30px the others have.
+    .ui-key-value-action--no-separators .ui-key-value-action__row,
+    .ui-key-value-action__row:last-child {
+        border-bottom: none;
+        padding-bottom: @ui-space-1;
+    }
+
+    // The outer rows follow the list's corners, so a themed radius is not poked through by a square wash.
+    .ui-key-value-action__row:first-child {
+        border-top-left-radius: var(--ui-radius-row);
+        border-top-right-radius: var(--ui-radius-row);
+        corner-shape: @ui-corner-shape;
+    }
+
+    .ui-key-value-action__row:last-child {
+        border-bottom-left-radius: var(--ui-radius-row);
+        border-bottom-right-radius: var(--ui-radius-row);
+        corner-shape: @ui-corner-shape;
+    }
+
+    // The empty placeholder stands where a row would, with a row's inset.
+    .ui-key-value-action__host > [data-ui-empty-placeholder] {
+        padding: @ui-space-2 @ui-space-4;
+    }
+
+// The keyboard's row: the list is a row host whose cursor's row holds the focus, the host's one Tab stop (row-cursor.ts).
+.ui-row-cursor-on-row(~".ui-key-value-action", ~".ui-key-value-action__row", @buttons: false);
+
+.ui-key-value-action > .ui-key-value-action__host > .ui-key-value-action__row[data-ui-row-click]:not([data-ui-row-editing])@{ui-row-live} {
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+// With no edge of its own — no border, no fill — the list stands in its holder's inset, so its keys line up with what is beside them
+// in a card or an expander; the separators stay. The fill is read off the inline Background, the one place it is written. Surface
+// Background is not an edge: every list carries it by default, and its ground is the page's own. A list whose rows wash under the
+// pointer keeps the inset, since the wash is then the row's edge and the key would stand on it.
+.ui-key-value-action.ui-border--none:not(.ui-surface--surface, .ui-surface--tinted, [data-ui-has-surface-color], .ui-key-value-action--row-hover) {
+    .ui-key-value-action__row,
+    .ui-key-value-action__host > [data-ui-empty-placeholder] {
+        padding-inline: 0;
+    }
+}
+
+// The floor lives on the track (minmax above), not the cell — a min-width here couldn't shrink past it either.
+.ui-key-value-action__key {
+    color: @ui-text-muted;
+}
+
+// A cell with its field's validation mark (`data-ui-tooltip-mark`, validation-engine.ts) becomes a line, so the dot sits after the
+// value, not under it.
+.ui-key-value-action__value[data-ui-tooltip-mark] {
+    display: flex;
+    align-items: center;
+    gap: @ui-space-2;
+}
+
+:where(.ui-key-value-action__key, .ui-key-value-action__value, .ui-key-value-action__action) {
+    min-width: 0;
+}
+
+// The empty state's box across the whole row, not the key's track, and none with ShowEmptyTemplate off: every host's one rule.
+// Borderless lists align with a card's leading edge, so bare empty text dims to muted ink without centring.
+.ui-key-value-action {
+    .ui-empty-state-host(~".ui-key-value-action__host"; @center: false);
+}
+
+// With StretchValue off, the value takes only what it needs and the action closes up behind it.
+.ui-key-value-action--no-stretch .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, max-content) auto;
+}
+
+// The track goes with the cell, so the row doesn't keep a column's worth of air where the action would be.
+.ui-key-value-action--no-actions .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, 1fr);
+}
+
+.ui-key-value-action--no-actions.ui-key-value-action--no-stretch .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, max-content);
+}
+
+    .ui-key-value-action--no-actions .ui-key-value-action__action {
+        display: none;
+    }
+
+// Editing: the input and save/cancel overlay the value and action cells, sharing one cell rather than wrapping the subgrid.
+.ui-key-value-action--editable .ui-key-value-action__key {
+    grid-column: 1;
+    grid-row: 1;
+}
+
+.ui-key-value-action--editable .ui-key-value-action__value,
+.ui-key-value-action--editable .ui-key-value-action__value-input {
+    grid-column: 2;
+    grid-row: 1;
+}
+
+.ui-key-value-action--editable .ui-key-value-action__action,
+.ui-key-value-action--editable .ui-key-value-action__edit-action {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+}
+
+.ui-key-value-action__value-input,
+.ui-key-value-action__edit-action {
+    display: none;
+    min-width: 0;
+}
+
+// An open row stands its cells in its first line, a closed row's height, each centred there as a closed row's are: the field's message
+// line grows the row under that line, and the key, the field and the save and cancel pair stay where they were. Centred on the whole
+// row, they all moved down by half the line as it came. The padding stays, or the box rounds odd.
+.ui-key-value-action__row[data-ui-row-editing] {
+    --ui-key-value-line: calc(@ui-button-height-sm + 2px);
+    align-items: start;
+}
+
+    .ui-key-value-action__row[data-ui-row-editing] > :is(.ui-key-value-action__key, .ui-key-value-action__edit-action) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        align-content: center;
+        min-height: var(--ui-key-value-line);
+    }
+
+    // The field at the line's top, set down by what the line has over the field's height: its message hangs below the line. Only a
+    // field that draws a box (`data-ui-boxed-editor`, key-value-action-engine.ts).
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__value-input[data-ui-boxed-editor] {
+        padding-top: calc((var(--ui-key-value-line) - @ui-button-height-sm) / 2);
+    }
+
+    // The editor fills the cell's width.
+    .ui-key-value-action__value-input > :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) {
+        flex: 1 1 auto;
+        align-self: flex-start;
+        .ui-responsive-property(min-width, --ui-min-width, 0);
+    }
+
+    // Set back by the field's own inset, so its text starts on the value's first glyph. The inset is narrowed to the column gap less a
+    // step, or a box set back by a full one closed up against the key.
+    .ui-key-value-action__value-input > :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) {
+        .ui-field-narrow-inset(@ui-space-3 - @ui-space-1);
+        .ui-responsive-property(margin, --ui-margin, 0 0 0 calc(-1 * var(--ui-field-inset, calc(@ui-space-3 + var(--ui-border-width, 1px)))));
+    }
+
+    // Anything else in the cell — a switch, a picture — sits in the middle of it, whatever alignment its template wrote inline.
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__value-input > [data-ui-id]:not(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) {
+        align-self: center;
+        .ui-responsive-property(margin, --ui-margin, 0);
+    }
+
+    .ui-key-value-action__value-input :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) > :is(@{ui-input-field}) {
+        flex: 1 1 auto;
+        min-height: @ui-button-height-sm;
+    }
+
+    .ui-key-value-action__value-input > .ui-color-input.ui-color-input--swatch {
+        --ui-field-inset: 0px;
+        flex: 0 0 auto;
+
+        > .ui-color-input__row {
+            padding-inline: 0;
+            width: @ui-button-height-sm;
+            min-width: @ui-button-height-sm;
+        }
+    }
+
+    // No edge under the caret: the row is the box, and a field with no edge of its own does not react. A field a rule has marked keeps
+    // its severity's edge while it is being put right. Its washes stay, as a Ghost field's anywhere: the pointer's paler than the focus's.
+    .ui-key-value-action__value-input .ui-input--ghost:not(.ui-disabled, @{ui-validation-marked}) > :is(@{ui-input-field-state}):focus-within {
+        border-color: transparent;
+        box-shadow: none;
+    }
+
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__value,
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__action {
+        display: none;
+    }
+
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__value-input {
+        display: flex;
+        align-items: center;
+        align-self: stretch;
+    }
+
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__edit-action {
+        display: grid;
+    }
+
+// The framework's pencil, check and cross, their words kept for the reader: the action slot's own button and the edit stack's two,
+// never a button further in, as a menu entry under them would be.
+.ui-key-value-action--editable .ui-key-value-action__action > .ui-button,
+.ui-key-value-action__edit-action > .ui-stack-panel > .ui-button {
+    position: relative;
+    // A square the small button's height with the glyph centred in it: the glyph is the whole label.
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    .ui-responsive-property(min-width, --ui-min-width, @ui-button-height-sm);
+    .ui-responsive-property(padding, --ui-padding, 0);
+    aspect-ratio: 1;
+}
+
+    :where(.ui-key-value-action--editable .ui-key-value-action__action, .ui-key-value-action__edit-action > .ui-stack-panel) > .ui-button.ui-button--ghost {
+        color: @ui-text-muted;
+    }
+
+    .ui-key-value-action--editable .ui-key-value-action__action > .ui-button > .ui-button__content,
+    .ui-key-value-action__edit-action > .ui-stack-panel > .ui-button > .ui-button__content {
+        .ui-visually-hidden();
+    }
+
+    .ui-key-value-action--editable .ui-key-value-action__action > .ui-button:not(.ui-loading, [data-ui-pending])::before {
+        .ui-pencil-glyph(@ui-glyph-sm);
+    }
+
+    .ui-key-value-action__edit-action > .ui-stack-panel > .ui-button:first-child:not(.ui-loading, [data-ui-pending])::before {
+        .ui-check-glyph(@ui-glyph-sm);
+    }
+
+    .ui-key-value-action__edit-action > .ui-stack-panel > .ui-button:last-child:not(.ui-loading, [data-ui-pending]) {
+        .ui-cross-glyph(@ui-glyph-sm);
+    }
+
+    :is(.ui-key-value-action--editable .ui-key-value-action__action, .ui-key-value-action__edit-action > .ui-stack-panel) > .ui-button:is(.ui-loading, [data-ui-pending])::before {
+        font-size: @ui-glyph-sm;
+    }

@@ -1,0 +1,82 @@
+@import "../mixins/empty-state.less";
+@import "../mixins/field.less";
+@import "../mixins/placement.less";
+@import "../core/tokens.less";
+@import "../mixins/focus.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/toggle.less";
+
+// Options are wrapped client-side and kept in step by RadioGroupSyncEngine, since one bound Value has to reach N radios.
+// Form option lists stay on the leading axis, so bare empty text dims to muted ink without centring.
+.ui-radio-group {
+    .ui-toggle-group(~".ui-radio-group__host"; ~".ui-radio-group__item"; --ui-radio-group-spacing);
+    .ui-empty-state-host(~".ui-radio-group__host"; @center: false);
+}
+
+.ui-radio-group__input {
+    .ui-visually-hidden();
+}
+
+.ui-radio-group__dot {
+    .ui-toggle-box(1.125rem);
+    width: 1.125rem;
+    border-radius: 999px;
+}
+
+.ui-radio-group__input:checked ~ .ui-radio-group__dot {
+    border-color: var(--ui-color-primary);
+}
+
+// Half a rem, a whole number of pixels: 0.6rem is 9.6px and rounds to a different width and height, an oval.
+.ui-radio-group__dot::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--ui-color-primary);
+    opacity: 0;
+    transition: opacity @ui-motion-fast @ui-motion-ease;
+}
+
+.ui-radio-group__input:checked ~ .ui-radio-group__dot::after {
+    opacity: 1;
+}
+
+// The group's message colours every option's ring, as a checkbox's colours its box.
+.ui-radio-group:is(@{ui-validation-marked}) .ui-radio-group__dot {
+    border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+}
+
+// The group carries the states; an option off of its own answers nothing. On, the ring and the dot lean while the inner gap stays clean.
+.ui-toggle-answers(~".ui-radio-group@{ui-toggle-live} .ui-radio-group__item", ~".ui-radio-group__input:not(:disabled)", ~".ui-radio-group__dot", {
+    border-color: @ui-toggle-leaned;
+
+    &::after {
+        background: @ui-toggle-leaned;
+    }
+}, ~".ui-radio-group@{ui-toggle-live}:not(@{ui-validation-marked}) .ui-radio-group__item");
+
+// A size steps the dot with the text ui-input.less sizes; the mark inside stays a whole number of pixels.
+.ui-radio-group.ui-input--small .ui-radio-group__dot {
+    width: 0.875rem;
+    height: 0.875rem;
+}
+
+    .ui-radio-group.ui-input--small .ui-radio-group__dot::after {
+        width: 0.375rem;
+        height: 0.375rem;
+    }
+
+.ui-radio-group.ui-input--large .ui-radio-group__dot {
+    width: 1.375rem;
+    height: 1.375rem;
+}
+
+    .ui-radio-group.ui-input--large .ui-radio-group__dot::after {
+        width: 0.625rem;
+        height: 0.625rem;
+    }

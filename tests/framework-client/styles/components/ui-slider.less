@@ -1,0 +1,419 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/focus.less";
+@import "../mixins/popup.less";
+@import "../mixins/range.less";
+@import "../mixins/responsive.less";
+
+.ui-slider {
+    // Row-level layout: the ShowValue readout is a sibling of the track inside __row, not a direct child of the root.
+    .ui-input-root(inline-flex);
+    // Never past the room it stands in, as a select's floor (ui-select.less).
+    .ui-responsive-floor(min-width, --ui-min-width, ~"min(12rem, 100%)", --ui-width);
+}
+
+.ui-slider__row {
+    display: flex;
+    align-items: center;
+    min-height: 1.5rem;
+    gap: @ui-space-2;
+}
+
+// Side by side with a field box (RowFieldBox, inferred by UIViewCompilationContext): the track band grows to that box's height in
+// those tiers so the track centres on sibling inputs while stacked sliders keep their compact 1.25rem / 1.5rem / 2rem row.
+.ui-slider:not(.ui-orientation--vertical) > .ui-slider__row[data-ui-has-row-box] {
+    --ui-field-box-small: @ui-control-height-sm;
+    --ui-field-box-medium: @ui-control-height;
+    --ui-field-box-large: @ui-control-height-lg;
+    .ui-responsive-fence(--ui-slider-row-box);
+    .ui-responsive-property(min-height, --ui-slider-row-box, var(--ui-slider-row-floor, 1.5rem));
+}
+
+// A height of its own, not 100%: percent resolves against a stretching grid area and runs the control off its column. Authored Height wins.
+.ui-slider.ui-orientation--vertical {
+    .ui-responsive-property(height, --ui-height, 10rem);
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+// The room under the caption, not the root's whole height: 100% ran the row past the root by the caption and clipped its labels.
+// Bottom to top, as the upright input runs: the minimum under the track, the maximum and the readout over it.
+.ui-slider.ui-orientation--vertical > .ui-slider__row {
+    flex-direction: column-reverse;
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+// The handle's own box, and the only thing the bubble can be positioned against, since a range input paints its handle inside itself.
+.ui-slider__track {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ui-slider__input {
+    flex: 1 1 auto;
+    min-width: 0;
+    .ui-range-input();
+}
+
+    .ui-slider:not(.ui-orientation--vertical) .ui-slider__input {
+        height: 1.5rem;
+    }
+
+    // Upright the filled end is the bottom, so the fill turns with the slider; min-height: 0 keeps the intrinsic size inside the track.
+    .ui-slider.ui-orientation--vertical .ui-slider__track {
+        height: 100%;
+        min-height: 0;
+    }
+
+    .ui-slider.ui-orientation--vertical .ui-slider__input {
+        writing-mode: vertical-lr;
+        direction: rtl;
+        width: 1.5rem;
+        height: 100%;
+        min-height: 0;
+        --ui-range-fill-angle: 0deg;
+    }
+
+    // Upright, the track thickness becomes width; one prefix per rule, since a browser drops a rule naming a pseudo-element it lacks.
+    .ui-slider.ui-orientation--vertical .ui-slider__input::-webkit-slider-runnable-track {
+        width: 0.375rem;
+        height: 100%;
+        margin: 0 auto;
+    }
+
+    .ui-slider.ui-orientation--vertical .ui-slider__input::-moz-range-track {
+        width: 0.375rem;
+        height: 100%;
+        margin: 0 auto;
+    }
+
+    // And the handle is centred across the track's thickness, which is the horizontal axis now.
+    .ui-slider.ui-orientation--vertical .ui-slider__input::-webkit-slider-thumb {
+        margin-top: 0;
+        margin-left: -0.3125rem;
+    }
+
+// Reserved to the widest value the slider's bounds and step can produce (`data-ui-slider-value-sizer`), start-aligned at the leading
+// end of a range slider, end-aligned at the trailing end, and centred upright so digit transitions during a drag never shift `.ui-slider__track`.
+.ui-slider__value {
+    display: none;
+    flex: 0 0 auto;
+    text-align: end;
+    white-space: nowrap;
+    color: @ui-text-muted;
+    font-variant-numeric: tabular-nums;
+}
+
+    .ui-slider.ui-orientation--vertical .ui-slider__value {
+        text-align: center;
+    }
+
+// The readout sits beside the track only without range labels; with both it would print a second bare number, so it moves over the handle.
+.ui-slider--show-value:not(.ui-slider--show-range) > .ui-slider__row > .ui-slider__value {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+}
+
+    .ui-slider--show-value:not(.ui-slider--show-range).ui-slider--range:not(.ui-orientation--vertical) > .ui-slider__row > .ui-slider__value:not(.ui-slider__value--end) {
+        align-items: flex-start;
+        text-align: start;
+    }
+
+    .ui-slider--show-value:not(.ui-slider--show-range).ui-orientation--vertical > .ui-slider__row > .ui-slider__value {
+        align-items: center;
+    }
+
+.ui-slider__value[data-ui-slider-value-sizer]::after {
+    content: attr(data-ui-slider-value-sizer);
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    pointer-events: none;
+}
+
+// The thumb's size, which the bubble tracks since a range input paints its own handle; a variable, so a size change moves the anchor.
+@ui-slider-thumb: var(--ui-slider-thumb, 1rem);
+
+.ui-slider__thumb-anchor {
+    position: absolute;
+    top: 50%;
+    left: calc(var(--ui-slider-fraction, 0) * (100% - @ui-slider-thumb));
+    width: @ui-slider-thumb;
+    height: @ui-slider-thumb;
+    translate: 0 -50%;
+    pointer-events: none;
+}
+
+    .ui-slider.ui-orientation--vertical .ui-slider__thumb-anchor {
+        top: auto;
+        right: 0;
+        bottom: calc(var(--ui-slider-fraction, 0) * (100% - @ui-slider-thumb));
+        left: 0;
+        width: auto;
+        height: @ui-slider-thumb;
+        translate: none;
+    }
+
+    // A band's end handle stands at its own fraction.
+    .ui-slider__thumb-anchor--end {
+        left: calc(var(--ui-slider-end-fraction, 1) * (100% - @ui-slider-thumb));
+    }
+
+    .ui-slider.ui-orientation--vertical .ui-slider__thumb-anchor--end {
+        bottom: calc(var(--ui-slider-end-fraction, 1) * (100% - @ui-slider-thumb));
+    }
+
+// Fixed and placed by RangeValueEngine: the panels a control sits in are overflow: hidden and would clip a bubble tied to its own track.
+.ui-slider__bubble {
+    // No scroll cap: the tail below is drawn outside the box.
+    .ui-popup-surface();
+    padding: 0 @ui-space-1;
+    // A figure, not a list: a field's corner, as the tooltip's.
+    border-radius: var(--ui-radius-input);
+    color: var(--ui-color-on-surface);
+    font-size: var(--ui-text-caption-font-size);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    opacity: 0;
+    transition: opacity @ui-motion-fast @ui-motion-ease;
+    // A readout of the handle it stands over, never a target: it must not eat the drag that shows it.
+    pointer-events: none;
+}
+
+// The bubble's own corner rotated, not a separate triangle; the edge follows data-ui-placement and the offset along it --ui-popup-arrow.
+.ui-slider__bubble::after {
+    .ui-popup-arrow(top);
+}
+
+    .ui-slider__bubble[data-ui-placement^="bottom"]::after {
+        .ui-popup-arrow-edge(bottom);
+    }
+
+    .ui-slider__bubble[data-ui-placement^="left"]::after {
+        .ui-popup-arrow-edge(left);
+    }
+
+    .ui-slider__bubble[data-ui-placement^="right"]::after {
+        .ui-popup-arrow-edge(right);
+    }
+
+// Held down covers the pointer, the keyboard's focus the arrow keys; a sibling selector, since the browser knows both states. A band's handles
+// take the pointer through their track, so the one held is marked (`--held`, range-value-engine.ts); each shows its own bubble alone.
+.ui-slider--show-value.ui-slider--show-range .ui-slider__input:not(.ui-slider__input--end):is(:active, .ui-slider__input--held, @{ui-keyboard-focus}) ~ .ui-slider__bubble:not(.ui-slider__bubble--end),
+.ui-slider--show-value.ui-slider--show-range .ui-slider__input--end:is(.ui-slider__input--held, @{ui-keyboard-focus}) ~ .ui-slider__bubble--end {
+    opacity: 1;
+}
+
+
+// A band: two native ranges stacked on one track, the start's drawing the track and the band, the end's only its handle. Neither takes the
+// pointer itself — the track does and moves the nearer handle (range-value-engine.ts) — so the page still scrolls under a finger across it.
+.ui-slider--range .ui-slider__track {
+    cursor: pointer;
+    touch-action: pan-y;
+}
+
+    .ui-slider--range.ui-orientation--vertical .ui-slider__track {
+        touch-action: pan-x;
+    }
+
+    .ui-slider--range:is(.ui-readonly, .ui-disabled, .ui-loading) .ui-slider__track {
+        cursor: default;
+    }
+
+.ui-slider--range .ui-slider__input {
+    pointer-events: none;
+}
+
+.ui-slider--range .ui-slider__input--end {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+// The band between the handles' centres, as a range input places a handle: half a handle in from each end of the track.
+.ui-range-band() {
+    background-image: linear-gradient(
+        var(--ui-range-fill-angle, 90deg),
+        transparent 0 calc(@ui-slider-thumb / 2 + var(--ui-slider-fraction, 0) * (100% - @ui-slider-thumb)),
+        @ui-range-fill-color 0 calc(@ui-slider-thumb / 2 + var(--ui-slider-end-fraction, 1) * (100% - @ui-slider-thumb)),
+        transparent 0
+    );
+}
+
+.ui-slider--range .ui-slider__input:not(.ui-slider__input--end)::-webkit-slider-runnable-track {
+    .ui-range-band();
+}
+
+.ui-slider--range .ui-slider__input:not(.ui-slider__input--end)::-moz-range-track {
+    .ui-range-band();
+}
+
+// The end's own track draws nothing: the start's carries the band.
+.ui-slider.ui-slider--range .ui-slider__input.ui-slider__input--end::-webkit-slider-runnable-track {
+    background: none;
+}
+
+.ui-slider.ui-slider--range .ui-slider__input.ui-slider__input--end::-moz-range-track {
+    background: none;
+}
+
+// The handle the pointer approaches or holds leans toward its on-colour, as a single slider's handle does.
+@media (forced-colors: none) {
+    @media @{ui-can-hover} {
+        .ui-slider__input--hovered::-webkit-slider-thumb {
+            .ui-range-lean();
+        }
+
+        .ui-slider__input--hovered::-moz-range-thumb {
+            .ui-range-lean();
+        }
+    }
+
+    .ui-slider__input--held::-webkit-slider-thumb {
+        .ui-range-lean(80%);
+    }
+
+    .ui-slider__input--held::-moz-range-thumb {
+        .ui-range-lean(80%);
+    }
+}
+
+.ui-slider__min,
+.ui-slider__max {
+    display: none;
+    flex: 0 0 auto;
+    color: @ui-text-muted;
+    font-size: var(--ui-text-caption-font-size);
+    font-variant-numeric: tabular-nums;
+}
+
+.ui-slider--show-range > .ui-slider__row > .ui-slider__min,
+.ui-slider--show-range > .ui-slider__row > .ui-slider__max {
+    display: inline-block;
+}
+
+// A message colours the fill and the handle, the free track keeping its own, and draws an edge round the whole track in its colour,
+// which shows at the minimum too, where nothing is filled.
+.ui-slider:is(@{ui-validation-marked}) {
+    --ui-range-fill-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+}
+
+.ui-slider:is(@{ui-validation-marked}) .ui-slider__input::-webkit-slider-runnable-track {
+    box-shadow: inset 0 0 0 1px var(--ui-range-fill-color);
+}
+
+.ui-slider:is(@{ui-validation-marked}) .ui-slider__input::-moz-range-track {
+    box-shadow: inset 0 0 0 1px var(--ui-range-fill-color);
+}
+
+// Under the slider where its title starts: a slider has no field box whose text the message would line up with.
+.ui-slider > .ui-validation-message {
+    padding-inline: 0;
+}
+
+// A size steps the track, the handle and the text ui-input.less sizes; the handle stays centred on the track by its own margin.
+.ui-slider.ui-input--small {
+    --ui-slider-thumb: 0.875rem;
+    --ui-slider-row-floor: 1.25rem;
+}
+
+    .ui-slider.ui-input--small:not(.ui-orientation--vertical) > .ui-slider__row {
+        min-height: 1.25rem;
+    }
+
+    .ui-slider.ui-input--small:not(.ui-orientation--vertical) .ui-slider__input {
+        height: 1.25rem;
+    }
+
+    .ui-slider.ui-input--small.ui-orientation--vertical .ui-slider__input {
+        width: 1.25rem;
+    }
+
+    .ui-slider.ui-input--small:not(.ui-orientation--vertical) .ui-slider__input::-webkit-slider-runnable-track {
+        height: 0.25rem;
+    }
+
+    .ui-slider.ui-input--small:not(.ui-orientation--vertical) .ui-slider__input::-moz-range-track {
+        height: 0.25rem;
+    }
+
+    .ui-slider.ui-input--small.ui-orientation--vertical .ui-slider__input::-webkit-slider-runnable-track {
+        width: 0.25rem;
+    }
+
+    .ui-slider.ui-input--small.ui-orientation--vertical .ui-slider__input::-moz-range-track {
+        width: 0.25rem;
+    }
+
+    .ui-slider.ui-input--small .ui-slider__input::-webkit-slider-thumb {
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+
+    .ui-slider.ui-input--small:not(.ui-orientation--vertical) .ui-slider__input::-webkit-slider-thumb {
+        margin-top: -0.3125rem;
+    }
+
+    .ui-slider.ui-input--small.ui-orientation--vertical .ui-slider__input::-webkit-slider-thumb {
+        margin-left: -0.3125rem;
+    }
+
+    .ui-slider.ui-input--small .ui-slider__input::-moz-range-thumb {
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+
+.ui-slider.ui-input--large {
+    --ui-slider-thumb: 1.25rem;
+    --ui-slider-row-floor: 2rem;
+}
+
+    .ui-slider.ui-input--large:not(.ui-orientation--vertical) > .ui-slider__row {
+        min-height: 2rem;
+    }
+
+    .ui-slider.ui-input--large:not(.ui-orientation--vertical) .ui-slider__input {
+        height: 2rem;
+    }
+
+    .ui-slider.ui-input--large.ui-orientation--vertical .ui-slider__input {
+        width: 2rem;
+    }
+
+    .ui-slider.ui-input--large:not(.ui-orientation--vertical) .ui-slider__input::-webkit-slider-runnable-track {
+        height: 0.5rem;
+    }
+
+    .ui-slider.ui-input--large:not(.ui-orientation--vertical) .ui-slider__input::-moz-range-track {
+        height: 0.5rem;
+    }
+
+    .ui-slider.ui-input--large.ui-orientation--vertical .ui-slider__input::-webkit-slider-runnable-track {
+        width: 0.5rem;
+    }
+
+    .ui-slider.ui-input--large.ui-orientation--vertical .ui-slider__input::-moz-range-track {
+        width: 0.5rem;
+    }
+
+    .ui-slider.ui-input--large .ui-slider__input::-webkit-slider-thumb {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+    .ui-slider.ui-input--large:not(.ui-orientation--vertical) .ui-slider__input::-webkit-slider-thumb {
+        margin-top: -0.375rem;
+    }
+
+    .ui-slider.ui-input--large.ui-orientation--vertical .ui-slider__input::-webkit-slider-thumb {
+        margin-left: -0.375rem;
+    }
+
+    .ui-slider.ui-input--large .ui-slider__input::-moz-range-thumb {
+        width: 1.25rem;
+        height: 1.25rem;
+    }

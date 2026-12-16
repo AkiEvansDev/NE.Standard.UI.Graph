@@ -1,0 +1,72 @@
+@import "../core/tokens.less";
+
+// The overlay bar's room as a box keeps it (core/scrollbar.less writes which boxes keep it): each side at least the room where the bar
+// stands, else the box's own padding there.
+
+// A box's sides with no Padding of its author's — a scroller's, a region's root's; 0 on any other box, which keeps no room.
+@ui-scroll-room-padding: ~"0 max(var(--ui-scroll-room-right), var(--ui-scroll-cap)) var(--ui-scroll-room-x) var(--ui-scroll-cap)";
+
+@ui-scrollers-y: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll):is(.ui-scroll-y--auto, .ui-scroll-y--always), .ui-text-area__field";
+@ui-scrollers-x: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll):is(.ui-scroll-x--auto, .ui-scroll-x--always)";
+
+// What bounds a scroller by its own size: a Height, a MaxHeight or a Fill on its root, at any tier. One without grows with its rows
+// unless an outer box bounds it.
+@ui-scroll-bound: ~"[data-ui-has-height], [data-ui-has-max-height]";
+@ui-scrollers-y-unbounded: ~":is(.ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]), .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host, .ui-scroll:not(@{ui-scroll-bound})):is(.ui-scroll-y--auto, .ui-scroll-y--always)";
+
+// Keeps the room down the box's right side, where an upright bar stands.
+.ui-scroll-room-y() {
+    --ui-scroll-room-y: var(--ui-scrollbar-room);
+    --ui-scroll-room-right: max(0px, calc(var(--ui-scroll-room-y) - var(--ui-scroll-room-bleed)));
+}
+
+// Keeps the room down the inline end only while the box holds more than it shows, read off its own scroll timeline: none while it fits,
+// on a scroller that keeps it otherwise too. Where no timeline runs the box keeps what it has, a popup none and a scroller the room. One
+// value from end to end, so less motion's zero duration (core/preferences.less) still keeps it while the timeline runs.
+.ui-scroll-room-y-while-overflowing() {
+    @media @{ui-can-hover} and (forced-colors: none) {
+        @supports (animation-timeline: scroll()) {
+            html[data-ui-overlay-scrollbars] & {
+                --ui-scroll-room-y: 0px;
+                animation: ui-scroll-room-overflowing linear both;
+                animation-timeline: scroll(self block);
+            }
+        }
+    }
+}
+
+
+// Horizontal and vertical scroll-visibility classes shared by every scrolling host (`ui-items-view__host`, `ui-table__host`,
+// `ui-tree__host`, `ui-scroll`).
+.ui-scroll-axes() {
+    &.ui-scroll-x--disabled {
+        overflow-x: hidden;
+    }
+
+    &.ui-scroll-x--auto {
+        overflow-x: auto;
+    }
+
+    &.ui-scroll-x--always {
+        overflow-x: scroll;
+    }
+
+    &.ui-scroll-y--disabled {
+        overflow-y: hidden;
+    }
+
+    &.ui-scroll-y--auto {
+        overflow-y: auto;
+    }
+
+    &.ui-scroll-y--always {
+        overflow-y: scroll;
+    }
+
+    // With both scrollbars off the host is no scroller: `overflow: clip` keeps its children inside while leaving hover pills and
+    // focus frames their reach past the edge (`overflow: hidden` ignores `overflow-clip-margin`).
+    &.ui-scroll-x--disabled.ui-scroll-y--disabled {
+        overflow: clip;
+        overflow-clip-margin: @ui-keyboard-frame-reach;
+    }
+}

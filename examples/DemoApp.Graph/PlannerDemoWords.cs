@@ -65,6 +65,15 @@ internal static class PlannerDemoWords
         ["planner.graph.status.used-by.one"] = "{module}: used by {count} module.",
         ["planner.graph.status.used-by.other"] = "{module}: used by {count} modules.",
         ["planner.graph.status.reset"] = "The layout is the layered one again.",
+        ["planner.graph.add-group"] = "Frame identity cycle group",
+        ["planner.graph.status.group-added"] = "Added UIGraphGroup frame around the identity modules.",
+        ["planner.page.constructor"] = "Production constructor",
+        ["planner.page.constructor.description"] = "ProductionGraphComponent in UIProductionMode.Constructor: right-click the canvas to add resources, drag links between ingredients and products (choosing ingredient vs alternate recipe junction), edit craft amounts and durations on edges, and press Ctrl+S to commit.",
+        ["planner.constructor.sheet"] = "Semiconductor line",
+        ["planner.constructor.apply"] = "Apply draft (Ctrl+S)",
+        ["planner.constructor.reset"] = "Reset catalogue",
+        ["planner.constructor.status.start"] = "Right-click any node, edge, or canvas background to edit recipes in Constructor mode; press Ctrl+S or Apply draft to commit.",
+        ["planner.constructor.status.saved"] = "Applied constructor draft at {time}: {entries} catalogue entries.",
         ["planner.search"] = "Search",
         ["planner.add"] = "Add",
         ["planner.import"] = "Import",
@@ -318,7 +327,16 @@ internal static class PlannerDemoWords
         ["planner.icon.flower"] = "花",
         ["planner.icon.capsule"] = "胶囊",
         ["planner.icon.crate"] = "板条箱",
-        ["planner.icon.product"] = "产品"
+        ["planner.icon.product"] = "产品",
+        ["planner.graph.add-group"] = "添加身份模块分组框",
+        ["planner.graph.status.group-added"] = "已为身份模块添加 UIGraphGroup 分组框。",
+        ["planner.page.constructor"] = "配方构造器",
+        ["planner.page.constructor.description"] = "处于 UIProductionMode.Constructor 模式的 ProductionGraphComponent：右键画布添加资源，拖拽连线连接原料与产物（可选择补充原料或新建替代配方节点），在连线上编辑用量与耗时，按 Ctrl+S 提交。",
+        ["planner.constructor.sheet"] = "晶圆产线",
+        ["planner.constructor.apply"] = "应用草稿 (Ctrl+S)",
+        ["planner.constructor.reset"] = "重置目录",
+        ["planner.constructor.status.start"] = "在构造器模式下右键节点、连线或画布背景即可编辑配方；按 Ctrl+S 或“应用草稿”提交。",
+        ["planner.constructor.status.saved"] = "已于 {time} 应用构造器草稿：当前目录共 {entries} 项。"
     };
 
     public static IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Build()

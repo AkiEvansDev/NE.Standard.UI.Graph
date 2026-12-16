@@ -29,12 +29,14 @@ export type LayeredOptions = {
     readonly direction: LayeredDirection;
     /** The room between two layers, along the layer axis; unset, it follows how deep the nodes are. */
     readonly layerGap?: number;
-    /** The room after some layers, by the layer, given every node's layer; a layer it leaves out takes `layerGap`. */
-    readonly layerGaps?: (layers: ReadonlyMap<string, number>) => ReadonlyMap<number, number>;
+    /** The room after some layers, by the layer, given every node's layer and the default gap; a layer it leaves out takes `layerGap`. */
+    readonly layerGaps?: (layers: ReadonlyMap<string, number>, layerGap: number) => ReadonlyMap<number, number>;
     /** The room between two nodes of one layer, along the order axis. */
     readonly nodeGap?: number;
     /** The grid step each block's alignment line stands on along the order axis; unset or zero, lines stay continuous. */
     readonly lineStep?: number;
+    /** The grid step each layer advance quantizes up to along the layer axis so snapping never shrinks `layerGap`; unset or zero, continuous. */
+    readonly layerStep?: number;
     readonly originX?: number;
     readonly originY?: number;
 };
@@ -90,6 +92,7 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
     const layerGap = options.layerGap ?? autoLayerGap(nodes, down);
     const nodeGap = options.nodeGap ?? 32;
     const lineStep = (options.lineStep ?? 0) > 0 ? options.lineStep! : 0;
+    const layerStep = (options.layerStep ?? 0) > 0 ? options.layerStep! : 0;
     const slots = new Map<string, Slot>();
 
     nodes.forEach((node, input) => {
@@ -105,7 +108,7 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
     assignLayers(sequence, forward, slots);
 
     // Asked before the virtual nodes come in, so the caller sees only its own nodes.
-    const gaps = options.layerGaps?.(new Map([...slots.values()].map(slot => [slot.id, slot.layer])));
+    const gaps = options.layerGaps?.(new Map([...slots.values()].map(slot => [slot.id, slot.layer])), layerGap);
     const through = new Map<string, string[]>();
     const chains = addVirtualNodes(forward, slots, through);
     const layers = orderLayers(slots, chains);
@@ -119,7 +122,7 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
     const originY = options.originY ?? 0;
     const placed: { id: string; real: boolean; along: number; depth: number; across: number }[] = [];
     let start = 0;
-    let lastGap = layerGap;
+    let extent = 0;
     let least = Number.POSITIVE_INFINITY;
 
     for (const layer of layers) {
@@ -151,11 +154,12 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
                 layerOf.set(slot.id, slot.layer);
         }
 
-        lastGap = gaps?.get(index) ?? layerGap;
-        start += band + lastGap;
-    }
+        extent = start + band;
 
-    const extent = Math.max(0, start - lastGap);
+        const gap = gaps?.get(index) ?? layerGap;
+
+        start += layerStep > 0 ? stepRoom(band + gap, layerStep) : band + gap;
+    }
 
     for (const slot of placed) {
         const along = mirrored ? extent - slot.along - slot.depth : slot.along;

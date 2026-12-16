@@ -1,0 +1,517 @@
+@import "../mixins/loading-ring.less";
+@import "../mixins/popup.less";
+@import "../mixins/range.less";
+@import "../mixins/selected.less";
+@import "../mixins/table.less";
+
+// What the reader asked of the system: less motion, more contrast, and a high-contrast mode's forced palette. Imported last, so these
+// win ties.
+
+// Every loading ring on the page, by its wearer: the one thing both answers below keep.
+@ui-loading-rings: ~".ui-spinner__ring, .ui-tree__loading-ring, .ui-progress--circular:not([aria-valuenow]) .ui-progress__ring, @{ui-loading-ringed}::before, @{ui-pending-ringed}::before, @{ui-pending-veiled}::before, .ui-tab-item.ui-loading > .ui-tab-item__caption::before, .ui-tab-item[data-ui-pending] > .ui-tab-item__caption::before, .ui-button.ui-loading[data-ui-text-icon] .ui-text__icon::before, .ui-button[data-ui-pending][data-ui-text-icon] .ui-text__icon::before, .ui-loading[data-ui-input-prefix-icon] .ui-input__affix-icon--prefix::before, [data-ui-triggers][data-ui-search-waiting][data-ui-input-prefix-icon] .ui-input__affix-icon--prefix::before, [data-ui-triggers][data-ui-search-waiting]:not([data-ui-input-prefix-icon]) > .ui-select__popup::after, .ui-search__field[data-ui-search-waiting] > .ui-search__glyph::before, .ui-file-tile.ui-loading > .ui-file-tile__glyph::after, @{ui-window-indicator}";
+
+// Every loading indicator wearing the three-dot wave (`UILoadingStyle.Dots` and the overlay surface loader).
+@ui-loading-dots: ~".ui-surface-loader__dot, .ui-spinner@{ui-dots-wearer} > .ui-spinner__ring, @{ui-loading-ringed}@{ui-dots-wearer}::before, @{ui-pending-ringed}@{ui-dots-wearer}::before, @{ui-pending-veiled}@{ui-dots-wearer}::before, .ui-button.ui-loading[data-ui-text-icon]@{ui-dots-wearer} .ui-text__icon::before, .ui-button[data-ui-pending][data-ui-text-icon]@{ui-dots-wearer} .ui-text__icon::before";
+
+// The rows an action bar stands over, as each host's `.ui-row-bar()` call names them.
+@ui-bar-rows: ~".ui-items-view > [data-ui-items-host] > .ui-items-view__item[data-ui-row-bar], .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-bar], .ui-tree > [data-ui-items-host] > .ui-tree__row[data-ui-row-bar]";
+
+// Popup lists, menus, panel popups, and phone sheets whose sticky top and bottom ground fades follow the popup's scroll timeline.
+@ui-popup-scroll-lists: ~".ui-select__popup, .ui-search > .ui-select__popup > .ui-select__list, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu[data-ui-menu-flyout], .ui-language-switcher__menu, .ui-theme-switcher__menu, .ui-tab-overflow__menu, .ui-pager__sizes, .ui-flyout__content, .ui-color-input__popup, .ui-temporal-input__popup, [data-ui-sheet][popover], [data-ui-sheet][popover] > .ui-sheet__handle";
+
+// Movement goes, its end state stays. On every element, a package's too, so none keeps a guard of its own; a script's own animation
+// asks rendering/motion.ts, since this reaches no Web Animation.
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after,
+    *::backdrop {
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
+        animation-duration: 0s !important;
+        animation-iteration-count: 1 !important;
+    }
+
+    // A load of another page goes to it at once: the fade between the two pages is movement too.
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none !important;
+    }
+
+    // The loading ring keeps turning, as the one sign that something is under way.
+    @{ui-loading-rings} {
+        animation-duration: @ui-loading-ring-turn !important;
+        animation-iteration-count: infinite !important;
+    }
+
+    @{ui-loading-dots} {
+        animation-duration: @ui-loading-dots-wave !important;
+        animation-iteration-count: infinite !important;
+    }
+
+    // A strip's end fade and a table's edge shades follow the scroll's own timeline, no movement of their own; a zero duration would
+    // pin them at their end state. A popup's room for the overlay bar needs no exception: one value from end to end
+    // (mixins/scroll-room.less).
+    .ui-button-group,
+    .ui-scroll[data-ui-scroll-fade],
+    .ui-table > .ui-table__scroll::before,
+    .ui-table > .ui-table__scroll::after,
+    .ui-table > .ui-table__scroll > .ui-table__fade-y::before,
+    .ui-table > .ui-table__scroll > .ui-table__fade-y::after,
+    .ui-items-view > .ui-items-view__fade-y::before,
+    .ui-items-view > .ui-items-view__fade-y::after,
+    .ui-tree > .ui-tree__fade-y::before,
+    .ui-tree > .ui-tree__fade-y::after,
+    :is(@{ui-popup-scroll-lists})::before,
+    :is(@{ui-popup-scroll-lists})::after {
+        animation-duration: auto !important;
+    }
+}
+
+// More contrast: every border reads 3:1 on its ground as a control's own edge does — a card's edge, a divider, a table's rule. Written
+// on each palette's element, where its mark resolves: the same weight as the theme's stylesheet, which the page links before this one.
+@media (prefers-contrast: more) {
+    [data-ui-theme] {
+        --ui-color-border: var(--ui-color-mark);
+        --ui-page-border: var(--ui-page-mark);
+    }
+}
+
+// Forced colours drop box-shadows and force grounds to Canvas, so a state drawn as a wash, an inset mark or a filled pseudo-element
+// vanishes: each is redrawn in system colours.
+@media (forced-colors: active) {
+    // A windowed list's rows not yet fetched, its skeleton's bars: in the system's grey, as the mask cuts them.
+    @{ui-skeleton-host} > [data-ui-window-spacer] {
+        forced-color-adjust: none;
+        background: GrayText;
+    }
+
+    // The keyboard's place is all this reader has to go by: the ring gets a width whatever the theme says.
+    :root {
+        --ui-focus-ring-width: 2px;
+    }
+
+    // A field's focus is an edge's colour and an inset shadow, both dropped, or no edge at all (`ShowFocusEdge = false`): every focused
+    // field shows it here in the selection colour.
+    :not(.ui-disabled) > :is(@{ui-input-field-state})@{ui-field-focus} {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    // A toggle's input is visually hidden, and its ring with it: the row the keyboard stands on is framed instead.
+    :is(.ui-checkbox, .ui-switch, .ui-radio-group__item, .ui-multi-select__check)@{ui-keyboard-within},
+    .ui-expander--quiet@{ui-button-live} > .ui-expander__header@{ui-keyboard-focus} {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    // A chosen row, option, entry or segment: an outline in the selection colour stands for the wash and the edge mark.
+    .ui-items-view:not(.ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item[data-ui-selected],
+    .ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item[data-ui-selected] > [data-ui-id],
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected],
+    .ui-tree > [data-ui-items-host] > .ui-tree__row[data-ui-selected],
+    .ui-select__option[aria-selected="true"],
+    .ui-menu-item--selected,
+    .ui-language-switcher__choice:is([aria-checked="true"], [aria-selected="true"]),
+    .ui-theme-switcher__choice[aria-selected="true"],
+    .ui-pager__size-choice[aria-checked="true"],
+    .ui-pager__button[aria-current="page"],
+    .ui-button-group__item[data-ui-selected] > .ui-button,
+    .ui-color-input__tab[data-ui-color-tab-selected],
+    .ui-button[data-ui-value-kind="pressed"][aria-pressed="true"] {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    // The keyboard's row, the row an action bar stands over and a list's current option: dashed, to tell it from a chosen one, in the
+    // selection colour when it is one.
+    .ui-items-view:not(.ui-items-view--wrap, [role="list"])@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus],
+    .ui-items-view[role="list"]:not(.ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus]@{ui-row-cursor-focus},
+    .ui-items-view--wrap:not([role="list"])@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus] > [data-ui-id],
+    .ui-items-view--wrap[role="list"] > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus] > [data-ui-id]@{ui-row-cursor-focus},
+    .ui-table[role="table"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus]@{ui-row-cursor-focus},
+    .ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus] > [data-ui-cell-focus],
+    .ui-tree@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-tree__row[data-ui-row-focus],
+    .ui-key-value-action > [data-ui-items-host] > .ui-key-value-action__row[data-ui-row-focus]@{ui-row-cursor-focus},
+    @{ui-bar-rows},
+    .ui-select__option@{ui-list-current},
+    .ui-multi-select__chip@{ui-keyboard-within} {
+        outline: 2px dashed CanvasText;
+        outline-offset: -2px;
+    }
+
+        .ui-items-view:not(.ui-items-view--wrap, [role="list"])@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus][data-ui-selected],
+        .ui-items-view[role="list"]:not(.ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus]@{ui-row-cursor-focus}[data-ui-selected],
+        .ui-items-view--wrap:not([role="list"])@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus][data-ui-selected] > [data-ui-id],
+        .ui-items-view--wrap[role="list"] > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus][data-ui-selected] > [data-ui-id]@{ui-row-cursor-focus},
+        .ui-table[role="table"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus]@{ui-row-cursor-focus}[data-ui-selected],
+        .ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus][data-ui-selected] > [data-ui-cell-focus],
+        .ui-tree@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-tree__row[data-ui-row-focus][data-ui-selected],
+        .ui-key-value-action > [data-ui-items-host] > .ui-key-value-action__row[data-ui-row-focus]@{ui-row-cursor-focus}[data-ui-selected],
+        :is(@{ui-bar-rows})[data-ui-selected],
+        .ui-select__option@{ui-list-current}[aria-selected="true"] {
+            outline-color: Highlight;
+        }
+
+    // A pinned cell's opaque ground covers the row's outline, so such a row draws it again on a layer above its cells.
+    .ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row {
+        position: relative;
+    }
+
+        .ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row::after {
+            .ui-table-row-layer({
+                outline: inherit;
+                outline-offset: inherit;
+            });
+        }
+
+    // The keyboard's entry in a list (.ui-entry-keyboard()), a wash the mode drops: a dashed mark instead; a chosen entry keeps its own.
+    .ui-menu-item@{ui-button-live}@{ui-keyboard-focus}:not(.ui-menu-item--selected),
+    .ui-tab-overflow__entry@{ui-button-live}@{ui-keyboard-focus},
+    .ui-language-switcher__choice@{ui-keyboard-focus}:not([aria-checked='true'], [aria-selected='true']),
+    .ui-theme-switcher__choice@{ui-keyboard-focus}:not([aria-selected='true']),
+    .ui-pager__size-choice@{ui-keyboard-focus}:not([aria-checked='true']),
+    .ui-temporal-input__day@{ui-keyboard-focus}:not(.ui-temporal-input__day--selected),
+    .ui-temporal-input__month@{ui-keyboard-focus}:not(.ui-temporal-input__month--selected),
+    .ui-temporal-input__time-cell@{ui-keyboard-focus}:not(.ui-temporal-input__time-cell--selected),
+    .ui-temporal-input__nav@{ui-keyboard-focus},
+    .ui-steps__item@{ui-keyboard-focus},
+    .ui-color-input__tab@{ui-keyboard-focus}:not([data-ui-color-tab-selected]) {
+        outline: 2px dashed Highlight;
+        outline-offset: -2px;
+    }
+
+    // A folded section holding the current page: a thinner mark than the page's entry; not under the dashed mark it would replace.
+    .ui-menu__item[data-ui-menu-group][data-ui-menu-holds-current]:not([data-ui-menu-open]) > .ui-menu-item:not(.ui-menu-item--selected):not(@{ui-keyboard-focus}),
+    @{ui-menu-folded} .ui-menu__item[data-ui-menu-group][data-ui-menu-holds-current] > .ui-menu-item:not(.ui-menu-item--selected):not(@{ui-keyboard-focus}) {
+        outline: 1px solid Highlight;
+        outline-offset: -1px;
+    }
+
+    // Where a dragged tree node would land, the node or the tree's own ground, or the line between two nodes.
+    .ui-tree__row[data-ui-tree-drop=""],
+    .ui-tree__host[data-ui-tree-drop] {
+        outline: 2px dashed Highlight;
+        outline-offset: -2px;
+    }
+
+    .ui-tree__row:is([data-ui-tree-drop="before"], [data-ui-tree-drop="after"])::after {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+
+    // Where a dragged row would land among its own: a line that is a pseudo-element's ground, and a table's an inset edge on its
+    // cells, which the mode drops — drawn there as a line of each cell's own, a pinned cell keeping its sticky place.
+    :is(@{ui-row-drop})::after,
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop] > .ui-row__grip::after,
+    .ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop]::before {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop] > .ui-table__cell:not(.ui-table__cell--pinned) {
+        position: relative;
+    }
+
+        .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop] > .ui-table__cell::before {
+            content: "";
+            position: absolute;
+            left: 0;
+            right: 0;
+            z-index: 1;
+            height: 2px;
+            forced-color-adjust: none;
+            background: Highlight;
+            pointer-events: none;
+        }
+
+        .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="before"] > .ui-table__cell::before {
+            top: 0;
+        }
+
+        .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="after"] > .ui-table__cell::before {
+            bottom: 0;
+        }
+
+    // The current tab's line is a pseudo-element's ground.
+    .ui-tab-caption--selected::after,
+    .ui-tab-item--selected .ui-tab-item__caption::after {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+
+    // A step's connector line is a pseudo-element's ground, and the current step's circle is filled: both vanish when forced to Canvas.
+    .ui-steps__item[data-ui-selected]::before {
+        @ui-forced-selected-cell();
+        border-color: Highlight;
+    }
+
+    .ui-steps__item[data-ui-step-completed]::before {
+        border-color: Highlight;
+        color: Highlight;
+    }
+
+    .ui-steps__item::after {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+        .ui-steps__item[data-ui-step-completed]::after {
+            background: Highlight;
+        }
+
+    // The calendar's chosen day or month filled; a period's days tinted, and today ringed.
+    @ui-forced-selected-cell: {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    };
+
+    .ui-temporal-input__day--selected,
+    .ui-temporal-input__month--selected {
+        @ui-forced-selected-cell();
+    }
+
+    @media @{ui-can-hover} {
+        .ui-temporal-input__day--selected:hover:not(:disabled),
+        .ui-temporal-input__month--selected:hover:not(:disabled) {
+            @ui-forced-selected-cell();
+        }
+    }
+
+    // Not under the keyboard's dashed mark, which the same outline would replace.
+    .ui-temporal-input__day--within:not(.ui-temporal-input__day--selected):not(@{ui-keyboard-focus}),
+    .ui-temporal-input__day--preview:not(.ui-temporal-input__day--selected):not(@{ui-keyboard-focus}) {
+        outline: 1px dashed Highlight;
+        outline-offset: -1px;
+    }
+
+    .ui-temporal-input__day--today:not(.ui-temporal-input__day--selected):not(@{ui-keyboard-focus}) {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
+    // A marked day's dot is a pseudo-element's ground: the text colour, the chosen day's own on a chosen one.
+    .ui-temporal-input__day--marked::after {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+        .ui-temporal-input__day--marked.ui-temporal-input__day--selected::after {
+            background: HighlightText;
+        }
+
+    // The time dial's band across the chosen readings, and a time segment holding the focus, which is the field's only caret.
+    .ui-temporal-input__time-columns::before {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+
+    .ui-temporal-input__segment:focus:is(:not([aria-readonly="true"]), @{ui-keyboard-focus}) {
+        forced-color-adjust: none;
+        background: Highlight;
+        color: HighlightText;
+    }
+
+    // A splitter's, resize edge's, pane grip's or sheet's handle is a pseudo-element's ground: text colour at rest, selection colour while live.
+    .ui-grid-splitter::before,
+    .ui-pane-container__grip::before,
+    [data-ui-sheet][popover] > .ui-sheet__handle::before,
+    .ui-dialog[data-ui-dialog-placement="bottom"]:is([data-ui-dialog-close-backdrop], [data-ui-dialog-close-escape]) > .ui-dialog__surface::before {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+    @media @{ui-can-hover} {
+        .ui-grid-splitter@{ui-button-live}:hover::before,
+        .ui-table__resizer:hover::before,
+        .ui-pane-container__grip:hover::before {
+            forced-color-adjust: none;
+            background: Highlight;
+        }
+    }
+
+    .ui-grid-splitter@{ui-keyboard-focus}::before,
+    .ui-grid-splitter[data-ui-splitting]::before,
+    .ui-table__resizer@{ui-keyboard-focus}::before,
+    .ui-table__resizer[data-ui-splitting]::before,
+    .ui-pane-container__grip@{ui-keyboard-focus}::before,
+    .ui-pane-container__pane[data-ui-pane-lifted] > .ui-pane-container__grip::before {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+
+    // A colour chip keeps its colour, which is the value (ui-color-input.less); the chosen one is outlined in the selection colour.
+    .ui-color-input__chip[data-ui-color-name-selected] {
+        outline-color: Highlight;
+    }
+
+    // The colour parts keep their colours, the theme's ring colour too, so their keyboard ring takes the system's.
+    :is(.ui-color-input__swatch, .ui-color-input__chip, .ui-color-input__slider-input)@{ui-keyboard-focus} {
+        outline-color: CanvasText;
+    }
+
+        // Both at once, as a chosen row under the keyboard: the selection colour, dashed.
+        .ui-color-input__chip[data-ui-color-name-selected]@{ui-keyboard-focus} {
+            outline-color: Highlight;
+            outline-style: dashed;
+        }
+
+    // A checked box, track or dot is a filled ground the mode would drop; its mark takes the matching text colour.
+    .ui-checkbox__input:checked ~ .ui-checkbox__box,
+    .ui-switch__input:checked ~ .ui-switch__box {
+        forced-color-adjust: none;
+        border-color: Highlight;
+        background: Highlight;
+    }
+
+        .ui-checkbox__input:checked ~ .ui-checkbox__box::after {
+            color: HighlightText;
+        }
+
+    .ui-switch__box::after {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+
+        .ui-switch__input:checked ~ .ui-switch__box::after {
+            background: HighlightText;
+        }
+
+    .ui-radio-group__input:checked ~ .ui-radio-group__dot {
+        border-color: Highlight;
+    }
+
+    .ui-radio-group__dot::after {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+
+    // A bar's fill is its reading; the track gets an edge, since its tint is gone too. Not the page's load bar, whose track has no tint.
+    .ui-progress--linear:not(.ui-navigation-progress) > .ui-progress__track {
+        outline: 1px solid CanvasText;
+    }
+
+    .ui-progress--linear > .ui-progress__track > .ui-progress__fill,
+    .ui-image-input__tile.ui-loading > .ui-image-input__progress {
+        forced-color-adjust: none;
+        background: Highlight;
+    }
+
+    // A slider's tinted track and gradient fill are dropped, leaving a handle on nothing. One prefix per rule: an unknown one drops it.
+    .ui-slider__input::-webkit-slider-runnable-track,
+    .ui-slider:is(@{ui-validation-marked}) .ui-slider__input::-webkit-slider-runnable-track {
+        .ui-forced-range-track();
+    }
+
+    .ui-slider__input::-moz-range-track,
+    .ui-slider:is(@{ui-validation-marked}) .ui-slider__input::-moz-range-track {
+        .ui-forced-range-track();
+    }
+
+    // A band: the start's track carries the band between the handles, the end's draws nothing under its handle.
+    .ui-slider--range .ui-slider__input:not(.ui-slider__input--end)::-webkit-slider-runnable-track {
+        background-image: linear-gradient(var(--ui-range-fill-angle, 90deg), transparent 0 calc(var(--ui-slider-fraction, 0) * 100%), Highlight 0 calc(var(--ui-slider-end-fraction, 1) * 100%), transparent 0);
+    }
+
+    .ui-slider--range .ui-slider__input:not(.ui-slider__input--end)::-moz-range-track {
+        background-image: linear-gradient(var(--ui-range-fill-angle, 90deg), transparent 0 calc(var(--ui-slider-fraction, 0) * 100%), Highlight 0 calc(var(--ui-slider-end-fraction, 1) * 100%), transparent 0);
+    }
+
+    .ui-slider.ui-slider--range .ui-slider__input.ui-slider__input--end::-webkit-slider-runnable-track {
+        background: none;
+        box-shadow: none;
+    }
+
+    .ui-slider.ui-slider--range .ui-slider__input.ui-slider__input--end::-moz-range-track {
+        background: none;
+        box-shadow: none;
+    }
+
+    .ui-slider__input::-webkit-slider-thumb {
+        .ui-forced-range-thumb();
+    }
+
+    .ui-slider__input::-moz-range-thumb {
+        .ui-forced-range-thumb();
+    }
+
+    .ui-slider__input@{ui-keyboard-focus}::-webkit-slider-thumb {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+    .ui-slider__input@{ui-keyboard-focus}::-moz-range-thumb {
+        outline: 2px solid Highlight;
+        outline-offset: 2px;
+    }
+
+
+    // A tinted picture is a mask's filled ground, forced to Canvas: the mode's text colour fills it. Glyphs and plain pictures keep theirs.
+    .ui-icon--mask::before {
+        forced-color-adjust: none;
+        background-color: currentColor;
+    }
+
+    // The ring's two colours are forced to one, and a turning circle of one colour shows no turning.
+    @{ui-loading-rings} {
+        forced-color-adjust: none;
+        border-color: CanvasText;
+        border-top-color: Highlight;
+    }
+
+    @{ui-loading-dots} {
+        forced-color-adjust: none;
+        color: Highlight;
+    }
+
+    // The quote line is a pseudo-element's ground, which the mode forces to Canvas and so hides.
+    .ui-paragraph--quote:not(.ui-loading)::before {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+
+    // A closed row's validation dot is a filled ground, forced to Canvas and so gone: the text's colour fills it.
+    .ui-validation-mark {
+        forced-color-adjust: none;
+        background-color: CanvasText;
+    }
+
+    .ui-text-trigger__layer,
+    .ui-text-trigger__token {
+        forced-color-adjust: none;
+        color: transparent;
+        background-color: transparent;
+    }
+
+    // A badge, a chip and a trigger pill are their filled ground, which the mode drops: an edge keeps their shape round their words.
+    .ui-badge:not(.ui-badge-variant--plain),
+    .ui-multi-select__chip,
+    .ui-text-trigger__token {
+        outline: 1px solid CanvasText;
+        outline-offset: -1px;
+    }
+
+    // An empty badge, a menu's dot among them, or a dot-fill badge's leading indicator: the text's colour fills it.
+    .ui-badge:not([data-ui-badge-icon], [data-ui-badge-title], .ui-badge-variant--plain),
+    .ui-badge-fill--dot:is([data-ui-badge-title], [data-ui-badge-icon]):not(.ui-badge-variant--plain)::before,
+    @{ui-menu-icon-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon]) {
+        forced-color-adjust: none;
+        background: CanvasText;
+    }
+}
+
+.ui-forced-range-track() {
+    forced-color-adjust: none;
+    background-color: Canvas;
+    background-image: linear-gradient(var(--ui-range-fill-angle, 90deg), Highlight 0 calc(var(--ui-slider-fraction, 0) * 100%), transparent 0);
+    box-shadow: inset 0 0 0 1px CanvasText;
+}
+
+.ui-forced-range-thumb() {
+    forced-color-adjust: none;
+    border-color: Canvas;
+    background: Highlight;
+    box-shadow: 0 0 0 1px CanvasText;
+}

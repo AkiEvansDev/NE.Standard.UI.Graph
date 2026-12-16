@@ -1,0 +1,67 @@
+@import "../core/tokens.less";
+@import "./selected.less";
+
+// The selected mark is drawn on the element, not as a border, so it lies over the strip's rule rather than stacking a second line.
+
+@ui-tab-rule-width: 1px;
+@ui-tab-mark-width: 2px;
+
+.ui-tab-strip() {
+    display: flex;
+    align-items: stretch;
+    border-bottom: @ui-tab-rule-width solid var(--ui-color-border);
+}
+
+// Captions are spaced by their own padding rather than a strip gap, so the mark and the rule stay visually attached to the caption.
+// Not `.ui-tab-caption()`: Less calls every `.ui-tab-caption` ruleset (the Tabs caption's class) along with a mixin of that name.
+.ui-tab-caption-box() {
+    position: relative;
+    // A pixel short on top, given back by the top border, so the line fills the box exactly at the small control height.
+    padding: calc(@ui-space-1 - 1px) @ui-space-3 @ui-space-1;
+}
+
+.ui-tab-caption-mark() {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: -@ui-tab-rule-width;
+    left: 0;
+    height: @ui-tab-mark-width;
+    background: transparent;
+    // From its start, as tab-switch.ts slides it over from the caption chosen before.
+    transform-origin: left;
+    transition: background-color @ui-motion-fast @ui-motion-ease;
+}
+
+// The caption's title keeps room for its bold self (tab-switch.ts writes its words onto it), so turning bold moves nothing beside it.
+.ui-tab-caption-reserve() {
+    content: attr(data-ui-caption-text);
+    display: block;
+    height: 0;
+    overflow: hidden;
+    visibility: hidden;
+    font-weight: var(--ui-selected-font-weight, @ui-chosen-weight);
+    pointer-events: none;
+}
+
+// A caption's states, one look on every strip (Tabs, TabsView): ink and underline mark alone, never a background fill.
+.ui-tab-caption-rest-ink() {
+    color: @ui-text-muted;
+}
+
+.ui-tab-caption-hover-ink() {
+    color: @ui-text-ink;
+}
+
+.ui-tab-caption-hover-mark() {
+    background: var(--ui-mark-hover);
+}
+
+.ui-tab-caption-selected-ink() {
+    .ui-selected-ink(var(--ui-text-selected); @ui-chosen-weight);
+}
+
+.ui-tab-caption-selected-mark() {
+    background: @ui-selected-mark-color;
+    transition: none;
+}

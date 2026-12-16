@@ -1,0 +1,234 @@
+@ui-breakpoint-sm: 640px;
+@ui-breakpoint-md: 768px;
+@ui-breakpoint-xl: 1280px;
+@ui-breakpoint-xxl: 1536px;
+
+@ui-focus-ring-offset: 2px;
+
+// Every pointer-hover look is drawn under this query: a touch screen keeps `:hover` on whatever a finger last tapped, so a wash, an
+// ink or a reveal there would stay lit after the tap. A press (`:active`, the ripple), the keyboard's marks and selection are not.
+@ui-can-hover: ~"(hover: hover)";
+// Its other half: where nothing hovers, what a hover would reveal shows on the thing the reader chose instead (a chosen tab's close),
+// or, on a lone thing with no state to wait for, at all times (a picture's pencil, a shelf tile's cross).
+@ui-cannot-hover: ~"(hover: none)";
+// A finger's coarse pointer: invisible hit areas grow here without changing any visual box or spacing (`mixins/interactive.less`).
+@ui-coarse-pointer: ~"(pointer: coarse)";
+
+@ui-space-1: 0.25rem;  
+@ui-space-2: 0.5rem;   
+@ui-space-3: 0.75rem;  
+@ui-space-4: 1rem;     
+@ui-space-5: 1.5rem;   
+
+@ui-control-height: 2rem;
+// A button says its own size — see UISize. Unified with fields (24 / 32 / 40 px) so adjacent controls share one row height.
+@ui-button-height-sm: 1.5rem;
+@ui-button-height-lg: 2.5rem;
+// A field says its own size too — see UISize. A small one is a line of caption text with room for a glyph, for a dense surface.
+@ui-control-height-sm: 1.5rem;
+@ui-control-height-lg: 2.5rem;
+// A small field's side padding, and the gap between the parts of its row: half a medium field's padding, for a caption line.
+@ui-field-padding-sm: 0.375rem;
+// A field's caption-to-box gap (`ui-input-root`, `AlignWithFieldBoxes`, `UIPage.Labelled`), tightened to bind labels closely to boxes.
+@ui-field-caption-gap: 0.125rem;
+
+// The icon scale: every glyph's and icon's size is one of these whole pixels, in rem at the default 16 px root. At a fraction of its
+// text (1.25em of 14 px) an icon lands on half a pixel, where the icon fonts round their ascent and stand the glyph off centre.
+@ui-glyph-xs: 0.75rem; // 12px — a mark inside a field's own row: a stepper, a separator between crumbs
+@ui-glyph-sm: 0.875rem; // 14px — a field's trailing control: a select's chevron, a clear cross, a picker's toggle; a small icon
+@ui-glyph-md: 1rem; // 16px — a mark beside a line of text: a menu entry, an expander, a tree node; a small icon button's glyph
+@ui-glyph-md-lg: 1.125rem; // 18px — an icon-only control's glyph: a button, the theme switcher, an icon strip
+@ui-glyph-lg: 1.25rem; // 20px — a mark standing on its own, over a picture or in a corner; a medium icon, a rail's glyph
+@ui-glyph-xl: 1.5rem; // 24px — a large icon button's glyph, a large icon, a large rail's glyph
+@ui-glyph-xxl: 1.75rem; // 28px — a stand-in filling a tile: a file's kind, an empty picture's or an avatar's
+@ui-glyph-xxxl: 2rem; // 32px — an empty picture field's stand-in
+
+// The chosen entry's weight among its siblings — a tab, a page, a crumb, a time: bold enough to tell it, not a title's.
+@ui-chosen-weight: 600;
+
+// A line in a list that is scanned, not pressed - a menu entry, a breadcrumb step, a calendar cell: read-down height, not press-target.
+@ui-list-row-height: 1.75rem;
+
+// The air between two entries of a list, so two grounds side by side (the chosen one, the pointer's) read as two, not one block.
+@ui-list-entry-gap: 2px;
+
+// An entry's corner in a list (a select's options, a popup menu's entries, the "…" and language lists, a calendar's cells, a sidebar's
+// entries): a button's (`--ui-radius-button`, 6 px by default), so a theme's shape scales both and list entries match field/button corners.
+@ui-list-entry-radius: var(--ui-radius-button);
+
+// How far past its element the keyboard's frame reaches where it is drawn outside (its 2 px gap and its 2 px line: a link, a toggle's
+// row; a quiet expander's header, padded and pulled back out by its air): the room a clipping panel leaves its children past its edge.
+// A link among running words keeps closer (core/keyboard.less).
+@ui-keyboard-frame-reach: 8px;
+
+// A popup's corner: its entries' widened by 2 px so the outer curve visually nests the 4 px-padded list entries — 8 px by default.
+@ui-popup-radius: ~"calc(var(--ui-radius-button) + 2px)";
+
+// A small part's corner inside a control — a row's grip, a stepper's half, a time segment, a tree's chevron, a field's own
+// picture: two thirds of a button's (4 px by default), so a theme's shape scales it too; a picture smaller than a line, half a button's (3 px by default).
+@ui-part-radius: ~"calc(var(--ui-radius-button) * 2 / 3)";
+@ui-part-radius-sm: ~"calc(var(--ui-radius-button) / 2)";
+
+// Every rounded corner's curve — continuous curvature so a 1 px border keeps its peak brightness round the bend instead of dimming on
+// 1 dppx screens as a circular arc does; true circles (50 %) and semicircular pills (999 px) are shapes, not corners, and stay round.
+@ui-corner-shape: squircle;
+// An inner curve nested across a narrow gap inside a squircle shell (a button group's segment, a colour swatch), softer so the channel stays even.
+@ui-nested-corner-shape: ~"superellipse(1.5)";
+
+// The page's stacking ladder, low to high, in one place: a new layer takes its step here, never a number of its own.
+// An action bar stands under the page's bands, so a sticky header covers one scrolled under it.
+@ui-z-action-bar: 29;
+// The sticky header and the phone's bottom bar, and a popup's own step (`.ui-popup-surface()`'s default).
+@ui-z-band: 30;
+@ui-z-popup: 30;
+// A list that opens over a popup or a band: a menu's flyout, a context menu, a split button's and the language switcher's lists.
+@ui-z-list: 40;
+// A side drawer over the page, its veil just under it.
+@ui-z-drawer-veil: 49;
+@ui-z-drawer: 50;
+@ui-z-tooltip: 60;
+// The bar along the window's top while the page's own load is under way: over everything on the page, under a dialog and a notice.
+@ui-z-navigation: 70;
+@ui-z-dialog: 100;
+@ui-z-notification: 200;
+
+// A range's track: the mark, translucent text that reads 3:1 on the page, a card and a dialog alike — the track is what says a value
+// can be slid along it (a 14 % step of the text read 1.4:1).
+@ui-range-track: ~"var(--ui-color-mark)";
+
+// One share per meaning (DECISIONS): a look two places draw for the same reason reads one variable, so the two never drift apart.
+
+// What a progress runs along — a progress bar's and ring's track, a chart's share bar's rest and its gauge's ring, a node's run line:
+// the ink's share as the empty track. A number, so a ring faded as one group takes it as its opacity. A range's track is the mark.
+@ui-track-share: 0.08;
+@ui-track-ink: color-mix(in srgb, @ui-text-ink var(--ui-track-share, percentage(@ui-track-share)), transparent);
+
+// A scrollbar's thumb and its arrows, and a dragged bar's thick line: one ink at rest, a firmer one under the pointer or held.
+@ui-scroll-ink: color-mix(in srgb, var(--ui-color-on-surface) 16%, transparent);
+@ui-scroll-ink-hover: color-mix(in srgb, var(--ui-color-on-surface) 28%, transparent);
+// Fixed pixel ramp and size for scroll-driven edge ground fades (`mixins/scroll-fade.less`, `core/scrollbar.less`).
+@ui-scroll-edge-ramp: 1rem;
+
+// An outline button's edge, in its own ink. 48% under the pointer, not near-solid: it only firms up the hairline, since the wash
+// already says "pointed at".
+@ui-outline-edge: color-mix(in srgb, currentColor 20%, transparent);
+@ui-outline-edge-hover: color-mix(in srgb, currentColor 30%, transparent);
+
+// A colour's own tint under its words or its glyph: a tinted badge's ground, an icon's Circle disc, a multi-select's chip. The theme
+// bounds a raw colour's words against this share (`WebThemeCssBuilder.BadgeTintShare`, held equal by ThemeShareSyncTests).
+@ui-own-tint-share: 16%;
+// The neutral tint of the words around, with no colour named: a Surface badge tinted, a round picture's stand-in circle.
+@ui-neutral-tint: color-mix(in srgb, currentColor 6%, transparent);
+
+// A small mark that offers a press and firms up under the pointer: a grid's idle sort mark, a node's pin.
+@ui-offer-opacity: 0.35;
+@ui-offer-opacity-hover: 0.7;
+
+// The ring, in a thing's own colour, round one that is focused, held or reachable: a focused field, a slider's handle, a pin a pulled link can take.
+@ui-halo-share: 28%;
+
+// The dark plate light marks stand on over a picture of any colours: a replaceable picture's glass, the lightbox's controls.
+@ui-image-plate: color-mix(in srgb, black 50%, transparent);
+
+// How close to the viewport's edge a popup may sit; must match anchored-popup.ts's own margin.
+@ui-popup-viewport-margin: 4px;
+
+// A row is taller than a button because it holds two lines rather than a word; it steps with the same Size property.
+@ui-row-height: 3.25rem;
+@ui-row-height-sm: 2.5rem;
+@ui-row-height-lg: 4rem;
+
+// Header and footer sit directly on the table's own ground, separated by a firmer 1px anchor rule; inter-row dividers soften to 75% of the border,
+// and striped even rows take a subtle 2% step so hover (4% in dark mode) stays clearly distinct from the stripe.
+@ui-table-tint: 0%;
+@ui-table-ground: transparent;
+@ui-table-edge-rule: color-mix(in srgb, var(--ui-color-mark) 50%, var(--ui-color-border));
+@ui-table-row-rule: color-mix(in srgb, var(--ui-color-border) 75%, transparent);
+@ui-table-stripe: color-mix(in srgb, var(--ui-color-on-surface) 2%, transparent);
+
+// The ink of the ground a part stands on, and its muted fade. `--ui-faint-base` is the ground's on-colour where the ground is filled
+// (a filled button or badge, a Background) and is reset where a ground of its own is opaque (a popup, a Surface panel); the root's
+// `--ui-text-muted` is fixed to the page's ink and never sees it, so a part that can stand on a filled ground reads these.
+@ui-text-ink: var(--ui-faint-base, var(--ui-color-on-surface));
+// Muted is the ink at `--ui-text-muted-share` (64% on dark, 70% on light) on the page and at 87% on a filled ground, which reads 4.5:1
+// on every theme fill (Success, the lowest, 4.6:1). One expression rather than a second property to set beside every base: the base's
+// own veil, mixed under the page's share, lifts the ink only where a base is set — unset or reset, the veil is transparent and the
+// page's muted is what it was.
+@ui-text-muted-share: 0.60;
+@ui-text-muted-filled-share: 0.87;
+// An aside's share of its ink, under the 4.5:1 floor on purpose: a muted separator's title at 55% of the muted ink, a text's fold at
+// 55% of its words — at the muted ink itself they read as loud as the words around them (DECISIONS).
+@ui-text-faint-share: 0.55;
+@ui-faint-lift: color-mix(in srgb, var(--ui-faint-base, transparent) percentage(((@ui-text-muted-filled-share - @ui-text-muted-share) / (1 - @ui-text-muted-share))), transparent);
+@ui-text-muted: color-mix(in srgb, @ui-text-ink var(--ui-text-muted-share, percentage(@ui-text-muted-share)), @ui-faint-lift);
+
+// A faint ground of the ink a part stands on, so it reads on any ground: a file tile's, Markdown's code.
+@ui-ink-ground: color-mix(in srgb, @ui-text-ink 7%, transparent);
+
+// The ground a part stands on, for a part cut out of it (a chart's hollow marker, the edge between two sectors). `--ui-ground` is
+// written where `--ui-faint-base` is: a Background's colour inline, a filled button's or badge's fill, and the own colour of a
+// ground that is opaque (a popup, the dialog, a Background, Surface or Tinted surface); unset, the ground is the page's surface.
+@ui-ground: var(--ui-ground, var(--ui-color-surface));
+
+// A popup's own ground: the page's background colour (`--ui-popup-base`) on the page, or the lifted ground (`--ui-popup-ground`)
+// published by an enclosing `Surface` panel, dialog, drawer, or `Filled` code editor — framed by `@ui-popup-edge` (`--ui-popup-border`,
+// else `--ui-page-mark`) and `.ui-elevation-3()`, with cascading submenus sharing the same tier.
+@ui-popup-ground: var(--ui-popup-ground, var(--ui-popup-base, var(--ui-color-background)));
+@ui-popup-edge: var(--ui-popup-border, var(--ui-page-mark));
+// A surface button's own ground, one firm step above Filled inputs on any surface.
+@ui-button-surface-ground: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-button-surface-share, 12%), var(--ui-surface-fill, var(--ui-color-background)));
+
+// A Tinted fill — a surface's, a dialog's, a tinted menu's popup: the colour at the mode's share over the mode's ground
+// (WebThemeCssBuilder), a fifth over the page on a light palette, more of it over the raised ground on a dark one, where a fifth
+// over the near-black page read as a black green. A rule mixing a colour of its own sets `@ui-tint-color` in its scope.
+@ui-tint-color: var(--ui-color-primary);
+@ui-tinted-fill: color-mix(in srgb, @ui-tint-color var(--ui-tint-share, 20%), var(--ui-tint-ground, var(--ui-color-background)));
+@ui-tinted-border: color-mix(in srgb, @ui-tint-color 24%, var(--ui-surface-fill));
+
+// A link on a filled ground: the brand ink could be the ground's own colour (1:1 on Primary), so there it takes the ground's ink,
+// as the text around it does, and its underline — at rest only there; on the page the hue says "link" and a hover draws the line.
+// On the page and on a card (`--ui-faint-base` unset or reset) a link is the brand ink, as before.
+@ui-link-ink: var(--ui-faint-base, var(--ui-color-primary-ink));
+@ui-link-rest-underline: var(--ui-faint-base, transparent);
+
+// Selected text (reset.less, a package's editor drawing selections of its own): translucent, so the covered text keeps its colour.
+// The brand's ink, not its fill: on a dark page the fill is as dark as the page, and a third of it was all but unseen.
+// A selection drawn in a ground's own colour (a graph node's rename field) takes the same share.
+@ui-text-selection-share: 48%;
+@ui-text-selection: color-mix(in srgb, var(--ui-color-primary) @ui-text-selection-share, transparent);
+
+// A quote's stroke, one width wherever one is drawn: a paragraph's quote line, a Markdown blockquote, the Extensions quote (its
+// `UIText.Quote` writes the same 3 px as a border, held equal by QuoteStrokeSyncTests). A quotation inside text is drawn in one
+// neutral colour; the preset's reply or pin wears the brand or its author's colour.
+@ui-quote-stroke: 3px;
+@ui-quote-ink: var(--ui-color-border);
+
+// A message's accent, drawn as a bar down its leading edge: a toast's tone and a validation tooltip's severity, one width.
+@ui-accent-stroke: 3px;
+
+// A thing being dragged stays in its place as a ghost (a column's caption, a tab, a tree row), so the gap it will leave is what moves.
+@ui-drag-ghost-opacity: 0.45;
+// A spatial drop placement line (row, column or tree reorder) and a drop target's dashed frame (`.ui-drop-edge()`): neutral rather
+// than brand-coloured, calm and matched to a focused field's neutral edge (~#5C5C5C dark / ~#9E9E9C light).
+@ui-drop-mark: color-mix(in srgb, var(--ui-color-on-surface) 22%, var(--ui-color-mark));
+// A label a loading ring stands over rather than replacing (a tab with no icon to turn into the ring) fades under it.
+@ui-loading-label-opacity: 0.35;
+
+// Code and anything else set in a fixed-width face: the platform's own monospace first.
+@ui-font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+// A script that animates by itself reads these from rendering/motion.ts, which MotionSyncTests holds to the same numbers.
+@ui-motion-fast: 120ms;
+@ui-motion-normal: 200ms;
+// The press ripple's growth to the pressed thing's frame while the pointer is held; a quick click's finishes in @ui-motion-fast.
+@ui-motion-ripple: 400ms;
+@ui-motion-ease: cubic-bezier(0.4, 0, 0.2, 1);
+// The standard enter/exit pair. Use @ui-motion-ease where two boxes move against each other and their heights have to cancel.
+@ui-motion-enter: cubic-bezier(0, 0, 0.2, 1);
+@ui-motion-exit: cubic-bezier(0.4, 0, 1, 1);
+// A spring back past the rest and home again: what a press gave (an icon that shrank under the finger) returning.
+@ui-motion-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+// Every component root's fade for Show and Hide, `visibility` held to its end; an own transition list starts with it, or the root
+// stops fading. No `display`: a collapse goes at once as a show arrives at once, or the page below would jump 200 ms late.
+@ui-root-transition: opacity @ui-motion-normal @ui-motion-ease, visibility @ui-motion-normal allow-discrete;

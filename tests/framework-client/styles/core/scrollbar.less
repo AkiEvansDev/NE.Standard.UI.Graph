@@ -1,0 +1,454 @@
+@import "../mixins/scroll-room.less";
+@import "../mixins/side-drawers.less";
+
+// One scrollbar everywhere: `scrollbar-color` inherits (on `html`), `scrollbar-width` doesn't (on `*`); `::-webkit-scrollbar`
+// excludes both, so it is gated behind `@supports` for engines lacking them.
+html {
+    scrollbar-color: @ui-scroll-ink transparent;
+}
+
+* {
+    scrollbar-width: thin;
+}
+
+// No bar where nothing hovers, as a phone's own apps scroll: a phone's browser keeps its thumb drawn over a region it scrolled,
+// whatever the region's mode. It takes no room there, so `Always`' strip and a stable gutter reserve none either.
+@media @{ui-cannot-hover} {
+    * {
+        scrollbar-width: none;
+    }
+}
+
+@supports not (scrollbar-width: thin) {
+    html::-webkit-scrollbar,
+    *::-webkit-scrollbar {
+        width: 12px;
+        height: 12px;
+    }
+
+    html::-webkit-scrollbar-track,
+    *::-webkit-scrollbar-track {
+        background: transparent;
+    }
+
+    html::-webkit-scrollbar-thumb,
+    *::-webkit-scrollbar-thumb {
+        background: @ui-scroll-ink;
+        border: 4px solid transparent;
+        border-radius: 999px;
+        background-clip: content-box;
+    }
+
+    @media @{ui-can-hover} {
+        html::-webkit-scrollbar-thumb:hover,
+        *::-webkit-scrollbar-thumb:hover {
+            background: @ui-scroll-ink-hover;
+        }
+    }
+
+    @media @{ui-cannot-hover} {
+        html::-webkit-scrollbar,
+        *::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+        }
+    }
+}
+
+// The theme's overlay scrollbars (UITheme.OverlayScrollbars): where a pointer hovers, no scroller draws a bar or keeps the platform's
+// strip for one — the scrollers the framework draws keep the overlay bar's room themselves, below — and overlay-scrollbar-engine.ts
+// draws a thin thumb over the edge of a scroller the reader scrolls or nears, in its own layer. Forced colours keep the platform's bar, drawn in the system's colours
+// as no thumb of a theme's colour would be; the engine reads the same condition.
+@media @{ui-can-hover} and (forced-colors: none) {
+    html[data-ui-overlay-scrollbars],
+    html[data-ui-overlay-scrollbars] * {
+        scrollbar-width: none;
+    }
+
+    @supports not (scrollbar-width: none) {
+        html[data-ui-overlay-scrollbars]::-webkit-scrollbar,
+        html[data-ui-overlay-scrollbars] *::-webkit-scrollbar {
+            width: 0;
+            height: 0;
+        }
+    }
+}
+
+// The overlay bar's room: the edge a box keeps on the side its bar stands on — its Padding there, widened to this where it is less —
+// so no word runs under the thumb (2 to 8 px in) and no application pads for it: a Padding of 12 or more holds the thumb in itself.
+// Rejected: the room past the Padding — a list padded 12 on both sides stood 12 and 24. The framework's scrollers keep it (a list's, a
+// tree's, a scroll container, a text area) — always where their own size bounds them, else while they overflow — the roots of the
+// shell's regions along a bar, and a popup while it overflows (mixins/popup.less). An application may set it (0 gives the room back);
+// the classic bar keeps its own room and this none.
+:root {
+    --ui-scrollbar-room: 12px;
+}
+
+// What a scroller keeps along each axis — the room, or nothing where it does not scroll that way — and the right side a padding's
+// shorthand takes the upright bar's room on. Not inherited: a list in a row of a scrolling list is no scroller of its own.
+@property --ui-scroll-room-y {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --ui-scroll-room-x {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --ui-scroll-room-right {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --ui-scroll-room-bleed {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+// The room a container lends down from its end (ScrollbarAir), and what a scroller hangs of it past its box, which the engine reads.
+@property --ui-scroll-hang {
+    syntax: "<length>";
+    inherits: true;
+    initial-value: 0px;
+}
+
+@property --ui-scroll-hung {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --ui-scroll-clip-reach {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+[data-ui-scrollbar-air] {
+    .ui-responsive-fence(--ui-scrollbar-air);
+}
+
+// What draws a box's edge, which the hung room stops at: an authored border, or a fill of its own.
+@ui-scroll-hang-frame: ~"[data-ui-has-border], [data-ui-has-surface-color], .ui-surface--surface, .ui-surface--tinted";
+
+// The inset that centres a capped column in its scroller (an items view's ContentMaxWidth), which the room stands inside.
+@property --ui-scroll-cap {
+    syntax: "<length-percentage>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+// Kept whether or not the scroller holds more than it shows, so its rows never narrow as it starts to scroll — on a scroller its own
+// size bounds (a text area by its rows); one that grows with its rows keeps it only while it overflows, below. Rejected for a bounded
+// one: the room only while it overflows — the rows jumped 12 px the moment it did, as the classic bar's do.
+@media @{ui-can-hover} and (forced-colors: none) {
+    html[data-ui-overlay-scrollbars] {
+        @{ui-scrollers-y} {
+            .ui-scroll-room-y();
+        }
+
+        @{ui-scrollers-x} {
+            --ui-scroll-room-x: var(--ui-scrollbar-room);
+        }
+
+        // A container that leaves free air after its end (ScrollbarAir; UILayout.Panes's list) lends it, up to the room, to the scroller
+        // along that end: the scroller keeps only what the air lacks inside, and hangs the rest past its box as a transparent end border,
+        // where the engine draws its thumb — its rows end where the field over them does. Rejected: a margin and a wider padding, which
+        // took the author's end Padding with it; the thumb drawn past the box alone, which a wheel or a pointer in the air missed.
+        [data-ui-scrollbar-air] {
+            @air: .ui-responsive-chain(--ui-scrollbar-air; 0px)[@value];
+            --ui-scroll-hang: min(@air, var(--ui-scrollbar-room));
+        }
+
+        // It reaches down plain grids and stacks only: a padded, framed or filled box between (a raised surface round a tree, a list
+        // with a border) stands the scroller off the end, where the hung room would run under its frame or past its fill.
+        [data-ui-scrollbar-air]:is([data-ui-has-padding], @{ui-scroll-hang-frame}),
+        [data-ui-scrollbar-air] :is([data-ui-id]:not(.ui-container, .ui-stack-panel, .ui-items-view, .ui-tree, .ui-scroll), [data-ui-id][data-ui-has-padding], [data-ui-id]:is(@{ui-scroll-hang-frame})) {
+            > * {
+                --ui-scroll-hang: 0px;
+            }
+        }
+
+        // The outermost scroller takes it, unless it is framed or filled itself; one inside a row takes none.
+        [data-ui-scrollbar-air] :is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll:not(@{ui-scroll-hang-frame})):is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+            --ui-scroll-hung: var(--ui-scroll-hang);
+            --ui-scroll-room-y: calc(var(--ui-scrollbar-room) - var(--ui-scroll-hung));
+            margin-inline-end: calc(-1 * var(--ui-scroll-hung));
+            border-inline-end: var(--ui-scroll-hung) solid transparent;
+            // A scroll container is a placed child itself, capped at its cell (ui-container.less) and filled to it: both widen by the
+            // hung room, or its border ate the content's 12 px and its rows ended short of the field.
+            --ui-fill-width: calc(100% - var(--ui-fill-margin-x) + var(--ui-scroll-hung));
+
+            > * {
+                --ui-scroll-hang: 0px;
+            }
+        }
+
+        // A bleeding stack's rows already reach 8px into the air: only what the air has past that hangs as border.
+        [data-ui-scrollbar-air] .ui-items-view--row-bleed.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection="one"], [data-ui-selection="many"], .ui-items-view--row-hover) > :is(.ui-items-view__host, [data-ui-items-host]):is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+            --ui-scroll-hung: max(0px, calc(var(--ui-scroll-hang) - @ui-space-2));
+        }
+
+        // The grids and stacks between, which clip, let the hung room through; one protruding a contour or hung glyph (`LayoutClipReachRenderer`)
+        // keeps that reach past its edge as well (core/runtime.less, components/ui-button.less).
+        [data-ui-scrollbar-air]:is(.ui-container, .ui-stack-panel),
+        [data-ui-scrollbar-air] :is(.ui-container, .ui-stack-panel) {
+            overflow-clip-margin: var(--ui-scroll-hang);
+
+            // Through a registered length: Chrome takes no math function in overflow-clip-margin, and a max() there clipped at 0.
+            &[data-ui-clip-reach="contour"]:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]) {
+                --ui-scroll-clip-reach: max(@ui-keyboard-frame-reach, var(--ui-scroll-hang));
+                overflow-clip-margin: var(--ui-scroll-clip-reach);
+            }
+
+            &[data-ui-clip-reach="glyph"]:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]),
+            &.ui-stack-panel:is(.ui-stack-panel--glyph-start, .ui-stack-panel--glyph-end),
+            :is(.ui-stack-panel--glyph-start, .ui-stack-panel--glyph-end) > &.ui-stack-panel.ui-orientation--horizontal:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]) {
+                --ui-scroll-clip-reach: max((unit(@ui-space-5) * 16px + @ui-keyboard-frame-reach), var(--ui-scroll-hang));
+                overflow-clip-margin: var(--ui-scroll-clip-reach);
+            }
+        }
+
+        // A region that scrolls by itself keeps it in its root, which holds the page's Padding: the sides wherever the content
+        // scrolls alone, unless their root fills the height, the content from the medium breakpoint up unless it fills the height and
+        // its panes scroll themselves.
+        [data-ui-root][data-ui-scroll-content] > :is([data-ui-region="left-side"]:not([data-ui-bottom-bar]), [data-ui-region="right-side"]) {
+            .ui-region-room(@scrolls-alone: true);
+        }
+
+        @media (min-width: @ui-breakpoint-md) {
+            [data-ui-root][data-ui-scroll-content]:not([data-ui-content-fills]) > [data-ui-region="content"] {
+                .ui-region-room();
+            }
+        }
+
+        // Where the document scrolls, the roots its bar stands over: the header's, the footer's, the right side's, and the content's
+        // where no right side stands in its column — none in the view (WebViewRenderer marks it), or a drawer.
+        [data-ui-root]:not([data-ui-scroll-content]) {
+            .ui-scroll-room-page-edge();
+        }
+
+        @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+            [data-ui-root][data-ui-scroll-content]:not([data-ui-content-fills]) {
+                .ui-scroll-room-page-edge();
+            }
+        }
+
+        // A drawer scrolls by itself.
+        .ui-side-drawer-bands({
+            @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"]:where(:not([data-ui-bottom-bar])),
+            @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] {
+                .ui-region-room(@scrolls-alone: true);
+            }
+
+            @{ui-drawers}@{ui-drawers-right}:not([data-ui-scroll-content]) > [data-ui-region="content"] {
+                .ui-region-room();
+            }
+        });
+    }
+}
+
+// A list, a tree or a scroll container no size of its own bounds grows with its rows in a page, a dialog or a drawer that scrolls for
+// it: the room only while it overflows (bounded by an outer grid), so its rows end where the fields over it do. After the hung room's
+// rules, which it outranks while it fits.
+@{ui-scrollers-y-unbounded} {
+    .ui-scroll-room-y-while-overflowing();
+}
+
+.ui-scroll-room-page-edge() {
+    > :is([data-ui-region="header"], [data-ui-region="footer"], [data-ui-region="right-side"]),
+    > [data-ui-region="content"][data-ui-page-end] {
+        .ui-region-room();
+    }
+}
+
+// The room a region keeps in its root: never 12 past 12. Not in a list's or a tree's, whose host keeps its own — one that does not
+// scroll, or grows with its rows, takes the region's — nor in a rail or a collapsed panel, centred icons the room would push off centre;
+// and in a region that scrolls alone, not in a root filling its height (Fill, as content-fills.ts reads it): its panes scroll.
+.ui-region-room(@scrolls-alone: false) {
+    @unfilled: if((@scrolls-alone), ~":not([data-ui-height-fill])", ~"");
+
+    > [data-ui-id]:not(.ui-items-view, .ui-tree, .ui-menu--rail, .ui-collapsible[data-ui-collapsed]:not([data-ui-folding]))@{unfilled} {
+        .ui-scroll-room-y();
+    }
+
+    > .ui-items-view@{unfilled} > :is(.ui-items-view__host, [data-ui-items-host]).ui-scroll-y--disabled,
+    > .ui-tree@{unfilled} > .ui-tree__host.ui-scroll-y--disabled,
+    > .ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]),
+    > .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host {
+        .ui-scroll-room-y();
+    }
+}
+
+// What a popup or a growing scroller keeps while it overflows (.ui-scroll-room-y-while-overflowing): its scroll timeline runs only
+// then. Less what it hangs into a container's free air, as a bounded scroller keeps.
+@keyframes ui-scroll-room-overflowing {
+    from,
+    to {
+        --ui-scroll-room-y: calc(var(--ui-scrollbar-room) - var(--ui-scroll-hung));
+    }
+}
+
+// Shared scroll-timeline fade keyframes for horizontally scrolling tables (`ui-table.less`) and vertically scrolling popup lists (`mixins/popup.less`),
+// ramped over fixed pixel `animation-range` windows so long lists do not stretch the fade ramp across hundreds of pixels.
+@keyframes ui-scroll-edge-start {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ui-scroll-edge-end {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+    }
+}
+
+// General `.ui-scroll` containers with ScrollFade (`data-ui-scroll-fade`; tables, items views and trees fade via sibling ground
+// overlays instead, since `.ui-scroll` alone has no inner host wrapper and may wear `SurfaceImage`) keep `mask-image: none` at
+// rest so fitting containers preserve ClearType subpixel AA on 1 dppx displays, activating static padding-box fade masks paired
+// with two `exclude` layers (`border-box` XOR `padding-box`) so any 1 px frame border stays crisp while scrolling.
+@ui-scroll-fade: @ui-scroll-edge-ramp;
+@ui-scroll-faded: ~".ui-scroll[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always)";
+
+@supports (animation-timeline: scroll()) {
+    @{ui-scroll-faded} {
+        // Four `none` entries match the 4-layer mask keyframe so Blink keeps all four `mask-clip` / `mask-composite` slots at rest.
+        mask-image: none, none, none, none;
+        mask-clip: border-box, padding-box, padding-box, padding-box;
+        mask-origin: border-box, padding-box, padding-box, padding-box;
+        mask-composite: exclude, exclude, intersect, add;
+        mask-size: 100% 100%, 100% 100%, 100% calc(100% + @ui-scroll-fade), 100% calc(100% + @ui-scroll-fade);
+        mask-position: 0px 0px, 0px 0px, 0px -@ui-scroll-fade, 0px -@ui-scroll-fade;
+        mask-repeat: no-repeat;
+        animation-name: ui-scroll-fade-mask, ui-scroll-fade-start, ui-scroll-fade-end;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-composition: replace, add, add;
+        animation-timeline: scroll(self block);
+        animation-range: normal, 0px @ui-scroll-fade, ~"calc(100% - @{ui-scroll-fade}) 100%";
+    }
+
+    @media @{ui-can-hover} and (forced-colors: none) {
+        html[data-ui-overlay-scrollbars] .ui-scroll:not(@{ui-scroll-bound})[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+            animation-name: ui-scroll-room-overflowing, ui-scroll-fade-mask, ui-scroll-fade-start, ui-scroll-fade-end;
+            animation-composition: replace, replace, add, add;
+            animation-range: normal, normal, 0px @ui-scroll-fade, ~"calc(100% - @{ui-scroll-fade}) 100%";
+        }
+    }
+}
+
+@keyframes ui-scroll-fade-mask {
+    from,
+    to {
+        mask-image:
+            linear-gradient(#000, #000),
+            linear-gradient(#000, #000),
+            linear-gradient(to bottom, transparent, #000 @ui-scroll-fade),
+            linear-gradient(to top, transparent, #000 @ui-scroll-fade);
+    }
+}
+
+@keyframes ui-scroll-fade-start {
+    from {
+        mask-position: 0px 0px, 0px 0px, 0px 0px, 0px 0px;
+    }
+
+    to {
+        mask-position: 0px 0px, 0px 0px, 0px @ui-scroll-fade, 0px 0px;
+    }
+}
+
+@keyframes ui-scroll-fade-end {
+    from {
+        mask-position: 0px 0px, 0px 0px, 0px 0px, 0px 0px;
+    }
+
+    to {
+        mask-position: 0px 0px, 0px 0px, 0px 0px, 0px @ui-scroll-fade;
+    }
+}
+
+// A scroller that draws no bar on purpose — a strip whose faded ends say it scrolls, a wheel's column — gets no overlay thumb either:
+// `--ui-overlay-thumb: none`, read by the engine on the scroller itself, so a scroller inside it is not refused with it.
+@property --ui-overlay-thumb {
+    syntax: "*";
+    inherits: false;
+}
+
+// A popover, for the top layer, with the popover's own box taken back off it: the whole viewport, taking no pointer but its thumbs'.
+.ui-overlay-scrollbar {
+    position: fixed;
+    inset: 0;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    overflow: visible;
+    pointer-events: none;
+}
+
+    // What can be seen of the scroller, which clips its thumb; it fades in and out as the pointer comes and goes.
+    .ui-overlay-scrollbar__box {
+        position: fixed;
+        overflow: hidden;
+        opacity: 0;
+        transition: opacity @ui-motion-normal @ui-motion-ease;
+    }
+
+        .ui-overlay-scrollbar__box.ui-overlay-scrollbar--shown {
+            opacity: 1;
+        }
+
+    // The strip takes the pointer, wider than the bar drawn in it; a thumb faded out takes none.
+    .ui-overlay-scrollbar__thumb {
+        position: absolute;
+        touch-action: none;
+    }
+
+        .ui-overlay-scrollbar--shown > .ui-overlay-scrollbar__thumb {
+            pointer-events: auto;
+        }
+
+        .ui-overlay-scrollbar__thumb::before {
+            content: "";
+            position: absolute;
+            border-radius: 999px;
+            background: @ui-scroll-ink;
+            transition: background-color @ui-motion-fast @ui-motion-ease;
+        }
+
+        .ui-overlay-scrollbar__thumb--y::before {
+            top: 0;
+            right: 2px;
+            bottom: 0;
+            width: 6px;
+        }
+
+        .ui-overlay-scrollbar__thumb--x::before {
+            right: 0;
+            bottom: 2px;
+            left: 0;
+            height: 6px;
+        }
+
+        // Under the pointer, or held, it darkens and keeps its width; the engine runs only where a pointer hovers.
+        @media @{ui-can-hover} {
+            :is(.ui-overlay-scrollbar__thumb:hover, .ui-overlay-scrollbar__thumb--held)::before {
+                background: @ui-scroll-ink-hover;
+            }
+        }

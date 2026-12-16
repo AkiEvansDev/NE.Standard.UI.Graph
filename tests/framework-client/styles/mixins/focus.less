@@ -1,0 +1,47 @@
+@import "../core/tokens.less";
+@import "./responsive.less";
+
+// Ring width is a runtime variable defaulting to 0, so a theme flag enables it everywhere without a second selector.
+.ui-focus-ring() {
+    outline: var(--ui-focus-ring-width, 0) solid var(--ui-color-focus-ring);
+    outline-offset: @ui-focus-ring-offset;
+}
+
+// The predicates every keyboard mark is drawn under: none lights for a focus popup-focus.ts marks as the pointer's (a caret field
+// is never marked).
+
+// A focus a key gave, on the element itself: a list's keyboard entry, a bar's line, a ring.
+@ui-keyboard-focus: ~":focus-visible:not([data-ui-pointer-focus])";
+
+// A focus a field's edge answers: any in it but a marked one, on the field or below it (`data-ui-focus-within`, up to its component
+// root). In :where(), so it weighs a bare `:focus-within` and the ladder stands.
+@ui-field-focus: ~":focus-within:where(:not([data-ui-pointer-focus], [data-ui-focus-within='pointer']))";
+
+// A focus a key gave below the element, which popup-focus.ts marks up to the focus's component root: a list's entry, a chip's cross.
+@ui-keyboard-within: ~"[data-ui-focus-within='keyboard']";
+
+// The ring (reset.less): any focus but a marked one, weightless, so a component taking it off ties and wins by order.
+@ui-ring-focus: ~":focus-visible:where(:not([data-ui-pointer-focus]))";
+
+// A list's current option: an attribute, since a search keeps the focus in its field; the arrows' mark, or the pointer's on it.
+@ui-list-current: ~"[data-ui-active]:is(:not([data-ui-pointer-focus]), :hover)";
+
+// A row host holds the keyboard: `:focus`, since `:focus-within` lights a stale row and `:focus-visible` outlives a click.
+@ui-row-cursor-focus: ~":focus:not([data-ui-pointer-focus])";
+
+// A list's current option put there by the keyboard: `@ui-list-current` less the pointer's.
+@ui-list-keyboard: ~"[data-ui-active]:not([data-ui-pointer-focus])";
+
+// Unified pointer hover and keyboard focus: under `forced-colors: none`, keyboard focus does not draw a separate 2px outline frame.
+// Instead, keyboard-focused elements use the exact same surface wash and text step-up as pointer hover, while suppressing the browser's
+// default focus ring (`outline: none`). High-contrast `forced-colors: active` outlines remain in `core/preferences.less`.
+.ui-keyboard-frame() {
+    outline: none;
+}
+
+// What a drop target wears while something it takes is over it (runtime.less, a field's box in ui-input.less): a dashed edge inside
+// it, in an ink, not a fill, so it reads 3:1 on the ground it stands on, a field's fill included; `@ink` the refusal's for a refused one.
+.ui-drop-edge(@ink: @ui-drop-mark) {
+    outline: 2px dashed @ink;
+    outline-offset: -2px;
+}

@@ -78,6 +78,10 @@ internal abstract partial class NodesSheetController : UIControllerBase
     [RecursiveMember]
     public partial UICornerRadius? NodeCornerRadius { get; set; }
 
+    /// <summary>Runtime choice lists keyed by <c>[GraphInput(ChoicesKey = ...)]</c>.</summary>
+    [RecursiveMember(false)]
+    public virtual IReadOnlyDictionary<string, IReadOnlyList<UIChoice>>? PinChoices => null;
+
     /// <summary>
     /// Ctrl+S, the menu's Save, or a save this controller asked for: the whole document has already landed on <see cref="Sheet"/>
     /// by the time this runs, and <paramref name="reason"/> says who asked — which is how Run gets the sheet the viewer is
@@ -139,6 +143,15 @@ internal abstract partial class NodesSheetController : UIControllerBase
         // Not while a run is under way: the canvas would queue the save behind the run's, and it would run again once Stop ended it.
         if (string.Equals(key, NodesSheetView.RunEntryKey, StringComparison.Ordinal))
             return _runs.IsRunning ? UICommandResult.Ok() : UICommandResult.Ok([new SaveDocumentEffect(_canvasId, UIGraphArguments.RunReason)]);
+
+        if (string.Equals(key, NodesSheetView.StampLogEntryKey, StringComparison.Ordinal) && Sheet.Nodes.Length > 0)
+        {
+            UINode target = Sheet.Nodes[0];
+            var at = DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+            UIPhrase note = UIPhrase.Of("nodes.status.log-stamped", ("node", NameOf(target)), ("time", at));
+            Status = note;
+            return UICommandResult.Ok([new AddNodeLogEffect(_canvasId, target.Id, UINodeLogLevel.Info, note)]);
+        }
 
         return UICommandResult.Ok();
     }

@@ -1,0 +1,144 @@
+@import "../core/tokens.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/surface-image.less";
+
+// The elements a child is *placed* in: a container plus the framework's regions (card bands, expander content), all on the same 24 columns.
+@ui-placement-hosts: ~".ui-container, .ui-surface, .ui-card__content, .ui-card__footer, .ui-card__header-content, .ui-expander__content, .ui-expander__header-text, .ui-collapsible-panel__content, .ui-flyout__content, .ui-tabs__page, .ui-tab-item__page";
+
+.ui-container {
+    display: grid;
+    // Reset here, or a nested container takes its parent's spacing. The column gap is capped at a 24th of the room the fixed
+    // columns leave, so a narrow container closes up; by 24, not 23, or the star columns get none and round into overflow.
+    // The row gap has no track count to fit, so it stays uncapped.
+    &:where([data-ui-r]) {
+        @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+            --ui-container-spacing-sm: initial !important;
+            --ui-container-fixed-columns-sm: initial !important;
+            --ui-columns-sm: initial !important;
+            --ui-rows-sm: initial !important;
+            --ui-split-columns-sm: initial !important;
+            --ui-split-rows-sm: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+            --ui-container-spacing-md: initial !important;
+            --ui-container-fixed-columns-md: initial !important;
+            --ui-columns-md: initial !important;
+            --ui-rows-md: initial !important;
+            --ui-split-columns-md: initial !important;
+            --ui-split-rows-md: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-xl - 0.02px)) {
+            --ui-container-spacing-xl: initial !important;
+            --ui-container-fixed-columns-xl: initial !important;
+            --ui-columns-xl: initial !important;
+            --ui-rows-xl: initial !important;
+            --ui-split-columns-xl: initial !important;
+            --ui-split-rows-xl: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-xxl - 0.02px)) {
+            --ui-container-spacing-xxl: initial !important;
+            --ui-container-fixed-columns-xxl: initial !important;
+            --ui-columns-xxl: initial !important;
+            --ui-rows-xxl: initial !important;
+            --ui-split-columns-xxl: initial !important;
+            --ui-split-rows-xxl: initial !important;
+        }
+    }
+
+    .ui-responsive-property(--ui-container-gap, --ui-container-spacing, 0px);
+    row-gap: var(--ui-container-gap);
+    @fixed-columns: .ui-responsive-chain(--ui-container-fixed-columns; 0px)[@value];
+    column-gap: ~"min(var(--ui-container-gap), calc((100% - @{fixed-columns}) / 24))";
+    .ui-authored-border();
+    background-color: var(--ui-surface-color, transparent);
+    .ui-surface-image();
+
+    // The authored tracks per tier (`inherits: false` in core/properties.less); a splitter's division sits over them.
+    @columns: .ui-responsive-chain(--ui-columns; repeat(24, minmax(0, 1fr)))[@value];
+    @rows: .ui-responsive-chain(--ui-rows; minmax(0, 1fr))[@value];
+    .ui-responsive-property(grid-template-columns, --ui-split-columns, @columns);
+    .ui-responsive-property(grid-template-rows, --ui-split-rows, @rows);
+}
+
+// A child a splitter took to no width or height (grid-splitter-engine.ts): squeezed to nothing, its words stood one a line and
+// stretched the row to their height. Gone rather than clipped, so nothing in it keeps a tab stop; its place is its tracks', not its own.
+.ui-container > [data-ui-split-folded] {
+    display: none;
+}
+
+// Stacked panes (UILayout.Panes(..., stacked: true)): the incoming pane fades crisply into place without horizontal scrollport bleed.
+.ui-container[data-ui-panes-stacked] > .ui-container {
+    transition: opacity @ui-motion-fast @ui-motion-enter, visibility @ui-motion-fast allow-discrete;
+
+    @starting-style {
+        opacity: 0;
+    }
+}
+
+// A child's line on one axis: its position and its span, each through its tier chain (the tiers are fenced where they are reset).
+.ui-placement-line(@property, @axis, @span-default) {
+    @{property}: .ui-responsive-chain(~"--ui-placement-@{axis}"; auto)[@value] / span .ui-responsive-chain(~"--ui-placement-@{axis}-span"; @span-default)[@value];
+}
+
+:is(@{ui-placement-hosts}) > :is([data-ui-id], .ui-pane-container__place) {
+    &:where([data-ui-r]) {
+        @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+            --ui-placement-column-sm: initial !important;
+            --ui-placement-row-sm: initial !important;
+            --ui-placement-column-span-sm: initial !important;
+            --ui-placement-row-span-sm: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+            --ui-placement-column-md: initial !important;
+            --ui-placement-row-md: initial !important;
+            --ui-placement-column-span-md: initial !important;
+            --ui-placement-row-span-md: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-xl - 0.02px)) {
+            --ui-placement-column-xl: initial !important;
+            --ui-placement-row-xl: initial !important;
+            --ui-placement-column-span-xl: initial !important;
+            --ui-placement-row-span-xl: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-xxl - 0.02px)) {
+            --ui-placement-column-xxl: initial !important;
+            --ui-placement-row-xxl: initial !important;
+            --ui-placement-column-span-xxl: initial !important;
+            --ui-placement-row-span-xxl: initial !important;
+        }
+    }
+
+    --ui-placement-column: 1;
+    --ui-placement-row: 1;
+    --ui-placement-column-span: 24;
+    --ui-placement-row-span: 1;
+
+    .ui-placement-line(grid-column, column, 24);
+    .ui-placement-line(grid-row, row, 1);
+}
+
+// Children laid in one cell stand as their order reads, the later over the earlier: a bar or a composer over a list's head and foot.
+// Positioned, as a list with a loading ring or a button already is, a static child would paint under every positioned one whatever
+// its order. Weightless, so a component's own position (a dialog's fixed, a sticky band) stands; no z-index, so a popup inside is
+// still drawn over the page, which a stacking context per child would hold under its later siblings.
+:where(@{ui-placement-hosts}) > :where([data-ui-id], .ui-pane-container__place) {
+    position: relative;
+}
+
+// An authored width is capped at the parent's room less the child's own margins (core/runtime.less), so it is not cut off on a
+// phone; in-flow children only (a popup keeps its width), an authored MaxWidth still rules, and a scroll container's content keeps
+// its size.
+:is(@{ui-placement-hosts}, .ui-stack-panel, .ui-wrap-panel, [data-ui-region]) > [data-ui-id] {
+    .ui-responsive-property(max-width, --ui-max-width, ~"var(--ui-fill-width, 100%)");
+}
+
+    .ui-scroll:is(.ui-scroll-x--auto, .ui-scroll-x--always) > [data-ui-id] {
+        .ui-responsive-property(max-width, --ui-max-width, none);
+    }

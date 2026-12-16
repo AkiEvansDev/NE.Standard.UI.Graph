@@ -54,6 +54,21 @@ public static class UIGraphCommands
     /// <summary>Pans and zooms so that everything is in view.</summary>
     public const string Fit = Prefix + "fit";
 
+    /// <summary>The corner menu's entry whose choices set the shape every edge is drawn in.</summary>
+    public const string EdgeShape = Prefix + "edge-shape";
+
+    /// <summary>The choice that draws stepped horizontal and vertical edges.</summary>
+    public const string EdgeShapeOrthogonal = EdgeShape + ":orthogonal";
+
+    /// <summary>The choice that draws curved cubic-Bezier edges.</summary>
+    public const string EdgeShapeBezier = EdgeShape + ":bezier";
+
+    /// <summary>The choice that draws straight segment edges.</summary>
+    public const string EdgeShapeStraight = EdgeShape + ":straight";
+
+    /// <summary>Toggles whether moved items and resized nodes snap to the grid step; checked while snapping is on.</summary>
+    public const string SnapToGrid = Prefix + "snap-to-grid";
+
     /// <summary>Commits the document, as Ctrl+S does.</summary>
     public const string Save = Prefix + "save";
 
@@ -141,7 +156,7 @@ public static class UIGraphCommands
 /// </summary>
 public static class UIGraphMenus
 {
-    /// <summary>The folding panel in the canvas's leading corner and its menu — Arrange, Fit and Save, and the application's own.</summary>
+    /// <summary>The folding panel in the canvas's leading corner and its menu — Arrange, Fit, view settings, Save, and the application's own.</summary>
     public const string Main = "graph-menu";
 
     /// <summary>The menu the right button opens on a node.</summary>
@@ -287,6 +302,21 @@ public static class UIGraphWords
 
     /// <summary>The menus' entry and the zoom bar's button that bring everything into view.</summary>
     public const string Fit = "ui.graph.fit";
+
+    /// <summary>The corner menu's entry whose choices pick the shape edges are drawn in.</summary>
+    public const string EdgeShape = "ui.graph.edge-shape";
+
+    /// <summary>The corner menu's choice for stepped orthogonal edges.</summary>
+    public const string EdgeShapeOrthogonal = "ui.graph.edge-shape-orthogonal";
+
+    /// <summary>The corner menu's choice for curved edges.</summary>
+    public const string EdgeShapeBezier = "ui.graph.edge-shape-bezier";
+
+    /// <summary>The corner menu's choice for straight edges.</summary>
+    public const string EdgeShapeStraight = "ui.graph.edge-shape-straight";
+
+    /// <summary>The corner menu's check entry that toggles snapping to the grid.</summary>
+    public const string SnapToGrid = "ui.graph.snap-to-grid";
 
     /// <summary>The corner menu's entry that commits the sheet.</summary>
     public const string Save = "ui.graph.save";

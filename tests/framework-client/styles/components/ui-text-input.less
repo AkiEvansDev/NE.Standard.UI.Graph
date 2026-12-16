@@ -1,0 +1,41 @@
+@import "../mixins/interactive.less";
+@import "../mixins/field.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/responsive.less";
+
+.ui-text-input {
+    // Static header-over-field shell: __header, then __row (field, affixes, clear), then __message. Deliberately not a floating label.
+    .ui-input-root();
+}
+
+.ui-text-input__row {
+    .ui-input-field();
+}
+
+    .ui-text-input@{ui-field-live} > .ui-text-input__row {
+        cursor: text;
+    }
+
+// Hidden by the stylesheet rather than left out, so ShowClearButton is bindable. Every field has a placeholder (a blank one where the
+// author gave none), so its showing means empty.
+.ui-field-clear-host(~".ui-text-input"; ~".ui-text-input__clear"; ~".ui-text-input__field:placeholder-shown ~ .ui-text-input__clear");
+
+// A search-type field carries the framework's clear, as every field does; the browser's own cancel would be a second cross beside it.
+.ui-text-input input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.ui-text-input__clear {
+    .ui-field-clear();
+}
+
+// The author's buttons, sized like the adornments, and the leading group (`--leading`).
+.ui-text-input__action {
+    .ui-field-actions-box();
+}
+
+// Underline has no side padding to give back (ui-input.less says the same of the trailing group).
+.ui-input--underline > .ui-text-input__row > .ui-text-input__action--leading,
+.ui-input--underline > .ui-text-input__row > .ui-text-input__below > .ui-text-input__action--leading {
+    margin-left: 0;
+}

@@ -1,0 +1,175 @@
+@import "../core/tokens.less";
+@import "../mixins/elevation.less";
+@import "../mixins/interactive.less";
+@import "../mixins/lift.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/surface-image.less";
+
+// One fill, one edge, one radius, shared by surface, card and expander; the three variants restate it in order so the last one wins.
+:is(.ui-surface, .ui-card, .ui-expander) {
+    --ui-surface-fill: var(--ui-surface-color, transparent);
+    .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-card); var(--ui-color-border));
+    background-color: var(--ui-surface-fill);
+    .ui-surface-image();
+}
+
+// The same 24-column placement host a card's content band uses, so alignment applies inside instead of doing nothing to a block box.
+.ui-surface {
+    .ui-placement-host();
+}
+
+// A surface or a card that links to an address is an anchor (Url): its words keep the ink around them, never a link's blue underline.
+// At no weight, so an ink an author or a style gives it still wins.
+:where(a.ui-surface, a.ui-card) {
+    color: inherit;
+    text-decoration: none;
+}
+
+// A stroke on one side alone (a quote's, a callout's) keeps that side's corners square and rounds the far ones as a list entry does;
+// an authored radius wins. Physical sides, as the thickness is.
+
+:is(.ui-surface, .ui-card).ui-border--left {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"0 @{ui-list-entry-radius} @{ui-list-entry-radius} 0");
+}
+
+:is(.ui-surface, .ui-card).ui-border--right {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"@{ui-list-entry-radius} 0 0 @{ui-list-entry-radius}");
+}
+
+:is(.ui-surface, .ui-card).ui-border--top {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"0 0 @{ui-list-entry-radius} @{ui-list-entry-radius}");
+}
+
+:is(.ui-surface, .ui-card).ui-border--bottom {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"@{ui-list-entry-radius} @{ui-list-entry-radius} 0 0");
+}
+
+:is(.ui-surface, .ui-card) {
+    .ui-responsive-local-reset(--ui-aspect-ratio);
+    .ui-responsive-property(aspect-ratio, --ui-aspect-ratio, auto);
+}
+
+// Shape Circle: a square box with a true circular edge, outranking BorderRadius.
+.ui-surface--circle {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    corner-shape: round;
+}
+
+// A surface pays for its own padding; a card's content band and an expander's summary and content carry theirs.
+.ui-surface {
+    .ui-responsive-property(padding, --ui-padding, @ui-space-4);
+}
+
+.ui-expander {
+    .ui-responsive-property(padding, --ui-padding, 0);
+}
+
+// Deliberately no pointer-events: none on a non-clickable card: it inherits and would block clicks and selection on everything nested.
+
+// Behaviour only: the states below mix into whichever fill Surface chose.
+.ui-surface--clickable {
+    cursor: pointer;
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, box-shadow @ui-motion-fast @ui-motion-ease;
+}
+
+    // The theme's wash share mixed into the fill, so a tinted surface reacts in its own colour; :hover holds on every ancestor, so not over a
+    // control of its own (surface-press-engine.ts marks the surface).
+    @media @{ui-can-hover} {
+        .ui-surface--clickable@{ui-button-live}:hover:not([data-ui-inner-pointer~="hover"]) {
+            background-color: color-mix(in srgb, @ui-text-ink var(--ui-wash-hover-share), var(--ui-surface-fill));
+        }
+    }
+
+    // A quiet one (QuietHover), a strip the pointer crosses on its way elsewhere, takes half the wash and no lift, so it does not flash
+    // under a passing pointer; its press is any surface's.
+    @media @{ui-can-hover} {
+        .ui-surface--clickable.ui-surface--quiet-hover@{ui-button-live}:hover:not([data-ui-inner-pointer~="hover"]) {
+            background-color: color-mix(in srgb, @ui-text-ink calc(var(--ui-wash-hover-share) / 2), var(--ui-surface-fill));
+        }
+    }
+
+// :active bubbles to every ancestor, so presses on an inner control are excluded to stop the card animating underneath it.
+.ui-surface--clickable@{ui-button-live}:active:not([data-ui-inner-pointer~="press"]) {
+    background-color: color-mix(in srgb, @ui-text-ink var(--ui-wash-active-share), var(--ui-surface-fill));
+}
+
+// Names the ground, not transparent, so an element with its own [data-ui-theme] shows a background matching its text and not the page's.
+.ui-surface--background {
+    --ui-surface-fill: var(--ui-surface-color, var(--ui-color-background));
+    background-color: var(--ui-surface-fill);
+    // An opaque ground of its own; a Background's on-colour and colour, written inline, still win.
+    --ui-faint-base: initial;
+    --ui-ground: var(--ui-surface-fill);
+    // The page's own level again, inside a surface panel too: a Surface panel opened here starts from the page's ground.
+    --ui-field-ground-share: initial;
+    .ui-surface-step-reset();
+}
+
+// A list drawn on Background (a key-value list, a table's box, a tree; every one by default) is the ground of what holds it, not a block
+// of the page cut into a grey pane or a card: no fill, and its holder's ground, ink and stepped tokens handed on unchanged. A list
+// with a colour of its own, or under a theme of its own, where the holder's ground is the other theme's, keeps the page's ground.
+:is(.ui-key-value-action, .ui-table__scroll, .ui-tree).ui-surface--background:not([data-ui-theme], [data-ui-theme]:not(:root) *, [data-ui-has-surface-color]) {
+    --ui-surface-fill: inherit;
+    --ui-faint-base: inherit;
+    --ui-ground: inherit;
+    --ui-field-ground-share: inherit;
+    .ui-popup-tier-inherit();
+    --ui-surface-step: inherit;
+    --ui-surface-step-edge: inherit;
+    --ui-field-border: inherit;
+    --ui-field-mark: inherit;
+    --ui-color-border: inherit;
+    --ui-color-mark: inherit;
+    background-color: transparent;
+}
+
+// Surface's ground: the palette's surface colour (`#1E1E1E` on dark, `#E8E8E8` on light) on the page, stepping 8 % up when nested
+// inside an already-lifted Surface ground (a dialog, an outer Surface card, a drawer or a flyout), with its 1px contour stepped to match.
+.ui-surface--surface {
+    --ui-surface-fill: var(--ui-surface-color, var(--ui-surface-step, var(--ui-color-surface)));
+    .ui-responsive-property(border-color, --ui-border-color, var(--ui-surface-step-edge, var(--ui-color-border)));
+    background-color: var(--ui-surface-fill);
+    --ui-faint-base: initial;
+    --ui-ground: var(--ui-surface-fill);
+    .ui-popup-ground-lifted(var(--ui-surface-step, var(--ui-color-surface)); false);
+}
+
+// Direct-child Surface-in-Surface nesting (with no intermediate layout element carrying `--ui-surface-step`) steps cleanly without cycling `--ui-surface-fill`.
+:where(.ui-surface--surface) > .ui-surface--surface {
+    @direct-step: color-mix(in srgb, var(--ui-surface-step, var(--ui-color-surface)) 92%, var(--ui-color-on-surface) 8%);
+    --ui-surface-fill: var(--ui-surface-color, @direct-step);
+    .ui-responsive-property(border-color, --ui-border-color, color-mix(in srgb, @direct-step 92%, var(--ui-color-on-surface) 8%));
+    .ui-popup-ground-lifted(@direct-step; false);
+}
+
+:where(.ui-surface--surface) > :where(.ui-surface--surface) > .ui-surface--surface {
+    @direct-step-2: color-mix(in srgb, color-mix(in srgb, var(--ui-surface-step, var(--ui-color-surface)) 92%, var(--ui-color-on-surface) 8%) 92%, var(--ui-color-on-surface) 8%);
+    --ui-surface-fill: var(--ui-surface-color, @direct-step-2);
+    .ui-responsive-property(border-color, --ui-border-color, color-mix(in srgb, @direct-step-2 92%, var(--ui-color-on-surface) 8%));
+    .ui-popup-ground-lifted(@direct-step-2; false);
+}
+
+// The mode's share keeps the hue visible and the contrast intact in both themes; mixed into the mode's ground, read on the element,
+// so the tint follows the element's theme.
+.ui-surface--tinted {
+    @ui-tint-color: var(--ui-surface-color, var(--ui-color-primary));
+    --ui-surface-fill: @ui-tinted-fill;
+    .ui-responsive-property(border-color, --ui-border-color, @ui-tinted-border);
+    background-color: var(--ui-surface-fill);
+    // The tint reads in the mode's own ink, so the Background's on-colour written inline must not apply, nor its colour as the
+    // ground: the ground is the mix.
+    --ui-faint-base: initial !important;
+    --ui-ground: var(--ui-surface-fill) !important;
+    // Mostly the page's ground, so a nested Surface panel opened here starts from the page's ground.
+    --ui-field-ground-share: initial;
+    .ui-surface-step-reset();
+}
+
+.ui-card.ui-surface--tinted > :is(.ui-card__header, .ui-card__footer),
+.ui-expander.ui-surface--tinted:not(.ui-expander--quiet) > .ui-expander__content,
+.ui-key-value-action.ui-surface--tinted > .ui-key-value-action__host > .ui-key-value-action__row {
+    @ui-tint-color: var(--ui-surface-color, var(--ui-color-primary));
+    border-color: @ui-tinted-border;
+}

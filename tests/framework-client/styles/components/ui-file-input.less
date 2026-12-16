@@ -1,0 +1,76 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/field.less";
+@import "../mixins/focus.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+
+.ui-file-input {
+    .ui-input-root();
+}
+
+.ui-file-input__row {
+    .ui-input-field();
+    overflow: hidden;
+}
+
+// A file dragged over the row: every drop target's dashed edge, the image input's cue for the same gesture.
+.ui-file-input[data-ui-file-dragging] > .ui-file-input__row {
+    .ui-drop-edge();
+}
+
+// One the field will not take: the same dashed edge, in the colour of a refusal, and the drop is refused with it.
+.ui-file-input[data-ui-file-dragging="refused"] > .ui-file-input__row {
+    .ui-drop-edge(var(--ui-color-danger-ink));
+}
+
+.ui-file-input__native {
+    .ui-visually-hidden();
+}
+
+// The row is the pick control: a press anywhere on it opens the dialog, so the name reads as a button's label, not a field. Read-only
+// disables the native picker with the mark (FileInputComponentRenderer), so the mark says it.
+.ui-file-input:not(.ui-readonly) > .ui-file-input__row {
+    cursor: pointer;
+}
+
+// Always read-only, and the row's press target all the same: the row's hand, not the read-only field's arrow.
+.ui-file-input__field,
+.ui-file-input__field:read-only {
+    cursor: inherit;
+    text-overflow: ellipsis;
+}
+
+.ui-file-input__pick {
+    .ui-field-pick();
+    border-top: none;
+    border-right: none;
+    border-bottom: none;
+    background: transparent;
+    font: inherit;
+    cursor: pointer;
+    .ui-interactive-base();
+    transition: color @ui-motion-fast @ui-motion-ease;
+}
+
+    // Ink alone, matching the field adornments.
+    @media @{ui-can-hover} {
+        .ui-file-input__pick:hover:not([aria-disabled='true']) {
+            color: var(--ui-color-on-surface);
+        }
+    }
+
+    .ui-file-input__pick@{ui-keyboard-focus}:not([aria-disabled='true']),
+    .ui-file-input@{ui-field-live} > .ui-file-input__row@{ui-keyboard-within} > .ui-file-input__pick:not([aria-disabled='true']) {
+        color: var(--ui-color-on-surface);
+    }
+
+    .ui-file-input__pick@{ui-keyboard-focus} {
+        .ui-keyboard-frame();
+    }
+
+    // Read-only: dimmed as a date field's calendar toggle is, so a pick that does nothing does not look like one that would.
+    .ui-file-input__pick[aria-disabled='true'] {
+        cursor: default;
+        opacity: @ui-field-idle-part-opacity;
+    }

@@ -2,6 +2,7 @@
 // markup: the words composed of such a name are escaped, while a node's or a craft's own tooltip stays the application's markup.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -16,8 +17,10 @@ const { renderCraft } = await import("../src/production/craft-view.ts");
 const { PlanPanel } = await import("../src/production/plan-panel.ts");
 const { renderNode } = await import("../src/nodes/node-view.ts");
 
-const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..");
-const markup = resolve(repository, "src/Platforms/Web/NE.Standard.UI.Web/Client/src/rendering/inline-markup.ts");
+const here = dirname(fileURLToPath(import.meta.url));
+const monorepoClient = resolve(here, "../../../../../../src/Platforms/Web/NE.Standard.UI.Web/Client/src");
+const client = existsSync(monorepoClient) ? monorepoClient : resolve(here, "../../../../tests/framework-client");
+const markup = resolve(client, "rendering/inline-markup.ts");
 const { escapeInlineMarkup, inlineMarkupToPlainText } = await import(pathToFileURL(markup).href) as {
     readonly escapeInlineMarkup: (text: string) => string;
     readonly inlineMarkupToPlainText: (text: string) => string;

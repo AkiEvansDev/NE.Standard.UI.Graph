@@ -1,0 +1,194 @@
+@import "../core/tokens.less";
+@import "../mixins/elevation.less";
+@import "../mixins/focus.less";
+@import "../mixins/glyph-edge.less";
+@import "../mixins/interactive.less";
+@import "../mixins/lift.less";
+
+// A manual popover (notification-engine.ts), so it stands in the top layer over a native modal dialog too: the browser's popover box —
+// centred, framed, filled, clipped — is undone first, then the host's own corner, air and stack written over it.
+.ui-notification-host {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
+    // Clear of a phone's cut-out where it is turned on its side.
+    right: env(safe-area-inset-right, 0px);
+    // Above a phone's bottom bar, whose height the engine writes as each toast comes (notification-engine.ts), and with no bar above
+    // the system bar the page runs under; the bar's height holds that bar's already.
+    bottom: max(var(--ui-notification-lift, 0px), env(safe-area-inset-bottom, 0px));
+    z-index: @ui-z-notification;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: @ui-space-2;
+    padding: @ui-space-4;
+    // Must not swallow clicks meant for the page behind it; each toast re-enables pointer events for itself.
+    pointer-events: none;
+}
+
+// Placed off the document element: the host is built at start under <body>, stays as the live region, and belongs to no region.
+[data-ui-notifications="top"] .ui-notification-host {
+    top: env(safe-area-inset-top, 0px);
+    bottom: auto;
+    flex-direction: column-reverse;
+}
+
+// A connection notice on a phone stands at the bottom under a top placement too, out of the host's flow: a state of the whole page,
+// where the thumb reaches its Reload, rather than over the page's header.
+@media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+    [data-ui-notifications="top"] .ui-notification--connection {
+        position: fixed;
+        right: calc(@ui-space-4 + env(safe-area-inset-right, 0px));
+        bottom: calc(max(var(--ui-notification-lift, 0px), env(safe-area-inset-bottom, 0px)) + @ui-space-4);
+    }
+}
+
+// The live regions an AnnounceEffect is spoken through (live-announcer.ts): read, never seen.
+.ui-announcer {
+    .ui-visually-hidden();
+}
+
+// A bordered surface with an accent down its left edge, not filled edge to edge with a saturated tone colour.
+// The message and the cross on the first line; an action, where there is one, on its own line under the message.
+.ui-notification {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: @ui-space-3;
+    row-gap: @ui-space-2;
+    // One width for every toast, so a stack reads as a column rather than a ragged edge; the view sets it (`NotificationWidth`).
+    width: min(var(--ui-notification-width, 400px), calc(100vw - (@ui-space-4 * 2)));
+    padding: @ui-space-3 @ui-space-4;
+    padding-left: calc(@ui-space-4 + @ui-accent-stroke);
+    border: var(--ui-border-width, 1px) solid var(--ui-color-border);
+    border-radius: var(--ui-radius-notification);
+    corner-shape: @ui-corner-shape;
+    --ui-surface-fill: var(--ui-color-surface);
+    background: var(--ui-color-surface);
+    color: var(--ui-color-on-surface);
+    .ui-popup-ground-lifted(var(--ui-color-surface));
+    pointer-events: auto;
+    animation: ui-notification-in @ui-motion-normal @ui-motion-enter;
+}
+
+    // The shadow, under every toast of the stack: drawn by the toast itself, it lay over the next one's edge, a gap away.
+    .ui-notification::after {
+        content: "";
+        position: absolute;
+        inset: calc(-1 * var(--ui-border-width, 1px));
+        z-index: -1;
+        border-radius: inherit;
+        corner-shape: inherit;
+        pointer-events: none;
+        .ui-elevation-3();
+    }
+
+    // The tone, and the only place it shows: a border, not a filled bar, so forced colours keep it, as a validation tooltip's
+    // (ui-tooltip.less).
+    .ui-notification::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 0;
+        border-left: @ui-accent-stroke solid var(--ui-notification-accent, var(--ui-color-border));
+        border-radius: var(--ui-radius-notification) 0 0 var(--ui-radius-notification);
+        corner-shape: @ui-corner-shape;
+    }
+
+.ui-notification--leaving {
+    animation: ui-notification-out @ui-motion-fast @ui-motion-exit forwards;
+}
+
+// Over the message, in the first column: the close stands beside the title, and the message runs on under it.
+.ui-notification__title {
+    grid-column: 1;
+    font-weight: var(--ui-text-subtitle-font-weight);
+    overflow-wrap: anywhere;
+}
+
+    .ui-notification__title + .ui-notification__message {
+        grid-column: 1;
+        // The two read as one block of text: no gap between the lines.
+        margin-top: calc(-1 * @ui-space-2);
+    }
+
+.ui-notification__message {
+    // A toast carries whatever a controller passed, including an unbroken URL or identifier.
+    overflow-wrap: anywhere;
+}
+
+// Under the message, its box on the toast's end where the cross above it stands its glyph: beside the message, a label as long as
+// "Reload" took half its width.
+.ui-notification__action {
+    grid-column: 1 / -1;
+    justify-self: end;
+}
+
+// On the first line, the title's where there is one: placed by the flow, it took the message's row, the second. The dialog's ×, a
+// small ghost icon button (notification-engine.ts), drawing the core's cross: square as an icon-only button is, its glyph the small
+// one's. Its box overhangs the line by as much as it is taller, so the line keeps its height and the cross the middle it had; at the
+// toast's end it hangs past by its glyph's inset, the cross on the content's edge as every quiet control ending a band (glyph-edge.less).
+.ui-notification__close {
+    --ui-glyph-inset: calc((@{ui-button-height-sm} - @{ui-glyph-md}) / 2);
+    grid-column: 2;
+    grid-row: 1;
+    aspect-ratio: 1;
+    padding: 0.125rem;
+    margin: calc((var(--ui-text-body-line-height) - @ui-button-height-sm) / 2);
+    .ui-glyph-hang-end();
+    .ui-cross-glyph(@ui-glyph-md);
+}
+
+// The tone sets the bar, not the surface, so a toast reads as one of this application's panels.
+.ui-notification--info {
+    --ui-notification-accent: var(--ui-color-info-ink);
+}
+
+.ui-notification--success {
+    --ui-notification-accent: var(--ui-color-success-ink);
+}
+
+.ui-notification--warning {
+    --ui-notification-accent: var(--ui-color-warning-ink);
+}
+
+.ui-notification--danger {
+    --ui-notification-accent: var(--ui-color-danger-ink);
+}
+
+.ui-notification--primary {
+    --ui-notification-accent: var(--ui-color-primary-ink);
+}
+
+.ui-notification--accent {
+    --ui-notification-accent: var(--ui-color-accent-ink);
+}
+
+@keyframes ui-notification-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes ui-notification-out {
+    from {
+        opacity: 1;
+    }
+
+    to {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}

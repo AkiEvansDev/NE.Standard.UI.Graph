@@ -1,0 +1,110 @@
+@import "../core/tokens.less";
+@import "./elevation.less";
+@import "./focus.less";
+
+// The fill's and the handle's colour: the brand's, or a slider's message colour (ui-slider.less).
+@ui-range-fill-color: ~"var(--ui-range-fill-color, var(--ui-color-primary))";
+@ui-range-on-color: ~"var(--ui-range-on-color, var(--ui-color-on-primary))";
+
+// Its own mixin: -webkit- and -moz- name the track differently, and an unknown one drops the whole rule.
+.ui-range-fill() {
+    background-image: linear-gradient(
+        var(--ui-range-fill-angle, 90deg),
+        @ui-range-fill-color 0 calc(var(--ui-slider-fraction, 0) * 100%),
+        transparent 0
+    );
+}
+
+// Under hover, keyboard focus (`88%`) or press (`80%`), the handle leans toward its contrasting on-colour, as a switch's track does, with no outer halo circle.
+.ui-range-lean(@lean: 88%) {
+    background: color-mix(in srgb, @ui-range-fill-color @lean, @ui-range-on-color);
+}
+
+// A range that answers the pointer: neither disabled nor read-only (a read-only range stays focusable, so it is not `disabled`).
+@ui-range-live: ~":not(:disabled):not([aria-readonly='true'])";
+
+// The handle, written once for the two engines' pseudo-elements, which cannot share a rule.
+.ui-range-thumb() {
+    width: 1rem;
+    height: 1rem;
+    border: 2px solid var(--ui-color-surface);
+    border-radius: 999px;
+    background: @ui-range-fill-color;
+    box-shadow: @ui-elevation-1-shadow;
+    cursor: pointer;
+    transition: background-color @ui-motion-fast @ui-motion-ease;
+}
+
+// Not accent-color: the UA's own derived track colours come out flecked and near-black under the pointer.
+.ui-range-input() {
+    height: 1.5rem;
+    // The UA's own 2px margin would inset the track from the field column and from under the thumb anchor measuring it.
+    margin: 0;
+    background: transparent;
+    appearance: none;
+    cursor: pointer;
+
+    // background-image alone, so a slider drawing its own track replaces just that.
+    &::-webkit-slider-runnable-track {
+        height: 0.375rem;
+        border-radius: 999px;
+        background-color: @ui-range-track;
+        .ui-range-fill();
+    }
+
+    &::-moz-range-track {
+        height: 0.375rem;
+        border-radius: 999px;
+        background-color: @ui-range-track;
+        .ui-range-fill();
+    }
+
+    &::-webkit-slider-thumb {
+        appearance: none;
+        margin-top: -0.3125rem;
+        .ui-range-thumb();
+    }
+
+    &::-moz-range-thumb {
+        .ui-range-thumb();
+    }
+
+    @media (forced-colors: none) {
+        @media @{ui-can-hover} {
+            &@{ui-range-live}:hover::-webkit-slider-thumb {
+                .ui-range-lean();
+            }
+
+            &@{ui-range-live}:hover::-moz-range-thumb {
+                .ui-range-lean();
+            }
+        }
+
+        // Where the keyboard stands: the handle leans by the same step as pointer hover, telling a band's two handles apart; forced-colors outlines it in preferences.less.
+        &@{ui-keyboard-focus}::-webkit-slider-thumb {
+            .ui-range-lean();
+        }
+
+        &@{ui-keyboard-focus}::-moz-range-thumb {
+            .ui-range-lean();
+        }
+
+        &@{ui-range-live}:active::-webkit-slider-thumb {
+            .ui-range-lean(80%);
+        }
+
+        &@{ui-range-live}:active::-moz-range-thumb {
+            .ui-range-lean(80%);
+        }
+    }
+
+    // On the thumb as well as the input: the thumb is what the pointer is over, and it carries its own hand.
+    &:is(:disabled, [aria-readonly='true']),
+    &:is(:disabled, [aria-readonly='true'])::-webkit-slider-thumb {
+        cursor: default;
+    }
+
+    &:is(:disabled, [aria-readonly='true'])::-moz-range-thumb {
+        cursor: default;
+    }
+}

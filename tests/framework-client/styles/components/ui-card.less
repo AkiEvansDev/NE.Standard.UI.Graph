@@ -1,0 +1,71 @@
+@import "../core/tokens.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+
+// A column of bands with no padding of its own: each band brings its inset, so a header's rule reaches the edge.
+.ui-card {
+    display: flex;
+    flex-direction: column;
+    padding: 0;
+}
+
+// Two columns, star and auto: content takes the room, the control what it needs. No column-gap: both tracks are always declared.
+.ui-card__header {
+    .ui-control-band();
+    flex: 0 0 auto;
+    padding: @ui-space-4 @ui-space-4 0;
+}
+
+    .ui-card:not(.ui-card--header-separator) > .ui-card__header.ui-card__header--content:last-child {
+        padding-bottom: @ui-space-4;
+    }
+
+    // Opt-in rule under the header (`ShowHeaderSeparator = true`): a pixel short at the bottom, which the separator below takes back.
+    .ui-card--header-separator > .ui-card__header.ui-card__header--content {
+        padding: @ui-space-3 @ui-space-4 calc(@ui-space-3 - 1px);
+        border-bottom: 1px solid var(--ui-color-border);
+    }
+
+    .ui-card__header-content {
+        .ui-placement-host();
+        grid-column: 1;
+    }
+
+    // Named, not auto-placed: with no header text the first track is empty and the control still belongs at the far edge.
+    .ui-card__header-action {
+        display: flex;
+        align-items: center;
+        gap: @ui-space-2;
+        grid-column: 2;
+        margin-left: @ui-space-3;
+    }
+
+    // A header that is only a control is not a band: the control's own padding is the inset and the separating rule is dropped. The
+    // header says what it holds (CardComponentRenderer).
+    .ui-card__header:not(.ui-card__header--content) {
+        padding: @ui-space-2 @ui-space-2 0 @ui-space-2;
+        border-bottom: 0;
+    }
+
+    // A header with nothing in it — no title, description, icon or badge, and no control — is no band at all; its text's own
+    // operations keep the mark as the text changes (card-header.ts).
+    .ui-card__header--empty:not(.ui-card__header--action) {
+        display: none;
+    }
+
+// The author-filled bands are 24-column containers with no gap (the columns are the spacing); the card's Padding is this band's.
+.ui-card__content {
+    .ui-placement-host();
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    .ui-responsive-property(padding, --ui-padding, @ui-space-4);
+}
+
+.ui-card__footer {
+    .ui-placement-host();
+    align-items: center;
+    flex: 0 0 auto;
+    padding: @ui-space-3 @ui-space-4 calc(@ui-space-3 + 1px) @ui-space-4;
+    border-top: 1px solid var(--ui-color-border);
+}

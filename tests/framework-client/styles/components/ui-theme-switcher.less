@@ -1,0 +1,68 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/responsive.less";
+
+// Both glyphs ship in the markup and CSS picks one, so caching cannot leak a reader's theme; anchored on :root, never on a themed card.
+.ui-theme-switcher {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    .ui-responsive-property(padding, --ui-padding, 0.375rem);
+    aspect-ratio: 1;
+    line-height: 1;
+    cursor: pointer;
+}
+
+    // Both classes, or this file's default, after ui-button.less, would outrank the size class by order.
+    .ui-theme-switcher.ui-button--small {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem);
+    }
+
+    .ui-theme-switcher.ui-button--large {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem);
+    }
+
+    // Visually an icon-only button without data-ui-text-icon: non-filled variants rest in 1st-degree muted ink and step up on hover.
+    .ui-theme-switcher:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface) {
+        color: @ui-text-muted;
+    }
+
+    // An icon-only control's step of the icon scale, at every size as before (1.25em of the body stood at 17.5 px, its glyph high);
+    // :where() keeps an authored IconSize winning.
+    :where(.ui-theme-switcher .ui-theme-switcher__icon) {
+        font-size: @ui-glyph-md-lg;
+    }
+
+.ui-theme-switcher__icon {
+    display: none;
+}
+
+// With no icon named, the sun/moon on `.ui-icon::before`'s pseudo-element, until `data-ui-icon` names a glyph.
+.ui-theme-switcher__icon:not([data-ui-icon])::before {
+    display: block;
+}
+
+.ui-theme-switcher__icon--light:not([data-ui-icon])::before {
+    .ui-light-glyph(1em);
+}
+
+.ui-theme-switcher__icon--dark:not([data-ui-icon])::before {
+    .ui-dark-glyph(1em);
+}
+
+:root[data-ui-theme="light"] .ui-theme-switcher__icon--dark,
+:root[data-ui-theme="dark"] .ui-theme-switcher__icon--light {
+    display: inline-flex;
+}
+
+@media (prefers-color-scheme: light) {
+    :root[data-ui-theme="auto"] .ui-theme-switcher__icon--dark {
+        display: inline-flex;
+    }
+}
+
+@media (prefers-color-scheme: dark) {
+    :root[data-ui-theme="auto"] .ui-theme-switcher__icon--light {
+        display: inline-flex;
+    }
+}

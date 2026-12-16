@@ -27,7 +27,7 @@
   <!-- The monorepo's tests reach the controller, which the demo keeps internal; a mirror has no tests to name. -->
   <ItemGroup Condition="'$(InMonorepo)' == 'true'">
     <AssemblyAttribute Include="System.Runtime.CompilerServices.InternalsVisibleTo">
-      <_Parameter1>NE.Test.Standard.UI.Examples</_Parameter1>
+      <_Parameter1>NE.Test.Standard.UI.Monorepo</_Parameter1>
     </AssemblyAttribute>
   </ItemGroup>
 

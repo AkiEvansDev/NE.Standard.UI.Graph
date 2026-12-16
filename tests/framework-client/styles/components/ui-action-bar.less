@@ -1,0 +1,57 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/popup.less";
+
+.ui-action-bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+// Above the item it was chosen over, placed by anchored-popup.ts, so no scrolling box around the item clips it.
+.ui-action-bar:not(.ui-action-bar--strip) {
+    .ui-icon-bar-surface();
+}
+
+// Its item wholly scrolled out of sight: still chosen, not seen floating against nothing until the item comes back.
+.ui-action-bar--out {
+    visibility: hidden;
+}
+
+// An icon and no title is a square, as the framework's icon-only button is; a title stands for an entry with no icon (action-bar.ts
+// marks an icon's button). The row atop a menu shares the menu's width instead.
+.ui-action-bar:not(.ui-action-bar--strip) > .ui-action-bar__button:is(.ui-action-bar__button--icon, .ui-action-bar__more) {
+    .ui-icon-bar-button();
+}
+
+// The buttons the square leaves out — a title's, the row atop a menu — wear its keyboard frame all the same.
+.ui-action-bar--strip > .ui-action-bar__button,
+.ui-action-bar > .ui-action-bar__button:not(.ui-action-bar__button--icon, .ui-action-bar__more) {
+    &@{ui-keyboard-focus} {
+        background-color: var(--ui-wash-hover);
+        color: @ui-text-ink;
+        .ui-keyboard-frame();
+    }
+}
+
+.ui-action-bar__more {
+    .ui-ellipsis-glyph();
+    color: @ui-text-muted;
+}
+
+// Atop a menu a long press opened: the icons share the menu's width, each a finger's size, a rule between them and the entries.
+.ui-action-bar--strip {
+    justify-content: space-around;
+    margin-bottom: @ui-space-1;
+    padding-bottom: @ui-space-1;
+    border-bottom: var(--ui-border-width, 1px) solid var(--ui-color-border);
+}
+
+    .ui-action-bar--strip > .ui-action-bar__button {
+        flex: 1 1 0;
+        min-height: 2.75rem;
+    }
+
+        .ui-action-bar--strip > .ui-action-bar__button > .ui-icon {
+            .ui-icon-bar-glyph();
+        }

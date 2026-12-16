@@ -1,0 +1,283 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/interactive.less";
+@import "../mixins/loading-ring.less";
+@import "../mixins/responsive.less";
+@import "../mixins/scroll-fade.less";
+@import "../mixins/scroll-room.less";
+@import "../mixins/selected.less";
+@import "../mixins/text.less";
+
+// The chevron's square, named once: the toggle draws it and the row of waiting reserves it.
+@ui-tree-chevron-size: 1.25rem;
+
+// Thin rows stepped in by level (`--ui-tree-depth`, tree-engine.ts) with a chevron where a node unfolds; rows are a flat list.
+.ui-tree {
+    .ui-selected-scope();
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    .ui-authored-border(0; var(--ui-radius-row); var(--ui-color-border));
+    background: var(--ui-surface-color, transparent);
+    // No `outline: none`: the tree holds the keyboard's focus as the items view and the table do, and wears the theme's ring as they do.
+    // The room before a title: the chevron plus the gap, both dropped with no chevron as the hidden toggle takes its gap.
+    --ui-tree-chevron: calc(@ui-tree-chevron-size + @ui-space-1);
+}
+
+.ui-tree--no-chevron {
+    --ui-tree-chevron: 0px;
+}
+
+.ui-tree > template {
+    display: none !important;
+}
+
+.ui-tree__fade-y {
+    display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+        .ui-tree {
+            timeline-scope: --ui-tree-y;
+        }
+
+        .ui-tree > .ui-tree__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+            scroll-timeline: --ui-tree-y y;
+        }
+
+        .ui-tree > .ui-tree__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-tree__fade-y {
+            .ui-scroll-fade-overlay(--ui-tree-y);
+        }
+    }
+}
+
+.ui-tree__host {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    // The overlay bar's room, on the side the bar stands while the rows scroll (core/scrollbar.less).
+    padding: @ui-scroll-room-padding;
+    .ui-scroll-axes();
+}
+
+    .ui-tree__host > [data-ui-empty-placeholder] {
+        padding: @ui-space-1 @ui-space-2;
+    }
+
+    // The empty state's box, and none with ShowEmptyTemplate off: every host's one rule.
+    .ui-tree {
+        .ui-empty-state-host(~".ui-tree__host");
+    }
+
+// The row steps in by its level times the tree's indent, both unitless; the wash and the selected ground run the row's full width.
+.ui-tree__row {
+    display: flex;
+    align-items: center;
+    min-height: @ui-button-height-sm;
+    padding-inline-start: calc(var(--ui-tree-depth, 0) * var(--ui-tree-indent, 16) * 1px + @ui-space-1);
+    padding-inline-end: @ui-space-2;
+    .ui-row-ground();
+}
+
+.ui-tree__row--folded,
+.ui-tree__loading.ui-tree__row--folded {
+    display: none;
+}
+
+// A row a filter took out: neither it nor anything under it matched.
+.ui-tree__row--filtered {
+    display: none;
+}
+
+// The viewer's remembered fold, painted by the boot script where it differs from the server's, until the runtime's first walk.
+.ui-tree__row[data-ui-tree-boot="hidden"] {
+    display: none;
+}
+
+.ui-tree__row--folded[data-ui-tree-boot="shown"] {
+    display: flex;
+}
+
+// The row of waiting under a node that asked for its children: in the children's place, at their depth, muted.
+.ui-tree__loading {
+    display: flex;
+    align-items: center;
+    gap: @ui-space-2;
+    min-height: @ui-button-height-sm;
+    padding-inline-start: calc(var(--ui-tree-depth, 0) * var(--ui-tree-indent, 16) * 1px + @ui-space-1 + var(--ui-tree-chevron, 0px));
+    color: @ui-text-muted;
+    font-size: var(--ui-text-caption-font-size);
+}
+
+    .ui-tree__loading-ring {
+        .ui-loading-ring();
+        flex: 0 0 auto;
+    }
+
+// A dragged row fades; its drop target is washed like a chosen row, the tree's ground like a hovered one.
+.ui-tree__row--dragging {
+    opacity: @ui-drag-ghost-opacity;
+}
+
+.ui-tree__row[data-ui-tree-drop=""] {
+    background-color: var(--ui-wash-hover);
+}
+
+// A place between two nodes: a line on the row's edge, from the indent of the level the node would land at (tree-engine.ts writes it),
+// as an items view's drop line is drawn.
+.ui-tree__row:is([data-ui-tree-drop="before"], [data-ui-tree-drop="after"]) {
+    position: relative;
+}
+
+    .ui-tree__row:is([data-ui-tree-drop="before"], [data-ui-tree-drop="after"])::after {
+        content: "";
+        position: absolute;
+        inset-inline-start: calc(var(--ui-tree-drop-depth, 0) * var(--ui-tree-indent, 16) * 1px + @ui-space-1);
+        inset-inline-end: 0;
+        height: 2px;
+        z-index: 1;
+        background: @ui-drop-mark;
+        pointer-events: none;
+    }
+
+    .ui-tree__row[data-ui-tree-drop="before"]::after {
+        top: -1px;
+    }
+
+    .ui-tree__row[data-ui-tree-drop="after"]::after {
+        bottom: -1px;
+    }
+
+.ui-tree__host[data-ui-tree-drop] {
+    background-color: var(--ui-wash-hover);
+}
+
+@media @{ui-can-hover} {
+    .ui-tree--row-hover > [data-ui-items-host] > .ui-tree__row@{ui-row-live}:hover {
+        .ui-row-hover(false);
+    }
+}
+
+.ui-row-cursor(~".ui-tree", ~".ui-tree__row", @buttons: false);
+.ui-row-bar(~".ui-tree", ~".ui-tree__row", @buttons: false);
+
+.ui-tree[data-ui-selection="one"]:not([data-ui-no-row-select]) > [data-ui-items-host] > .ui-tree__row@{ui-row-live},
+.ui-tree[data-ui-selection="many"]:not([data-ui-no-row-select]) > [data-ui-items-host] > .ui-tree__row@{ui-row-live},
+.ui-tree > [data-ui-items-host] > .ui-tree__row[data-ui-row-click]@{ui-row-live} {
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+.ui-tree > [data-ui-items-host] > .ui-tree__row[data-ui-selected] {
+    .ui-selected-row();
+}
+
+.ui-list-row-corners(~".ui-tree", ~".ui-tree__row");
+
+.ui-tree__node {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+// The node's face: the chevron's square, then the text body; positioned, so the rename field can lie over the title.
+.ui-tree-node {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: @ui-space-1;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+.ui-tree-node__text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+// The chevron keeps its square on a leaf too, so titles line up within a level; it shows where the row says it can unfold. A target's
+// press round it (its `::after`), hidden with it on a leaf.
+.ui-tree-node__toggle {
+    position: relative;
+    .ui-hit-area();
+    .ui-glyph-host();
+    width: @ui-tree-chevron-size;
+    height: @ui-tree-chevron-size;
+    appearance: none;
+    border: 0;
+    border-radius: @ui-part-radius;
+    corner-shape: @ui-corner-shape;
+    background: none;
+    padding: 0;
+    color: @ui-text-muted;
+    cursor: pointer;
+    visibility: hidden;
+}
+
+    .ui-tree__row[aria-expanded] .ui-tree-node__toggle {
+        visibility: visible;
+    }
+
+    // A tree drawing no chevron keeps no square for one either; the rows fold from the keyboard or from a click on a heading.
+    .ui-tree--no-chevron .ui-tree-node__toggle {
+        display: none;
+    }
+
+    // Ink alone: the row is the surface that washes under the pointer.
+    @media @{ui-can-hover} {
+        .ui-tree-node__toggle:hover {
+            color: inherit;
+        }
+    }
+
+    // The menu's size, a whole pixel count: in em of the title the mark reads too faint beside it.
+    .ui-tree-node__toggle::before {
+        .ui-chevron(@ui-glyph-md);
+        .ui-chevron-right();
+    }
+
+    .ui-tree__row[aria-expanded="true"] .ui-tree-node__toggle::before {
+        .ui-chevron-down();
+    }
+
+    // Waiting for children: the chevron fades until they arrive.
+    .ui-tree__row[data-ui-tree-loading] .ui-tree-node__toggle::before {
+        opacity: @ui-loading-label-opacity;
+    }
+
+// A file tree's dress, as an editor's explorer draws one: a node that says whether it is a folder (IsFolder) and names no icon of its own
+// shows a folder, open while unfolded, in a golden yellow, or a page in the title's ink. The node's IconColor where it is still the
+// default (Primary) gives way to the dress; one the author wrote otherwise is kept.
+@ui-tree-dress: ~".ui-tree-node[data-ui-tree-folder]:not([data-ui-text-icon]) > .ui-tree-node__text > .ui-text__icon";
+@ui-tree-dress-folder: ~".ui-tree-node[data-ui-tree-folder='true']:not([data-ui-text-icon]) > .ui-tree-node__text > .ui-text__icon";
+
+@{ui-tree-dress} {
+    --ui-icon-font: @ui-glyph-font;
+    --ui-icon-glyph: @ui-glyph-description;
+    --ui-icon-fill: 0;
+}
+
+    @{ui-tree-dress}:is(.ui-color--default, :not([class*="ui-color--"])) {
+        color: inherit;
+    }
+
+@{ui-tree-dress-folder} {
+    --ui-icon-glyph: @ui-glyph-folder;
+    --ui-icon-fill: 1;
+}
+
+    // NE.Colors' SolarGold, a shade of 3 on the light page and a tint of 2 on the dark: 3:1 on either.
+    @{ui-tree-dress-folder}:is(.ui-color--default, :not([class*="ui-color--"])) {
+        color: light-dark(#a17e15, #ebc34b);
+    }
+
+    .ui-tree__row[aria-expanded="true"] @{ui-tree-dress-folder} {
+        --ui-icon-glyph: @ui-glyph-folder-open;
+    }
+
+.ui-tree-node__rename {
+    .ui-inline-rename-field();
+    z-index: 1;
+}

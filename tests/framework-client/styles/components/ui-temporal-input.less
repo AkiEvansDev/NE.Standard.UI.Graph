@@ -1,0 +1,614 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/popup.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+
+// One clock reading, and the band that stands over the chosen one — the two have to agree to the pixel.
+@ui-temporal-cell-height: 1.75rem;
+@ui-temporal-sheet-cell-height: 2.25rem;
+@ui-temporal-cell-gap: @ui-list-entry-gap;
+// The chosen reading plus two either side: an odd number, since the selection band needs a middle row to sit on.
+@ui-temporal-visible-rows: 5;
+@ui-temporal-dial-row: var(--ui-temporal-dial-row, @ui-temporal-cell-height);
+@ui-temporal-dial-rows: var(--ui-temporal-dial-rows, @ui-temporal-visible-rows);
+
+.ui-temporal-input {
+    position: relative;
+    .ui-input-root();
+}
+
+.ui-temporal-input__row {
+    .ui-input-field();
+}
+
+// A calendar drawn in place: its caption over the grid a temporal input's popup draws (temporal-picker-engine.ts), no surface of its own.
+// Its width the grid's cap (below), not an authored MaxWidth.
+.ui-calendar {
+    .ui-input-root(inline-flex; @capped: false);
+}
+
+// Never wider than the popup's grid, whatever room it is given (Fill, a stretched column, a dialog): its least width is the grid's
+// floor, so a stretch or a Width past it stops there and HorizontalAlignment places the rest; a long caption wraps at the grid.
+// On the root, to outrank the layouts' cap at their room (ui-container.less), which would let it fill that room.
+.ui-calendar[data-ui-id] {
+    max-width: min-content;
+}
+
+.ui-calendar__body {
+    display: flex;
+    flex-direction: column;
+    gap: @ui-space-2;
+}
+
+// A period reads as one phrase: each field as wide as its text, so the spare width stays after the second rather than between.
+.ui-temporal-input[data-ui-temporal-range] .ui-temporal-input__field {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 5ch;
+    field-sizing: content;
+}
+
+// Too narrow (a phone), the end wraps under the start; the block padding sits inside the one-line least height, so only two lines grow.
+.ui-temporal-input[data-ui-temporal-range] .ui-temporal-input__row {
+    flex-wrap: wrap;
+    padding-block: @ui-space-1;
+}
+
+.ui-temporal-input[data-ui-temporal-range] .ui-temporal-input__segments {
+    flex: 0 0 auto;
+}
+
+// The control stays at the field's end, as every field's does; the spare width goes before it.
+.ui-temporal-input[data-ui-temporal-range] .ui-temporal-input__toggle,
+.ui-temporal-input[data-ui-temporal-range] .ui-temporal-input__stepper {
+    margin-inline-start: auto;
+}
+
+// The calendar's toggle stands out of the wrap at the row's end, the room for it kept: as the row's last item it was what wrapped
+// first, alone onto a second line, while the period itself still fitted on the first. The row holding it is marked by the render.
+.ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row.ui-temporal-input__row--picker {
+    padding-inline-end: calc(1.5rem + 1px + 0.4em);
+}
+
+    .ui-input--small.ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row.ui-temporal-input__row--picker {
+        padding-inline-end: calc(1.5rem + 1px + @ui-field-padding-sm);
+    }
+
+    @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+        .ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row.ui-temporal-input__row--phone-picker {
+            padding-inline-end: calc(1.5rem + 1px + 0.4em);
+        }
+
+        .ui-input--small.ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row.ui-temporal-input__row--phone-picker {
+            padding-inline-end: calc(1.5rem + 1px + @ui-field-padding-sm);
+        }
+
+        .ui-temporal-input__row--phone-picker > .ui-temporal-input__stepper {
+            display: none;
+        }
+    }
+
+    @media (min-width: @ui-breakpoint-sm) {
+        .ui-temporal-input__row--phone-picker > .ui-temporal-input__toggle {
+            display: none;
+        }
+    }
+
+    .ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row > .ui-temporal-input__toggle {
+        position: absolute;
+        inset-block: calc(@ui-space-1 - var(--ui-field-top-edge, var(--ui-border-width, 1px))) calc(@ui-space-1 - var(--ui-border-width, 1px));
+        inset-inline-end: 0;
+        margin: 0;
+    }
+
+    // With the caption inside the box, the period reads from the trailing edge, as a single value does: the spare width goes
+    // between the caption and the period instead.
+    .ui-input--title-inside.ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row > .ui-input__header {
+        margin-inline-end: auto;
+    }
+
+    .ui-input--title-inside.ui-temporal-input[data-ui-temporal-range] > .ui-temporal-input__row > :is(.ui-temporal-input__toggle, .ui-temporal-input__stepper) {
+        margin-inline-start: 0;
+    }
+
+.ui-temporal-input__range-separator {
+    flex: 0 0 auto;
+    color: var(--ui-text-muted);
+    .ui-interactive-base();
+}
+
+.ui-temporal-input__toggle {
+    .ui-field-adornment();
+    box-sizing: content-box;
+    width: 1.25rem;
+    height: auto;
+    border-radius: 0;
+    .ui-field-divided-end();
+}
+
+// The text input's clear, under the same rule; the field's placeholder is its format, so its showing means empty.
+.ui-temporal-input__clear {
+    .ui-field-clear();
+}
+
+.ui-field-clear-host(~".ui-temporal-input"; ~".ui-temporal-input__clear"; ~".ui-temporal-input__field:placeholder-shown ~ .ui-temporal-input__clear");
+
+    // The library's own calendar, so the toggle needs no icon package; a time-only sheet toggle wears a select's chevron instead.
+    .ui-temporal-input__toggle::before {
+        .ui-calendar-glyph(@ui-glyph-sm);
+    }
+
+    .ui-time-input .ui-temporal-input__toggle::before {
+        .ui-chevron(@ui-glyph-sm);
+        .ui-chevron-down();
+    }
+
+    .ui-temporal-input--open.ui-time-input .ui-temporal-input__toggle::before {
+        .ui-chevron-up();
+    }
+
+// TimeInput's row: one focusable span per clock unit, plus a stepper — no field and no popup toggle, the segments are the editor.
+.ui-temporal-input__segments {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    min-width: 0;
+    // A segment's side padding is its fill's, not the text's: given back, the clock's first digit stands at the field's inset, where
+    // every field's text does, and an editor set back in place by that inset lands it on the value's.
+    margin-inline: -2px;
+    font-variant-numeric: tabular-nums;
+}
+
+    // With the caption inside the box, a clock's segments read from the trailing edge, as a text field's value does.
+    .ui-temporal-input.ui-input--title-inside > .ui-temporal-input__row > .ui-temporal-input__segments {
+        justify-content: flex-end;
+    }
+
+.ui-temporal-input__segment {
+    padding: 0 2px;
+    border-radius: @ui-part-radius;
+    corner-shape: @ui-corner-shape;
+    cursor: default;
+    .ui-interactive-base();
+    transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+}
+
+    // The fill is this control's own focus affordance; a ring around one segment inside a bordered row reads as a second control.
+    // A read-only segment is no caret: filled under a key's focus only, as nothing shows a keyboard mark after a pointer action.
+    .ui-temporal-input__segment:focus:is(:not([aria-readonly="true"]), @{ui-keyboard-focus}) {
+        outline: none;
+        background: var(--ui-wash-selected);
+        color: var(--ui-text-selected);
+    }
+
+:where(.ui-temporal-input__segment-literal) {
+    color: var(--ui-text-muted);
+}
+
+// An empty part, and the mark after it, read as a text field's placeholder: "--:--" is what an empty time holds.
+:where(.ui-temporal-input__segment--empty),
+:where(.ui-temporal-input__segment--empty + .ui-temporal-input__segment-literal) {
+    color: var(--ui-text-placeholder);
+}
+
+// The same stepper the number input wears, from the field mixins.
+.ui-temporal-input__stepper {
+    .ui-field-stepper();
+}
+
+.ui-temporal-input.ui-readonly > .ui-temporal-input__row > .ui-temporal-input__stepper {
+    display: none;
+}
+
+.ui-temporal-input__step {
+    .ui-field-step();
+}
+
+    .ui-temporal-input__step[data-ui-temporal-step-direction="up"]::before {
+        .ui-chevron-up();
+    }
+
+    .ui-temporal-input__step[data-ui-temporal-step-direction="down"]::before {
+        .ui-chevron-down();
+    }
+
+.ui-temporal-input__popup {
+    .ui-popup-surface();
+    .ui-popup-scroll(@ui-space-2);
+    .ui-popup-closed();
+    flex-direction: column;
+    gap: @ui-space-2;
+    --ui-popup-fade-gap: @ui-space-2;
+}
+
+.ui-temporal-input--open > .ui-temporal-input__popup {
+    .ui-popup-open(flex);
+}
+
+// A row of its own for the calendar and clock panes: the popup is fixed and shrink-to-fit, so a footer beside them would inflate it.
+.ui-temporal-input__panes {
+    display: flex;
+    // Stretch, not flex-start, so the clock pane can take the calendar's height and the divider between them runs the full way down.
+    align-items: stretch;
+    gap: @ui-space-2;
+}
+
+// The floor is also the in-place calendar's whole width (.ui-calendar's min-content cap above), so the two stay one size.
+.ui-temporal-input__calendar {
+    display: flex;
+    flex-direction: column;
+    gap: @ui-space-1;
+    min-width: 15rem;
+}
+
+.ui-temporal-input__calendar-header {
+    display: flex;
+    align-items: center;
+    gap: @ui-space-1;
+}
+
+.ui-temporal-input__calendar-label {
+    flex: 1 1 auto;
+    font-weight: var(--ui-text-title-font-weight);
+}
+
+.ui-temporal-input__calendar-pane {
+    display: flex;
+    flex-direction: column;
+    gap: @ui-space-1;
+}
+
+.ui-temporal-input__weekdays,
+.ui-temporal-input__days {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: @ui-list-entry-gap;
+}
+
+.ui-temporal-input__weekday {
+    padding: @ui-space-1 0;
+    color: var(--ui-text-muted);
+    font-size: var(--ui-text-caption-font-size);
+    text-align: center;
+}
+
+.ui-temporal-input__day,
+.ui-temporal-input__month,
+.ui-temporal-input__time-cell,
+.ui-temporal-input__nav {
+    .ui-bare-button();
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: @ui-list-row-height;
+    min-height: @ui-list-row-height;
+    padding: 0 @ui-space-1;
+    border-radius: @ui-list-entry-radius;
+    corner-shape: @ui-corner-shape;
+    .ui-interactive-base();
+}
+
+    // The pointer's wash on every cell but a chosen one, which keeps its ground (the dial's reading stands in the band).
+    // A resting pointer's day stays quiet while a key lit another; the pointer takes it by moving (temporal-picker-engine.ts).
+    .ui-temporal-input__day {
+        .ui-entry-hover(~":is(.ui-temporal-input__day--selected, :disabled)");
+    }
+
+    .ui-temporal-input__days {
+        .ui-entry-quiet(~"> .ui-temporal-input__day"; ~""; ~":is(.ui-temporal-input__day--selected, :disabled)");
+    }
+
+    .ui-temporal-input__month {
+        .ui-entry-hover(~":is(.ui-temporal-input__month--selected, :disabled)");
+    }
+
+    .ui-temporal-input__time-cell {
+        .ui-entry-hover(~":is(.ui-temporal-input__time-cell--selected, :disabled)");
+    }
+
+    // A resting pointer's dial cell stays quiet while a key lit another, in any column (temporal-picker-engine.ts).
+    .ui-temporal-input__time-columns {
+        .ui-entry-quiet(~"> .ui-temporal-input__time-column > .ui-temporal-input__time-cell"; ~""; ~":is(.ui-temporal-input__time-cell--selected, :disabled)");
+    }
+
+    .ui-temporal-input__nav {
+        .ui-entry-hover(~":disabled");
+    }
+
+    // The keyboard's cell, lit only while a key put it there; a chosen cell is the keyboard's already.
+    .ui-temporal-input__day {
+        .ui-entry-keyboard(~".ui-temporal-input__day--selected");
+    }
+
+    .ui-temporal-input__month {
+        .ui-entry-keyboard(~".ui-temporal-input__month--selected");
+    }
+
+    .ui-temporal-input__time-cell {
+        .ui-entry-keyboard(~".ui-temporal-input__time-cell--selected");
+    }
+
+    .ui-temporal-input__nav {
+        .ui-entry-keyboard();
+    }
+
+    // Every cell off offer reads so at rest, a month and an arrow past a bound as a day does, not only under the pointer.
+    .ui-temporal-input__day:disabled,
+    .ui-temporal-input__month:disabled,
+    .ui-temporal-input__time-cell:disabled,
+    .ui-temporal-input__nav:disabled {
+        color: var(--ui-text-muted);
+        .ui-disabled-state();
+    }
+
+.ui-temporal-input__day--outside {
+    color: var(--ui-text-muted);
+}
+
+.ui-temporal-input__day--today {
+    box-shadow: inset 0 0 0 1px var(--ui-color-mark);
+}
+
+// A day the application marks — one with messages, a free slot — wears a dot under its number, in the chosen day's ink when chosen.
+.ui-temporal-input__day--marked {
+    position: relative;
+}
+
+    .ui-temporal-input__day--marked::after {
+        content: "";
+        position: absolute;
+        bottom: 3px;
+        left: 50%;
+        width: 4px;
+        height: 4px;
+        border-radius: 50%;
+        background: var(--ui-color-primary);
+        transform: translateX(-50%);
+        pointer-events: none;
+    }
+
+    .ui-temporal-input__day--marked.ui-temporal-input__day--selected::after {
+        background: var(--ui-color-on-primary);
+    }
+
+.ui-temporal-input__day--selected,
+.ui-temporal-input__month--selected {
+    .ui-filled-ground(var(--ui-color-primary); var(--ui-color-on-primary));
+}
+
+// A period is one band along each week: the days within lie on it edge to edge across the grid's gap, and an end's own ground stands
+// over its half of it (temporal-calendar.ts marks an end the band runs from). Under the cells, in the grid's own stacking context,
+// so a pointer's, a key's or an end's ground lies over it and the quiet rule, which clears a cell's ground, never takes it. A week's
+// first and last day round it where the row breaks. Paler as a preview, so the ends stay strongest. Rejected: each day its own
+// tinted pill, which read as dots rather than a span.
+.ui-temporal-input__days {
+    isolation: isolate;
+}
+
+.ui-temporal-input__day:is(.ui-temporal-input__day--within, .ui-temporal-input__day--period-start, .ui-temporal-input__day--period-end) {
+    --ui-temporal-day-tint: color-mix(in srgb, var(--ui-color-primary) 22%, transparent);
+}
+
+.ui-temporal-input__day:is(.ui-temporal-input__day--preview, .ui-temporal-input__day--preview-start) {
+    --ui-temporal-day-tint: color-mix(in srgb, var(--ui-color-primary) 12%, transparent);
+}
+
+.ui-temporal-input__day:is(.ui-temporal-input__day--within, .ui-temporal-input__day--preview, .ui-temporal-input__day--period-start, .ui-temporal-input__day--period-end, .ui-temporal-input__day--preview-start) {
+    position: relative;
+
+    &::before {
+        content: "";
+        position: absolute;
+        z-index: -1;
+        inset-block: 0;
+        inset-inline: (@ui-list-entry-gap / -2);
+        corner-shape: @ui-corner-shape;
+        background: var(--ui-temporal-day-tint);
+        pointer-events: none;
+    }
+
+    &:nth-child(7n + 1)::before {
+        inset-inline-start: 0;
+        border-start-start-radius: @ui-list-entry-radius;
+        border-end-start-radius: @ui-list-entry-radius;
+    }
+
+    &:nth-child(7n)::before {
+        inset-inline-end: 0;
+        border-start-end-radius: @ui-list-entry-radius;
+        border-end-end-radius: @ui-list-entry-radius;
+    }
+}
+
+    // Through the grid, so an end in a week's first or last column outranks the rounding above.
+    .ui-temporal-input__days > .ui-temporal-input__day:is(.ui-temporal-input__day--period-start, .ui-temporal-input__day--preview-start)::before {
+        inset-inline-start: 50%;
+    }
+
+    // The pointer's day closes a preview as the end closes the period.
+    .ui-temporal-input__days > .ui-temporal-input__day:is(.ui-temporal-input__day--period-end, .ui-temporal-input__day--preview-end)::before {
+        inset-inline-end: 50%;
+    }
+
+// Which end the next click on the calendar sets, quietly at the bottom-left rather than taking a header band above the month.
+.ui-temporal-input__period-caption {
+    align-self: flex-start;
+    margin-inline-end: auto;
+    color: var(--ui-text-muted);
+    font-size: var(--ui-text-caption-font-size);
+    font-weight: normal;
+}
+
+    .ui-temporal-input__popup-footer > .ui-temporal-input__period-caption {
+        align-self: center;
+        padding-inline-start: @ui-space-1;
+    }
+
+.ui-temporal-input__period-ends {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-inline-end: auto;
+    padding: 2px;
+    border: 1px solid var(--ui-color-mark);
+    border-radius: calc(@ui-list-entry-radius + 2px);
+    corner-shape: @ui-corner-shape;
+    background: var(--ui-color-background);
+
+    > .ui-temporal-input__nav {
+        padding: 0 @ui-space-2;
+        font-size: var(--ui-text-caption-font-size);
+    }
+}
+
+.ui-temporal-input__nav.ui-temporal-input__nav--selected {
+    .ui-selected-ground(var(--ui-wash-selected));
+    .ui-selected-ink(var(--ui-text-selected); @ui-chosen-weight);
+}
+
+.ui-temporal-input__months {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: @ui-list-entry-gap;
+}
+
+.ui-temporal-input__time {
+    display: flex;
+    flex-direction: column;
+    // A flex item only lets its scrolling child shrink below the content's height once its own floor is lifted.
+    min-height: 0;
+    gap: @ui-space-1;
+}
+
+// A rule between the two halves when both are shown, so the popup reads as one surface rather than two boxes that happen to touch.
+.ui-temporal-input__calendar + .ui-temporal-input__time {
+    padding-left: @ui-space-2;
+    border-left: 1px solid var(--ui-color-border);
+}
+
+// One column per unit, each its own scroller; the band across the middle is the selection and stays put, the readings scrolling under it.
+.ui-temporal-input__time-columns {
+    position: relative;
+    display: flex;
+    // A whole number of readings, not the calendar's height, so none is cut through the middle: the chosen one, two above and two below.
+    flex: 0 0 auto;
+    // Centred against the calendar beside it, since it doesn't fill that height.
+    margin: auto 0;
+    height: calc(@ui-temporal-dial-rows * @ui-temporal-dial-row + (@ui-temporal-dial-rows - 1) * @ui-temporal-cell-gap);
+    justify-content: center;
+    min-height: 0;
+    gap: @ui-space-1;
+}
+
+    .ui-temporal-input__time-columns::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        right: 0;
+        left: 0;
+        height: @ui-temporal-dial-row;
+        border-radius: @ui-list-entry-radius;
+        corner-shape: @ui-corner-shape;
+        background: var(--ui-wash-selected);
+        transform: translateY(-50%);
+        pointer-events: none;
+    }
+
+// A dial rather than a list: the chosen reading is held in the middle, padded at both ends so the first and last can reach it.
+.ui-temporal-input__time-column {
+    display: flex;
+    flex-direction: column;
+    // Without the floor lifted a flex item never shrinks below its content, so every column would be sixty cells tall.
+    min-height: 0;
+    gap: @ui-temporal-cell-gap;
+    padding: 0 2px;
+    // Both axes named: overflow-y alone leaves the other at auto, drawing a horizontal scrollbar on a column with nothing to scroll.
+    overflow: hidden auto;
+    // The wheel: the outermost reading at either end fades away, so the column reads as turning rather than as a list that stops.
+    mask-image: linear-gradient(to bottom,
+        transparent 0,
+        #000 @ui-temporal-dial-row,
+        #000 calc(100% - @ui-temporal-dial-row),
+        transparent 100%);
+    // No bar of its own: the cells above and below already say the column scrolls, and a scrollbar is most of its width.
+    scrollbar-width: none;
+    --ui-overlay-thumb: none;
+    scroll-snap-type: y mandatory;
+
+    &::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+    }
+}
+
+// A fixed height, not a minimum: the band uses the same number, and a growing cell would slide out from under it.
+.ui-temporal-input__time-cell {
+    flex: 0 0 auto;
+    min-width: 2.75rem;
+    height: @ui-temporal-dial-row;
+    // A 12-hour clock's hour carries its AM or PM beside it.
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    scroll-snap-align: center;
+}
+
+    // Weight, not a fill: a filled cell moving under a fixed band would read as two selections disagreeing while the column scrolls.
+    .ui-temporal-input__time-cell--selected {
+        font-weight: @ui-chosen-weight;
+    }
+
+.ui-temporal-input__popup-footer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: @ui-space-1;
+    padding-top: @ui-space-2;
+    border-top: 1px solid var(--ui-color-border);
+}
+
+    .ui-temporal-input__popup-footer > .ui-temporal-input__nav {
+        padding: 0 @ui-space-2;
+        font-size: var(--ui-text-caption-font-size);
+    }
+
+.ui-temporal-input__popup[data-ui-sheet][popover] {
+    --ui-temporal-dial-row: @ui-temporal-sheet-cell-height;
+
+    .ui-temporal-input__panes {
+        flex-direction: column;
+    }
+
+    .ui-temporal-input__calendar {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .ui-temporal-input__calendar + .ui-temporal-input__time {
+        --ui-temporal-dial-rows: 3;
+        padding-top: @ui-space-2;
+        padding-left: 0;
+        border-top: 1px solid var(--ui-color-border);
+        border-left: none;
+    }
+
+    .ui-temporal-input__time-columns {
+        margin: 0;
+    }
+
+    .ui-temporal-input__time-cell {
+        min-width: 4rem;
+    }
+
+    .ui-temporal-input__day,
+    .ui-temporal-input__month {
+        min-height: @ui-temporal-sheet-cell-height;
+    }
+
+    .ui-temporal-input__popup-footer .ui-temporal-input__nav {
+        min-height: 2rem;
+        font-size: var(--ui-text-body-font-size);
+    }
+}

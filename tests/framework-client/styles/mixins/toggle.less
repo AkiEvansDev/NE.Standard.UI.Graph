@@ -1,0 +1,205 @@
+@import "../core/tokens.less";
+@import "./field.less";
+@import "./focus.less";
+@import "./responsive.less";
+@import "../core/typography.less";
+
+// Whether a checkbox or switch carries words, a glyph or a badge of its own; bare boxes (a table's select column, a trailing row toggle) do not.
+@ui-toggle-labelled: ~":is([data-ui-text-title], [data-ui-text-description], [data-ui-text-icon], [data-ui-text-badge-icon], [data-ui-text-badge-title])";
+
+// A toggle answers pointer hover and keyboard focus on its indicator alone: a soft box wash and a 20% ring step when unchecked,
+// a primary lean when checked, and a stronger lean (40% ring / 80% primary) on pointer press (`:active`).
+@ui-toggle-live: ~":not(.ui-disabled, .ui-readonly, .ui-loading)";
+@ui-toggle-box-hover: ~"color-mix(in srgb, var(--ui-color-on-surface) var(--ui-wash-hover-share), var(--ui-color-surface))";
+@ui-toggle-ring-hover: ~"color-mix(in srgb, var(--ui-color-on-surface) 20%, var(--ui-color-mark))";
+@ui-toggle-ring-press: ~"color-mix(in srgb, var(--ui-color-on-surface) 40%, var(--ui-color-mark))";
+
+// The row shape shared by checkbox, switch and radio: centred on the whole label, not its first line, so it does not hang off the top.
+// Positioned, as the box its hidden input stands in: placed by a far ancestor, the input sits off the page, and the focus a press
+// gives it scrolls even the shell's unscrolled root to bring it into view.
+.ui-toggle-row() {
+    position: relative;
+    align-items: center;
+    gap: @ui-space-1 @ui-space-2;
+    min-width: 0;
+}
+
+// A checkbox's or a switch's root, which is the row; shared, since a hook renamed in one stylesheet would fail silently in the other.
+.ui-toggle-root() {
+    display: inline-grid;
+    // Three columns (`[box] [label] [spill]`): a wider validation line on row 2 (`grid-column: 2 / -1`) or an authored width grows track 3
+    // instead of stretching the label track.
+    grid-template-columns: auto minmax(0, auto) minmax(0, 1fr);
+    align-self: var(--ui-align-v, var(--ui-center, center));
+    .ui-responsive-property(width, --ui-width, fit-content);
+    .ui-responsive-property(max-width, --ui-max-width, ~"var(--ui-fill-width, 100%)");
+    .ui-responsive-property(height, --ui-height, fit-content);
+    .ui-toggle-row();
+    column-gap: 0;
+    font: inherit;
+    cursor: pointer;
+
+    // No words, no gap: a box alone (a grid's select column) stands centred in its room, not ahead of an empty text's gap. A badge
+    // shown alone keeps the gap, as a word would.
+    &@{ui-toggle-labelled} > :is(.ui-text, .ui-validation-message) {
+        margin-inline-start: @ui-space-2;
+    }
+
+    // Under the label rather than under the box, which is the column the text is in, and starting where its words do: a toggle has
+    // no field whose inset the message would keep.
+    > .ui-validation-message {
+        grid-column: 2 / -1;
+        padding-inline: 0;
+    }
+
+    // The label is body; the Small size steps it to a caption line with its box. A type the author named other than body stays.
+    &.ui-input--small > .ui-text.ui-text-type--body {
+        .ui-text-type--caption();
+    }
+
+    // Read-only keeps the box focusable and readable, and the press changes nothing, so there is no hand to offer.
+    &.ui-disabled,
+    &.ui-readonly {
+        cursor: default;
+    }
+}
+
+.ui-toggle-answers(@root, @input, @box, @on) {
+    .ui-toggle-answers(@root, @input, @box, @on, ~"@{root}:not(@{ui-validation-marked})", {}, {});
+}
+
+.ui-toggle-answers(@root, @input, @box, @on, @unmarked) {
+    .ui-toggle-answers(@root, @input, @box, @on, @unmarked, {}, {});
+}
+
+.ui-toggle-answers(@root, @input, @box, @on, @off-hover, @off-press) {
+    .ui-toggle-answers(@root, @input, @box, @on, ~"@{root}:not(@{ui-validation-marked})", @off-hover, @off-press);
+}
+
+.ui-toggle-answers(@root, @input, @box, @on, @unmarked, @off-hover, @off-press) {
+    @media (forced-colors: none) {
+        @media @{ui-can-hover} {
+            @{root}@{ui-toggle-live}:hover > @{input}:not(:checked) ~ @{box} {
+                background: @ui-toggle-box-hover;
+                @off-hover();
+            }
+
+            @{unmarked}@{ui-toggle-live}:hover > @{input}:not(:checked) ~ @{box} {
+                border-color: @ui-toggle-ring-hover;
+            }
+
+            @{root}@{ui-toggle-live}:hover > @{input}:checked ~ @{box} {
+                @on();
+            }
+
+            // Gated behind hover capability so a touch press on a phone flips the toggle without flashing the old state's ring or knob white first.
+            @{root}@{ui-toggle-live}:active > @{input}:not(:checked) ~ @{box} {
+                @off-press();
+            }
+
+            @{unmarked}@{ui-toggle-live}:active > @{input}:not(:checked) ~ @{box} {
+                border-color: @ui-toggle-ring-press;
+            }
+
+            @{root}@{ui-toggle-live}:active > @{input}:checked ~ @{box} {
+                @on();
+                --ui-toggle-lean: 80%;
+            }
+        }
+
+        @{root}@{ui-toggle-live}@{ui-keyboard-within} > @{input}:not(:checked) ~ @{box} {
+            background: @ui-toggle-box-hover;
+            @off-hover();
+        }
+
+        @{unmarked}@{ui-toggle-live}@{ui-keyboard-within} > @{input}:not(:checked) ~ @{box} {
+            border-color: @ui-toggle-ring-hover;
+        }
+
+        @{root}@{ui-toggle-live}@{ui-keyboard-within} > @{input}:checked ~ @{box} {
+            @on();
+        }
+    }
+}
+
+// The primary leaning toward its contrasting on-colour under hover, keyboard focus (`88%` primary / `12%` on-primary) or press (`80%` / `20%`).
+@ui-toggle-leaned: ~"color-mix(in srgb, var(--ui-color-primary) var(--ui-toggle-lean, 88%), var(--ui-color-on-primary))";
+
+// The ring is the mark: unchecked, it is all that says a box is there.
+.ui-toggle-box(@height) {
+    position: relative;
+    flex: 0 0 auto;
+    height: @height;
+    border-style: solid;
+    border-color: var(--ui-color-mark);
+    .ui-responsive-property(border-width, --ui-border-thickness, ~"var(--ui-border-width, 1px)");
+    background: var(--ui-color-surface);
+    transition: background-color @ui-motion-fast @ui-motion-ease, border-color @ui-motion-fast @ui-motion-ease;
+}
+
+// Suppresses the browser outline on the toggle row when focused via keyboard; forced-colors outlines live in core/preferences.less.
+.ui-toggle-keyboard-frame() {
+    &@{ui-keyboard-within} {
+        .ui-keyboard-frame();
+    }
+}
+
+// A note under a toggle (`FieldNote`, UIForm.Field) starts with its label's words, as its message does: past the box @box wide and
+// the row's gap (.ui-toggle-row()'s). The note is the root's sibling, so its inset is set on it, as a field's is (ui-input.less).
+.ui-toggle-note-inset(@root; @box) {
+    @{root} + .ui-paragraph--field-note {
+        --ui-field-inset: calc(@box + @ui-space-2);
+        // The inset is the box and its gap, at the start only: the label runs on to the end, so the note does too.
+        --ui-field-note-end: 0px;
+    }
+}
+
+// A toggle group (`ui-radio-group`, `ui-multi-select--checkboxes`): a column or wrapping row of `.ui-toggle-row()` items with optional
+// group headers, even-columns grid, and small-size caption step-down.
+.ui-toggle-group(@host; @item; @spacing) {
+    .ui-input-root();
+    .ui-responsive-reset(--ui-item-min-width);
+
+    > .ui-validation-message {
+        padding-inline: 0;
+    }
+
+    > @{host} {
+        display: flex;
+        flex-direction: column;
+        .ui-responsive-property(gap, @spacing, @ui-space-2);
+    }
+
+    &.ui-orientation--horizontal > @{host} {
+        flex-direction: row;
+        flex-wrap: wrap;
+        .ui-responsive-property(gap, @spacing, @ui-space-4);
+        .ui-responsive-property(row-gap, @spacing, @ui-space-2);
+
+        > [data-ui-group-header] {
+            flex-basis: 100%;
+        }
+    }
+
+    &.ui-even-columns > @{host} {
+        .ui-even-columns();
+    }
+
+    @{item} {
+        display: inline-flex;
+        width: fit-content;
+        max-width: 100%;
+        .ui-toggle-row();
+        cursor: pointer;
+        .ui-toggle-keyboard-frame();
+    }
+
+    @{item}[data-ui-row-idle],
+    &.ui-readonly @{item} {
+        cursor: default;
+    }
+
+    &.ui-input--small @{item} > .ui-text.ui-text-type--body {
+        .ui-text-type--caption();
+    }
+}

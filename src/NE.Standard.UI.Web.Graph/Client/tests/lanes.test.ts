@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { drawEdge } from "../src/canvas/geometry.ts";
 import { assignLanes } from "../src/canvas/lanes.ts";
-import type { LaneLeg } from "../src/canvas/lanes.ts";
+import type { LaneBox, LaneLeg } from "../src/canvas/lanes.ts";
 
 const leg = (source: string, target: string, from: number, to: number, along = 0, until = 100): LaneLeg =>
     ({ id: `${source}>${target}`, from: { along, across: from }, to: { along: until, across: to }, source, target });
@@ -105,4 +105,36 @@ test("an edge running towards its axis's start is the mirror of one running towa
     const arrow = drawEdge("orthogonal", { x: 100, y: 0 }, { x: 0, y: 40 }, [], { reversed: true, arrow: true }).arrow;
 
     assert.ok(arrow !== null && arrow.startsWith("M0,40 L9,"), "the head points the way the edge arrives");
+});
+
+test("cards of differing widths merging into one target share a single centered vertical trunk", () => {
+    const widths = [196, 184, 212, 248, 192, 188, 196, 204, 192, 196, 168];
+    const targetAlong = 352;
+    const targetAcross = 320;
+    const boxes: LaneBox[] = widths.map((width, index) => ({
+        alongStart: 0,
+        alongEnd: width,
+        acrossStart: index * 64,
+        acrossEnd: index * 64 + 48
+    }));
+    const legs = widths
+        .map((width, index) => leg(`card-${index}`, "noko", index * 64 + 24, targetAcross, width, targetAlong))
+        .filter(candidate => Math.abs(candidate.from.across - candidate.to.across) > 0.5);
+    const lanes = assignLanes(legs, { boxes });
+    const distinct = [...new Set(lanes.values())];
+
+    assert.equal(distinct.length, 1, `expected one shared trunk, got ${distinct.join(", ")}`);
+    assert.equal(distinct[0], (248 + targetAlong) / 2);
+});
+
+test("an unrelated wide sibling between narrower cards shifts their vertical lane clear of its body", () => {
+    const boxes: LaneBox[] = [
+        { alongStart: 0, alongEnd: 150, acrossStart: 0, acrossEnd: 48 },
+        { alongStart: 0, alongEnd: 260, acrossStart: 80, acrossEnd: 128 },
+        { alongStart: 0, alongEnd: 150, acrossStart: 160, acrossEnd: 208 },
+        { alongStart: 360, alongEnd: 520, acrossStart: 160, acrossEnd: 208 }
+    ];
+    const lanes = assignLanes([leg("top-narrow", "sink", 24, 184, 150, 360)], { boxes });
+
+    assert.equal(lanes.get("top-narrow>sink"), (260 + 360) / 2);
 });

@@ -1,0 +1,144 @@
+@import "../core/tokens.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/stand-in.less";
+
+// The box takes the size, the shape and the corners; the picture fills it. A box, not the `<img>` itself, so one with no picture can
+// hold its fallback glyph over the picture's place.
+.ui-image {
+    display: block;
+    // As wide as its picture until a width is given, as the picture alone was: a block would take its track's whole width.
+    .ui-responsive-property(width, --ui-width, fit-content);
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+    // BorderRadius, through the border's chain as a bordered component's corners are.
+    .ui-responsive-property(border-radius, --ui-border-radius, 0);
+    corner-shape: var(--ui-corner-shape, @ui-corner-shape);
+    .ui-responsive-local-reset(--ui-aspect-ratio);
+    .ui-responsive-property(aspect-ratio, --ui-aspect-ratio, auto);
+}
+
+:where(a.ui-image) {
+    color: inherit;
+    text-decoration: none;
+}
+
+// A pressable image (OnClick, Url, Clickable) washes over the picture on `::after`, since an opaque `<img>` covers its box's ground.
+.ui-image.ui-surface--clickable {
+    position: relative;
+}
+
+    .ui-image.ui-surface--clickable:not(.ui-loading, [data-ui-pending])::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: inherit;
+        corner-shape: inherit;
+        background-color: transparent;
+        pointer-events: none;
+        transition: background-color @ui-motion-fast @ui-motion-ease;
+    }
+
+    @media @{ui-can-hover} {
+        .ui-image.ui-surface--clickable@{ui-button-live}:not(.ui-loading, [data-ui-pending]):hover::after {
+            background-color: var(--ui-wash-hover);
+        }
+    }
+
+    .ui-image.ui-surface--clickable@{ui-button-live}:not(.ui-loading, [data-ui-pending]):active::after {
+        background-color: var(--ui-wash-active);
+    }
+
+    // `height: 100%` of a box with no height of its own is the picture's own; a cap on the box's height reaches it, as it did the
+    // `<img>` alone, or the picture would run out of its box.
+    .ui-image__picture {
+        display: block;
+        width: 100%;
+        height: 100%;
+        max-width: 100%;
+        max-height: inherit;
+        border-radius: inherit;
+        corner-shape: inherit;
+        object-fit: contain;
+    }
+
+// An unset Fit draws no class: the default is the image's intrinsic size under .ui-image's own max-width.
+
+// Shape Circle: a square box — one length given, the other follows — cropped to its middle; before the fits, so an explicit Fit
+// still wins, and after .ui-image, so it wins over a BorderRadius, since the shape is the stronger word.
+.ui-image--circle {
+    aspect-ratio: 1;
+    border-radius: 50%;
+    corner-shape: round;
+}
+
+    .ui-image--circle > .ui-image__picture {
+        object-fit: cover;
+    }
+
+.ui-image-fit--fill {
+    .ui-responsive-property(width, --ui-width, 100%);
+    .ui-responsive-property(height, --ui-height, 100%);
+}
+
+    .ui-image-fit--fill > .ui-image__picture {
+        object-fit: fill;
+    }
+
+.ui-image-fit--contain {
+    .ui-responsive-property(width, --ui-width, 100%);
+    .ui-responsive-property(height, --ui-height, 100%);
+}
+
+    .ui-image-fit--contain > .ui-image__picture {
+        object-fit: contain;
+    }
+
+.ui-image-fit--cover {
+    .ui-responsive-property(width, --ui-width, 100%);
+    .ui-responsive-property(height, --ui-height, 100%);
+}
+
+    .ui-image-fit--cover > .ui-image__picture {
+        object-fit: cover;
+    }
+
+.ui-image-fit--none {
+    .ui-responsive-property(width, --ui-width, fit-content);
+    .ui-responsive-property(height, --ui-height, auto);
+}
+
+    .ui-image-fit--none > .ui-image__picture {
+        object-fit: none;
+    }
+
+// With a circle or an authored AspectRatio, an unset axis stays `auto` so `aspect-ratio` computes it from the given axis even in a stretched grid track.
+:is(.ui-image-fit--fill, .ui-image-fit--contain, .ui-image-fit--cover):is(.ui-image--circle, [data-ui-has-aspect]) {
+    .ui-responsive-property(height, --ui-height, auto);
+}
+
+.ui-image:is(.ui-image--circle, [data-ui-has-aspect])[data-ui-has-height] {
+    .ui-responsive-property(width, --ui-width, auto);
+}
+
+// A picture whose source is missing or failed, with no stand-in of its author's (or one that failed too): the framework's own
+// (image-fallback-engine.ts), a clear square on the wash with its fallback glyph laid over it (`.ui-icon-stand-in`) — never the
+// browser's broken mark. After the fits, which it outranks.
+.ui-image[data-ui-image-failed] {
+    position: relative;
+}
+
+    .ui-image[data-ui-image-failed] > .ui-image__picture {
+        object-fit: scale-down;
+        object-position: center;
+        background-color: var(--ui-wash-hover);
+    }
+
+    // Half the box's shorter side, at most 48 px: a photo's tile shows the glyph with room around it, not a glyph as large as the tile.
+    .ui-image[data-ui-image-failed]:not(.ui-image--circle) > .ui-icon-stand-in::before {
+        font-size: min(50cqmin, 48px);
+    }
+
+// A round one on the neutral circle a badge stands on, its glyph as large as the circle allows, as a round icon's.
+.ui-image--circle[data-ui-image-failed] > .ui-image__picture {
+    background-color: @ui-stand-in-ground;
+}

@@ -1,0 +1,279 @@
+@import "../core/tokens.less";
+@import "../mixins/dialog.less";
+@import "../mixins/elevation.less";
+@import "../mixins/lift.less";
+@import "../mixins/responsive.less";
+
+.ui-dialog {
+    position: fixed;
+    inset: 0;
+    z-index: @ui-z-dialog;
+    display: grid;
+    // Named, since an implicit auto track grows to the panel and the panel's percentage guard would measure itself.
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    place-items: center;
+}
+
+// Fades out as one; the pointer goes at once, so a closing dialog takes no press meant for the page behind.
+.ui-dialog[hidden] {
+    display: none;
+    pointer-events: none;
+    .ui-dialog-exit();
+}
+
+.ui-dialog__backdrop {
+    position: absolute;
+    inset: 0;
+    .ui-dialog-veil();
+    .ui-dialog-backdrop-enter();
+}
+
+// A non-modal dialog leaves the page working beside its panel: the layer that holds it covers the page, so a press beside the panel
+// goes through the layer and its backdrop alike, and only the panel takes its own — not while it fades out, as the layer does not.
+.ui-dialog:not([data-ui-dialog-modal]) {
+    pointer-events: none;
+}
+
+.ui-dialog:not([data-ui-dialog-modal]) .ui-dialog__backdrop {
+    background: transparent;
+}
+
+.ui-dialog:not([data-ui-dialog-modal], [hidden]) > .ui-dialog__surface {
+    pointer-events: auto;
+}
+
+.ui-dialog__surface {
+    position: relative;
+    // A flex column: a block would sit the child on a line box, leaving the descender's gap.
+    display: flex;
+    flex-direction: column;
+    // The panel takes a component's size and alignment tiers; unset, it centres and sizes to its content within the screen.
+    .ui-responsive-layout-reset();
+    // Fill and the screen's guard are the overlay's room less the panel's margins, as a component's Fill is (core/runtime.less): an
+    // authored margin's sums, else the default margin, which the phone's and a sheet's rules restate beside their own.
+    .ui-responsive-property(--ui-fill-margin-x, --ui-margin-x, (@ui-space-4 * 2));
+    .ui-responsive-property(--ui-fill-margin-y, --ui-margin-y, (@ui-space-4 * 2));
+    --ui-fill-width: calc(100% - var(--ui-fill-margin-x));
+    --ui-fill-height: calc(100% - var(--ui-fill-margin-y));
+    .ui-responsive-property(width, --ui-width, auto);
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+    .ui-responsive-property(max-width, --ui-max-width, var(--ui-fill-width));
+    .ui-responsive-property(height, --ui-height, auto);
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+    .ui-responsive-property(max-height, --ui-max-height, var(--ui-fill-height));
+    .ui-responsive-property(margin, --ui-margin, @ui-space-4);
+    justify-self: var(--ui-align-h, center);
+    align-self: var(--ui-align-v, center);
+    overflow: auto;
+    padding: @ui-space-4;
+    // A ground of its own: muted text inside fades this ink, a field mixes its fill into it and a nested Surface panel steps off it,
+    // not on the page it covers.
+    .ui-dialog-look();
+    .ui-dialog-enter();
+}
+
+// A preset's stack (UIDialogs.Create, UIDialogs.Form) or full-height grid (UIDialogs.Fill) shrinks to the panel's guard and lets
+// focus halos reach into the surface's padding; a stack's scroll body between its header and button pair scrolls with a faded edge.
+.ui-dialog__surface > .ui-container {
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+    overflow-clip-margin: @ui-keyboard-frame-reach;
+}
+
+// Block bleed on a preset's dialog scroller: 2 px covers a focused field's outer halo (--ui-input-focus-ring) and a labelled toggle's
+// contour (inset: -0.125rem -0.375rem) without narrowing the 16 px gap to the header or footer.
+@ui-dialog-scroll-bleed-y: 2px;
+
+.ui-dialog__surface > .ui-stack-panel {
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+    overflow-clip-margin: @ui-keyboard-frame-reach;
+
+    > .ui-scroll {
+        flex: 0 1 auto;
+        .ui-responsive-property(min-height, --ui-min-height, 0);
+        .ui-responsive-property(--ui-fill-margin-x, --ui-margin-x, -(@ui-keyboard-frame-reach * 2));
+        .ui-responsive-property(--ui-fill-margin-y, --ui-margin-y, -(@ui-dialog-scroll-bleed-y * 2));
+        .ui-responsive-property(margin, --ui-margin, -@ui-dialog-scroll-bleed-y -@ui-keyboard-frame-reach);
+        .ui-responsive-property(padding, --ui-padding, ~"@{ui-dialog-scroll-bleed-y} max(var(--ui-scroll-room-right), @{ui-keyboard-frame-reach}) max(var(--ui-scroll-room-x), @{ui-dialog-scroll-bleed-y}) @{ui-keyboard-frame-reach}");
+    }
+
+    > :not(.ui-scroll) {
+        flex-shrink: 0;
+    }
+}
+
+// The other two surfaces, as the card's: "background" flat with a border, "tinted" mixed like a tinted surface.
+.ui-dialog__surface[data-ui-dialog-surface="background"] {
+    border: var(--ui-border-width, 1px) solid var(--ui-color-border);
+    background: var(--ui-color-background);
+    --ui-ground: var(--ui-color-background);
+    --ui-surface-fill: var(--ui-color-background);
+    --ui-field-ground-share: initial;
+    .ui-surface-step-reset();
+}
+
+.ui-dialog__surface[data-ui-dialog-surface="tinted"] {
+    --ui-surface-fill: @ui-tinted-fill;
+    border: var(--ui-border-width, 1px) solid @ui-tinted-border;
+    background: var(--ui-surface-fill);
+    --ui-ground: var(--ui-surface-fill);
+    --ui-field-ground-share: initial;
+    .ui-surface-step-reset();
+}
+
+// On a phone a centred dialog fills the screen less a margin, not a card lost in the middle; an authored width still wins.
+@media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+    .ui-dialog:not([data-ui-dialog-placement]) > .ui-dialog__surface {
+        .ui-responsive-property(--ui-fill-margin-x, --ui-margin-x, (@ui-space-2 * 2));
+        .ui-responsive-property(--ui-fill-margin-y, --ui-margin-y, (@ui-space-2 * 2));
+        .ui-responsive-property(width, --ui-width, var(--ui-fill-width));
+        // Still the screen's guard, not none: a width the author named is honoured up to the screen, never past it.
+        .ui-responsive-property(max-width, --ui-max-width, var(--ui-fill-width));
+        .ui-responsive-property(max-height, --ui-max-height, var(--ui-fill-height));
+        .ui-responsive-property(margin, --ui-margin, @ui-space-2);
+    }
+}
+
+// A sheet against one edge, filling its length; defaults over the same tiers, so an authored size or alignment still wins.
+// Only the inner edge facing the page carries a border; the three edges against the screen's frame do not.
+.ui-dialog[data-ui-dialog-placement] > .ui-dialog__surface {
+    .ui-responsive-property(--ui-fill-margin-x, --ui-margin-x, 0px);
+    .ui-responsive-property(--ui-fill-margin-y, --ui-margin-y, 0px);
+    .ui-responsive-property(margin, --ui-margin, 0);
+    border: none;
+    border-radius: 0;
+    animation-name: ui-dialog-sheet-in;
+}
+
+.ui-dialog:is([data-ui-dialog-placement="left"], [data-ui-dialog-placement="right"]) > .ui-dialog__surface {
+    .ui-responsive-property(width, --ui-width, min(420px, calc(100% - (@ui-space-4 * 2))));
+    // The screen's guard: an authored width wider than a phone stops short of its far edge, as the side drawer does (85%), so a strip
+    // of the page stays to tap beside it; capped at the screen's width it left a modal sheet nothing to be dismissed by.
+    .ui-responsive-property(max-width, --ui-max-width, 85%);
+    .ui-responsive-property(max-height, --ui-max-height, 100%);
+    align-self: var(--ui-align-v, stretch);
+}
+
+.ui-dialog[data-ui-dialog-placement="left"] > .ui-dialog__surface {
+    justify-self: var(--ui-align-h, start);
+    padding: calc(@ui-space-4 + env(safe-area-inset-top, 0px)) @ui-space-4 calc(@ui-space-4 + env(safe-area-inset-bottom, 0px)) calc(@ui-space-4 + env(safe-area-inset-left, 0px));
+    border-right: var(--ui-border-width, 1px) solid var(--ui-color-border);
+}
+
+.ui-dialog[data-ui-dialog-placement="right"] > .ui-dialog__surface {
+    justify-self: var(--ui-align-h, end);
+    padding: calc(@ui-space-4 + env(safe-area-inset-top, 0px)) calc(@ui-space-4 + env(safe-area-inset-right, 0px)) calc(@ui-space-4 + env(safe-area-inset-bottom, 0px)) @ui-space-4;
+    border-left: var(--ui-border-width, 1px) solid var(--ui-color-border);
+}
+
+.ui-dialog:is([data-ui-dialog-placement="top"], [data-ui-dialog-placement="bottom"]) > .ui-dialog__surface {
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+    .ui-responsive-property(max-height, --ui-max-height, min(60dvh, calc(100% - (@ui-space-4 * 2))));
+    justify-self: var(--ui-align-h, stretch);
+}
+
+.ui-dialog[data-ui-dialog-placement="top"] > .ui-dialog__surface {
+    align-self: var(--ui-align-v, start);
+    padding: calc(@ui-space-4 + env(safe-area-inset-top, 0px)) calc(@ui-space-4 + env(safe-area-inset-right, 0px)) @ui-space-4 calc(@ui-space-4 + env(safe-area-inset-left, 0px));
+    border-bottom: var(--ui-border-width, 1px) solid var(--ui-color-border);
+}
+
+.ui-dialog[data-ui-dialog-placement="bottom"] > .ui-dialog__surface {
+    align-self: var(--ui-align-v, end);
+    padding: @ui-space-4 calc(@ui-space-4 + env(safe-area-inset-right, 0px)) calc(@ui-space-4 + env(safe-area-inset-bottom, 0px)) calc(@ui-space-4 + env(safe-area-inset-left, 0px));
+    border-top: var(--ui-border-width, 1px) solid var(--ui-color-border);
+    .ui-sheet-edge();
+}
+
+.ui-dialog[data-ui-dialog-placement="left"] {
+    --ui-dialog-sheet-from: translateX(-100%);
+}
+
+.ui-dialog[data-ui-dialog-placement="right"] {
+    --ui-dialog-sheet-from: translateX(100%);
+}
+
+.ui-dialog[data-ui-dialog-placement="top"] {
+    --ui-dialog-sheet-from: translateY(-100%);
+}
+
+// Like a phone's list sheet, a bottom sheet sits on the page's background unless the author chose another dialog surface.
+.ui-dialog[data-ui-dialog-placement="bottom"] > .ui-dialog__surface:not([data-ui-dialog-surface]) {
+    background: var(--ui-color-background);
+    color: var(--ui-color-on-background);
+    --ui-faint-base: initial;
+    --ui-ground: var(--ui-color-background);
+    --ui-surface-fill: var(--ui-color-background);
+    --ui-field-ground-share: initial;
+    .ui-surface-step-reset();
+}
+
+.ui-dialog[data-ui-dialog-placement="bottom"] {
+    --ui-dialog-sheet-from: translateY(100%);
+}
+
+// A bottom sheet the viewer may put away takes a grab handle, and a swipe down puts it away (dialog-engine.ts, sheet-swipe.ts): it
+// follows the finger, springs back, and slides out as it goes.
+.ui-dialog[data-ui-dialog-placement="bottom"]:is([data-ui-dialog-close-backdrop], [data-ui-dialog-close-escape]) > .ui-dialog__surface {
+    transition: transform @ui-motion-normal @ui-motion-enter;
+    .ui-sheet-follow();
+
+    // In the surface's own padding, which keeps the rest.
+    &::before {
+        .ui-sheet-handle(-@ui-space-2 auto @ui-space-2);
+    }
+}
+
+.ui-dialog[hidden][data-ui-dialog-placement] > .ui-dialog__surface {
+    transform: var(--ui-dialog-sheet-from);
+    transition: transform @ui-motion-fast @ui-motion-exit;
+}
+
+// The framework's own "Leave without saving?" (leave-dialog.ts): a title, a line, and its two answers at the end, Stay first.
+.ui-leave-dialog__title {
+    margin: 0 0 @ui-space-2;
+}
+
+.ui-leave-dialog__message {
+    margin: 0 0 @ui-space-4;
+}
+
+// A page dialog's answers (page-dialog.ts: the leave question's, the crop's), at the end of the surface.
+.ui-dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: @ui-space-2;
+}
+
+@keyframes ui-dialog-backdrop-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes ui-dialog-sheet-in {
+    from {
+        transform: var(--ui-dialog-sheet-from);
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+@keyframes ui-dialog-surface-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}

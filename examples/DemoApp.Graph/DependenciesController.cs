@@ -12,6 +12,7 @@ namespace DemoApp.Graph;
 internal sealed partial class DependenciesController : UIControllerBase
 {
     public const string CanvasId = "dependencies";
+    public const string AddGroupEntryKey = "add-identity-group";
 
     /// <summary>The form the layout is held in until it is saved.</summary>
     public const string CanvasForm = "layout";
@@ -38,7 +39,7 @@ internal sealed partial class DependenciesController : UIControllerBase
     public RecursiveCollection<UIGraphNode> Modules { get; } = [.. StartingModules()];
 
     [RecursiveMember]
-    public partial UIGraphDocument Layout { get; set; } = UIGraphDocument.Empty;
+    public partial UIGraphDocument Layout { get; set; } = StartingLayout();
 
     [RecursiveMember]
     public partial UIGraphDirection Direction { get; set; } = UIGraphDirection.LeftToRight;
@@ -173,11 +174,29 @@ internal sealed partial class DependenciesController : UIControllerBase
     [UICommand]
     public UICommandResult ResetLayout()
     {
-        Layout = UIGraphDocument.Empty;
+        Layout = StartingLayout();
         Status = new UIPhrase("planner.graph.status.reset");
 
         return UICommandResult.Ok([new DiscardFormEffect(CanvasForm)]);
     }
+
+    [UICommand]
+    public UICommandResult CanvasMenuEntry(string key)
+    {
+        if (!string.Equals(key, AddGroupEntryKey, StringComparison.Ordinal))
+            return UICommandResult.Ok();
+
+        List<UIGraphGroup> groups = [.. Layout.Groups];
+        if (!groups.Exists(static g => string.Equals(g.Id, "g-identity", StringComparison.Ordinal)))
+            groups.Add(new UIGraphGroup("g-identity", 420, -24, 340, 260, "Identity cycle", Identity));
+
+        Layout = new UIGraphDocument(Layout.Nodes, Layout.Edges, [.. groups]);
+        Status = new UIPhrase("planner.graph.status.group-added");
+        return UICommandResult.Ok([new DiscardFormEffect(CanvasForm)]);
+    }
+
+    private static UIGraphDocument StartingLayout()
+        => new([], [], [new UIGraphGroup("g-foundation", -24, -24, 260, 420, "Foundation layer", Foundation)]);
 
     private UIGraphNode? FindModule(string id)
     {

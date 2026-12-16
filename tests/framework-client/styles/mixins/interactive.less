@@ -1,0 +1,139 @@
+@import "../core/tokens.less";
+
+// Whether the text under an element selects (runtime.less's one rule set, STYLING.md). `-webkit-` too: Safari reads the prefixed
+// property alone.
+.ui-user-select(@value) {
+    -webkit-user-select: @value;
+    user-select: @value;
+}
+
+.ui-interactive-base() {
+    .ui-user-select(none);
+    touch-action: manipulation;
+}
+
+// The browser's own frame, ground, type, margin and padding taken off a button, which answers the pointer with its hand; each use
+// adds what it is, after the call so its own values win.
+.ui-bare-button() {
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+}
+
+// The least a pointer's target measures (WCAG 2.5.8, target size), and the invisible reach a coarse touch pointer gets.
+@ui-hit-target: 24px;
+@ui-touch-hit-target: 32px;
+
+// A control drawn smaller than a target takes the press over a target's square round its middle, on its `@layer` pseudo-element: it
+// draws nothing and takes no room, so nothing moves. Where a neighbour shares its column it grows one way only, `@block: start` up (an
+// upper stepper) or `end` down, so neither takes the other's press. The host is positioned and leaves `@layer` free.
+.ui-hit-area(@layer: after; @block: both; @touch: @ui-touch-hit-target) {
+    @pseudo: ~"::@{layer}";
+
+    &@{pseudo} {
+        content: "";
+        position: absolute;
+        inset: ~"min(0px, calc(50% - @{ui-hit-target} / 2))";
+
+        & when (@block = start) {
+            top: ~"min(0px, calc(100% - @{ui-hit-target}))";
+            bottom: 0;
+        }
+
+        & when (@block = end) {
+            top: 0;
+            bottom: ~"min(0px, calc(100% - @{ui-hit-target}))";
+        }
+    }
+
+    & when not (@touch = @ui-hit-target) {
+        @media @{ui-coarse-pointer} {
+            &@{pseudo} {
+                inset: ~"min(0px, calc(50% - @{touch} / 2))";
+
+                & when (@block = start) {
+                    top: ~"min(0px, calc(100% - @{touch}))";
+                    bottom: 0;
+                }
+
+                & when (@block = end) {
+                    top: 0;
+                    bottom: ~"min(0px, calc(100% - @{touch}))";
+                }
+            }
+        }
+    }
+}
+
+// Hides the native control visually while keeping it in the tab order and accessibility tree, which display: none would not.
+// Its parent is positioned: placed by a far ancestor, a focusable one is scrolled to where it landed when it takes the focus.
+.ui-visually-hidden() {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+// The disabled look. The element stays hit-testable, so its tooltip still says why; what it refuses is the client's, not the pointer's.
+.ui-disabled-state() {
+    opacity: var(--ui-disabled-opacity);
+    cursor: default;
+}
+
+// The theme's wash, not currentColor: the surface reacting, not the label. `@transition: false` where the element has its own list.
+.ui-reveal-hover(@transition: true) {
+    & when (@transition = true) {
+        transition: background-color @ui-motion-fast @ui-motion-ease;
+    }
+
+    @media @{ui-can-hover} {
+        &:hover {
+            background-color: var(--ui-wash-hover);
+        }
+    }
+
+    &:active {
+        background-color: var(--ui-wash-active);
+    }
+}
+
+// A button that answers the pointer: not disabled or loading, nor holding a popup the pointer is in (`:hover` holds on ancestors;
+// owned-popup.ts marks the owner). State rules and take-backs all spell it, so they tie (the popup part weighs nothing).
+@ui-button-live: ~":not(.ui-disabled):not(.ui-loading):not(:disabled):where(:not([data-ui-popup-hover]))";
+
+// A split button whose two parts answer the pointer apart; one in menu mode answers on its root, as a button does.
+@ui-split-parts: ~'.ui-split-button:not([data-ui-split-mode="menu"])';
+@ui-not-split-parts: ~":not(@{ui-split-parts})";
+
+// A field root that answers the pointer: not disabled, read-only or locked (a read-only or locked one keeps its focus edge, but lifts nothing).
+@ui-field-live: ~":not(.ui-disabled):not(.ui-readonly):not([data-ui-select-locked])";
+
+// A filled ground (a primary, accent or danger button's) answers the pointer darkened by a black tint, 16% under a press, in either
+// palette: the washes are the text's colour, light on a dark palette, and would lighten it.
+@ui-filled-hover-shade: ~"color-mix(in srgb, black 10%, transparent)";
+@ui-filled-active-shade: ~"color-mix(in srgb, black 16%, transparent)";
+
+// Takes .ui-reveal-hover() off an element reacting another way; the selector chain must match the ghost button's for equal specificity.
+.ui-reveal-hover-off(@rules: {}) {
+    @media @{ui-can-hover} {
+        &@{ui-button-live}:hover {
+            background: none;
+            @rules();
+        }
+    }
+
+    &@{ui-button-live}:active {
+        background: none;
+        @rules();
+    }
+}

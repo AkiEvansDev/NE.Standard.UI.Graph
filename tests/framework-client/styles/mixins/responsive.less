@@ -1,0 +1,215 @@
+@import "../core/tokens.less";
+
+// A responsive value's tier chain, widest first, read through a lookup: `.ui-responsive-chain(--ui-x; 0px)[@value]`, ending at
+// @default (none when it is left out). It reads the widest tier written, so the element carrying the tiers fences them.
+.ui-responsive-chain(@variable; @default: ~"") {
+    @fallback: if((@default = ~""), ~"", ~", @{default}");
+    @value: ~"var(@{variable}-xxl, var(@{variable}-xl, var(@{variable}-md, var(@{variable}-sm, var(@{variable}@{fallback})))))";
+}
+
+// One authoring property through a five-tier var() chain, widest first; a flat literal on the same element would win the cascade.
+.ui-responsive-property(@property, @variable, @default) {
+    @{property}: .ui-responsive-chain(@variable; @default)[@value];
+}
+
+// A component's default floor (a min-width, a min-height) that yields to the authored size it bounds: a floor wins over a smaller
+// width in CSS, so without the min() a Width below the floor would be silently ignored. An authored floor still wins over both.
+.ui-responsive-floor(@property, @variable, @floor, @size-variable) {
+    @size: .ui-responsive-chain(@size-variable; @floor)[@value];
+    .ui-responsive-property(@property, @variable, ~"min(@{floor}, @{size})");
+}
+
+// A border an author may set (BorderThickness, BorderRadius) on the element that draws it. Its style declared, since
+// BorderStyleRenderer never writes one and a width alone draws nothing; the width and corners through their chains, so the author's
+// tiers win over the default. `@style` switches sides off by style, not width, so an authored thickness thickens the sides left alone.
+.ui-authored-border(@width: 0; @radius: 0; @color: transparent; @style: solid) {
+    border-style: @style;
+    .ui-responsive-property(border-width, --ui-border-thickness, @width);
+    border-color: @color;
+    .ui-responsive-property(border-radius, --ui-border-radius, @radius);
+    corner-shape: var(--ui-corner-shape, @ui-corner-shape);
+}
+
+// Resets an inherited responsive property on a root so descendants never see a parent's tiers, and fences each tier into its band.
+.ui-responsive-reset(@variable) {
+    @{variable}: initial;
+    @{variable}-sm: initial;
+    @{variable}-md: initial;
+    @{variable}-xl: initial;
+    @{variable}-xxl: initial;
+    .ui-responsive-fence(@variable);
+}
+
+// Fences an element-local responsive property (registered `inherits: false` in core/properties.less) into its width bands.
+.ui-responsive-local-reset(@variable) {
+    .ui-responsive-fence(@variable);
+}
+
+// Fences a tier's inline value to its width band on elements carrying `[data-ui-r]`: `!important` below its breakpoint, the only
+// thing outranking an inline property, while elements with no responsive tier overrides skip all `@media` `!important` matching.
+.ui-responsive-fence(@variable) {
+    &:where([data-ui-r]) {
+        @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+            @{variable}-sm: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+            @{variable}-md: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-xl - 0.02px)) {
+            @{variable}-xl: initial !important;
+        }
+
+        @media (max-width: (@ui-breakpoint-xxl - 0.02px)) {
+            @{variable}-xxl: initial !important;
+        }
+    }
+}
+
+.ui-responsive-layout-initial(@suffix: ~"") {
+    --ui-width@{suffix}: initial;
+    --ui-min-width@{suffix}: initial;
+    --ui-max-width@{suffix}: initial;
+    --ui-height@{suffix}: initial;
+    --ui-min-height@{suffix}: initial;
+    --ui-max-height@{suffix}: initial;
+    --ui-margin@{suffix}: initial;
+    --ui-margin-x@{suffix}: initial;
+    --ui-margin-y@{suffix}: initial;
+}
+
+.ui-responsive-layout-tier(@tier) {
+    --ui-width-@{tier}: initial !important;
+    --ui-min-width-@{tier}: initial !important;
+    --ui-max-width-@{tier}: initial !important;
+    --ui-height-@{tier}: initial !important;
+    --ui-min-height-@{tier}: initial !important;
+    --ui-max-height-@{tier}: initial !important;
+    --ui-margin-@{tier}: initial !important;
+    --ui-margin-x-@{tier}: initial !important;
+    --ui-margin-y-@{tier}: initial !important;
+}
+
+// A component's own size and margin tiers, reset cleanly and fenced in four consolidated `@media` blocks rather than 36 separate ones.
+.ui-responsive-layout-reset() {
+    .ui-responsive-layout-initial();
+    .ui-responsive-layout-initial(~"-sm");
+    .ui-responsive-layout-initial(~"-md");
+    .ui-responsive-layout-initial(~"-xl");
+    .ui-responsive-layout-initial(~"-xxl");
+
+    &:where([data-ui-r]) {
+        @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+            .ui-responsive-layout-tier(sm);
+        }
+
+        @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+            .ui-responsive-layout-tier(md);
+        }
+
+        @media (max-width: (@ui-breakpoint-xl - 0.02px)) {
+            .ui-responsive-layout-tier(xl);
+        }
+
+        @media (max-width: (@ui-breakpoint-xxl - 0.02px)) {
+            .ui-responsive-layout-tier(xxl);
+        }
+    }
+}
+
+.ui-responsive-root-tier-initial() {
+    .ui-responsive-layout-initial(~"-sm");
+    .ui-responsive-layout-initial(~"-md");
+    .ui-responsive-layout-initial(~"-xl");
+    .ui-responsive-layout-initial(~"-xxl");
+    --ui-padding-sm: initial;
+    --ui-padding-md: initial;
+    --ui-padding-xl: initial;
+    --ui-padding-xxl: initial;
+    --ui-border-thickness-sm: initial;
+    --ui-border-thickness-md: initial;
+    --ui-border-thickness-xl: initial;
+    --ui-border-thickness-xxl: initial;
+    --ui-border-radius-sm: initial;
+    --ui-border-radius-md: initial;
+    --ui-border-radius-xl: initial;
+    --ui-border-radius-xxl: initial;
+}
+
+.ui-responsive-root-fences() {
+    @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+        .ui-responsive-layout-tier(sm);
+        --ui-padding-sm: initial !important;
+        --ui-border-thickness-sm: initial !important;
+        --ui-border-radius-sm: initial !important;
+    }
+
+    @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+        .ui-responsive-layout-tier(md);
+        --ui-padding-md: initial !important;
+        --ui-border-thickness-md: initial !important;
+        --ui-border-radius-md: initial !important;
+    }
+
+    @media (max-width: (@ui-breakpoint-xl - 0.02px)) {
+        .ui-responsive-layout-tier(xl);
+        --ui-padding-xl: initial !important;
+        --ui-border-thickness-xl: initial !important;
+        --ui-border-radius-xl: initial !important;
+    }
+
+    @media (max-width: (@ui-breakpoint-xxl - 0.02px)) {
+        .ui-responsive-layout-tier(xxl);
+        --ui-padding-xxl: initial !important;
+        --ui-border-thickness-xxl: initial !important;
+        --ui-border-radius-xxl: initial !important;
+    }
+}
+
+// Layout, padding and border tiers reset and fenced on `[data-ui-id]` in four consolidated `@media` blocks instead of 52 separate ones.
+.ui-responsive-root-reset() {
+    .ui-responsive-layout-initial();
+    --ui-padding: initial;
+    --ui-border-thickness: initial;
+    --ui-border-radius: initial;
+    .ui-responsive-root-tier-initial();
+
+    &:where([data-ui-r]) {
+        .ui-responsive-root-fences();
+    }
+}
+
+// @rules once per tier inside that tier's own width band and no other, for a rule CSS cannot undo (`display: none`): with @tier naming
+// the tier and @name its entry of @names, the five full names narrowest first, written whole so the hook guard can read them.
+.ui-responsive-bands(@names; @rules) {
+    @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+        @tier: base;
+        @name: extract(@names, 1);
+        @rules();
+    }
+
+    @media (min-width: @ui-breakpoint-sm) and (max-width: (@ui-breakpoint-md - 0.02px)) {
+        @tier: sm;
+        @name: extract(@names, 2);
+        @rules();
+    }
+
+    @media (min-width: @ui-breakpoint-md) and (max-width: (@ui-breakpoint-xl - 0.02px)) {
+        @tier: md;
+        @name: extract(@names, 3);
+        @rules();
+    }
+
+    @media (min-width: @ui-breakpoint-xl) and (max-width: (@ui-breakpoint-xxl - 0.02px)) {
+        @tier: xl;
+        @name: extract(@names, 4);
+        @rules();
+    }
+
+    @media (min-width: @ui-breakpoint-xxl) {
+        @tier: xxl;
+        @name: extract(@names, 5);
+        @rules();
+    }
+}

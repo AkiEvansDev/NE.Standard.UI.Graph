@@ -53,6 +53,11 @@ internal sealed partial class ImageNodesController() : NodesSheetController(Canv
                 new UINodeEdge("e-11", files.Id, nameof(FilesInFolderNode.Name), save.Id, nameof(SaveImageNode.Name)),
                 new UINodeEdge("e-12", thumbnail.Id, nameof(ResizeImageNode.Result), pace.Id, nameof(DelayNode.Value)),
                 new UINodeEdge("e-13", pace.Id, nameof(DelayNode.Result), shown.Id, nameof(DisplayNode.Value))
-            ]);
+            ])
+            .WithParameters(
+                new UINodeParameter(width.Id, nameof(NumberNode.Value)),
+                new UINodeParameter(delay.Id, nameof(DelayNode.Seconds)),
+                new UINodeParameter(files.Id, nameof(FilesInFolderNode.Filter))
+            );
     }
 }

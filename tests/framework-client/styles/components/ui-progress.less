@@ -1,0 +1,206 @@
+@import "../core/tokens.less";
+@import "../mixins/responsive.less";
+@import "../mixins/arc.less";
+@import "../mixins/loading-ring.less";
+
+// The ring's share of its turn, registered so a transition runs through the number rather than through the shape it cuts.
+@property --ui-progress-share {
+    syntax: "<number>";
+    inherits: true;
+    initial-value: 0;
+}
+
+.ui-progress {
+    --ui-progress-min: 0;
+    --ui-progress-max: 100;
+    --ui-progress-value: 0;
+
+    display: inline-flex;
+    align-items: center;
+    gap: @ui-space-2;
+}
+
+:where(.ui-progress) {
+    color: @ui-text-muted;
+}
+
+.ui-progress__title,
+.ui-progress__value {
+    flex: 0 0 auto;
+    color: @ui-text-ink;
+    font-size: var(--ui-text-caption-font-size);
+    line-height: var(--ui-text-caption-line-height);
+}
+
+// `:empty` rather than an attribute: a text operation that writes nothing just leaves the span empty.
+.ui-progress__title:empty {
+    display: none;
+}
+
+.ui-progress__value {
+    display: none;
+}
+
+.ui-progress[data-ui-progress-value] .ui-progress__value {
+    display: block;
+}
+
+// Exception to runtime.less's "no component fills by itself": a bar has no content to size to, so left to auto it collapses.
+.ui-progress--linear {
+    .ui-responsive-property(width, --ui-width, 100%);
+}
+
+.ui-progress--linear > .ui-progress__track {
+    flex: 1 1 auto;
+    height: 0.5rem;
+    border-radius: 999px;
+    overflow: hidden;
+    background: @ui-track-ink;
+}
+
+.ui-progress--linear > .ui-progress__track > .ui-progress__fill {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: currentColor;
+    width: calc((var(--ui-progress-value) - var(--ui-progress-min)) / (var(--ui-progress-max) - var(--ui-progress-min)) * 100%);
+    transition: width @ui-motion-normal @ui-motion-ease;
+}
+
+// The authored size is the ring's, re-declared on its box; stretched across a column, the ring centres rather than growing.
+.ui-progress--circular {
+    width: auto;
+    height: auto;
+    justify-content: center;
+}
+
+.ui-progress--circular > .ui-progress__dial {
+    position: relative;
+    flex: 0 0 auto;
+    .ui-responsive-property(width, --ui-width, 2.75rem);
+    .ui-responsive-property(height, --ui-height, 2.75rem);
+}
+
+// Nothing of its own to be: the ring is hidden, and the reading is the last thing in the row.
+.ui-progress--linear > .ui-progress__dial {
+    display: contents;
+}
+
+.ui-progress--circular > .ui-progress__track {
+    display: none;
+}
+
+// Stroked circles, not a masked gradient, keep proportions at every size; the share is cut with dot ends (mixins/arc.less), not a dash.
+.ui-progress__ring {
+    display: none;
+    height: 100%;
+    aspect-ratio: 1 / 1;
+    --ui-arc-start: -90deg;
+    --ui-arc-sweep: 360deg;
+    // Centre and stroke in the renderer's 36-unit viewBox (ProgressComponentRenderer), not the page's pixels: the two change together.
+    --ui-arc-origin: 18px 18px;
+    --ui-arc-width: 4px;
+    --ui-progress-share: clamp(0, calc((var(--ui-progress-value) - var(--ui-progress-min)) / (var(--ui-progress-max) - var(--ui-progress-min))), 1);
+    transition: --ui-progress-share @ui-motion-normal @ui-motion-ease;
+}
+
+.ui-progress--circular .ui-progress__ring {
+    display: block;
+}
+
+.ui-progress__ring-track,
+.ui-progress__ring-arc {
+    fill: none;
+    stroke-width: var(--ui-arc-width);
+}
+
+.ui-progress__ring-track {
+    stroke: @ui-track-ink;
+}
+
+.ui-progress__ring-fill {
+    .ui-arc-share(var(--ui-progress-share));
+}
+
+.ui-progress__ring-arc {
+    stroke: currentColor;
+    .ui-arc-cut();
+}
+
+.ui-progress__ring-cap {
+    .ui-arc-cap();
+}
+
+.ui-progress__ring-cap--end {
+    --ui-arc-at: var(--ui-arc-to);
+}
+
+.ui-progress--circular .ui-progress__value {
+    position: absolute;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+}
+
+.ui-progress--circular[data-ui-progress-value] .ui-progress__value {
+    display: flex;
+}
+
+// No reading (no `aria-valuenow`, ProgressComponentRenderer): under way by an amount nobody knows, a segment sweeping the bar and a
+// quarter turning round the ring as the spinner turns. Reduced motion stops the bar at its still look, its middle, which no reading
+// stands at; the ring is a loading ring and keeps turning (preferences.less).
+.ui-progress--linear:not([aria-valuenow]) > .ui-progress__track > .ui-progress__fill {
+    width: 40%;
+    margin-inline: auto;
+    animation: ui-progress-sweep (@ui-loading-ring-turn * 2) @ui-motion-ease infinite;
+}
+
+@keyframes ui-progress-sweep {
+    from {
+        transform: translateX(-175%);
+    }
+
+    to {
+        transform: translateX(175%);
+    }
+}
+
+// Its own turn rather than `ui-spin`: the quarter starts off the top, where a share done would not stand.
+.ui-progress--circular:not([aria-valuenow]) .ui-progress__ring {
+    --ui-progress-share: 0.25;
+    transform: rotate(45deg);
+    animation: ui-progress-turn @ui-loading-ring-turn linear infinite;
+}
+
+@keyframes ui-progress-turn {
+    from {
+        transform: rotate(45deg);
+    }
+
+    to {
+        transform: rotate(405deg);
+    }
+}
+
+// Nothing to read: the unit alone would stand where the number does.
+.ui-progress:not([aria-valuenow]) .ui-progress__value {
+    display: none;
+}
+
+// The page's own load under way (navigation-progress.ts): a progress with no reading, thin, in the brand's colour, along the window's
+// top, over the page and under a dialog and a notice. Fixed, so it moves nothing; its track has no ground, so it is the segment alone,
+// and its height is the bar's, which holds nothing else.
+.ui-navigation-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: @ui-z-navigation;
+    color: var(--ui-color-primary);
+    pointer-events: none;
+}
+
+.ui-navigation-progress > .ui-progress__track {
+    height: 3px;
+    border-radius: 0;
+    background: none;
+}

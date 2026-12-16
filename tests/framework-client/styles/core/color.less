@@ -1,0 +1,110 @@
+@import "./tokens.less";
+
+// Text colour only, declared before every modifier below so an explicit colour still wins the tie on the same element.
+[data-ui-theme] {
+    color: var(--ui-color-on-background);
+}
+
+// Excluded on a themed root: there, inheriting would reach past the theme to the page outside it.
+.ui-color--default:not([data-ui-theme]) {
+    color: inherit;
+}
+
+.ui-color--primary {
+    color: var(--ui-color-primary-ink);
+}
+
+.ui-color--accent {
+    color: var(--ui-color-accent-ink);
+}
+
+.ui-color--background {
+    color: var(--ui-color-background);
+}
+
+.ui-color--surface {
+    color: var(--ui-color-surface);
+}
+
+.ui-color--on-primary {
+    color: var(--ui-color-on-primary);
+}
+
+.ui-color--on-accent {
+    color: var(--ui-color-on-accent);
+}
+
+.ui-color--on-background {
+    color: var(--ui-color-on-background);
+}
+
+.ui-color--on-surface {
+    color: var(--ui-color-on-surface);
+}
+
+.ui-color--info {
+    color: var(--ui-color-info-ink);
+}
+
+.ui-color--warning {
+    color: var(--ui-color-warning-ink);
+}
+
+.ui-color--success {
+    color: var(--ui-color-success-ink);
+}
+
+.ui-color--danger {
+    color: var(--ui-color-danger-ink);
+}
+
+.ui-color--on-info {
+    color: var(--ui-color-on-info);
+}
+
+.ui-color--on-warning {
+    color: var(--ui-color-on-warning);
+}
+
+.ui-color--on-success {
+    color: var(--ui-color-on-success);
+}
+
+.ui-color--on-danger {
+    color: var(--ui-color-on-danger);
+}
+
+// Faint from the ground's ink, not `currentColor`, which would compound in a muted region and fade an accent; a surface fixes its
+// own base with `--ui-faint-base`.
+.ui-color--muted {
+    color: @ui-text-muted;
+}
+
+// A themed element carries the page's ground, not a surface's.
+[data-ui-theme].ui-color--muted {
+    color: color-mix(in srgb, var(--ui-faint-base, var(--ui-color-on-background)) var(--ui-text-muted-share, percentage(@ui-text-muted-share)), @ui-faint-lift);
+}
+
+.ui-color--selected {
+    color: var(--ui-color-selected);
+}
+
+.ui-color--focus-ring {
+    color: var(--ui-color-focus-ring);
+}
+
+.ui-color--border {
+    color: var(--ui-color-border);
+}
+
+.ui-color--shadow {
+    color: var(--ui-color-shadow);
+}
+
+.ui-color--overlay {
+    color: var(--ui-color-overlay);
+}
+
+.ui-color--mark {
+    color: var(--ui-color-mark);
+}

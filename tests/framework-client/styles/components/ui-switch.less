@@ -1,0 +1,114 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/focus.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/toggle.less";
+
+// The track's width at each size, which a note under the switch is set in by as well.
+@ui-switch-track: 2.25rem;
+@ui-switch-track-small: 1.75rem;
+@ui-switch-track-large: 2.75rem;
+
+// The root *is* the row, as on the checkbox. A nested row would sit too deep for the ui-text gate.
+.ui-switch {
+    .ui-toggle-root();
+}
+
+.ui-switch__input {
+    .ui-visually-hidden();
+}
+
+.ui-switch__box {
+    .ui-toggle-box(1.25rem);
+    width: @ui-switch-track;
+    .ui-responsive-property(border-radius, --ui-border-radius, 999px);
+}
+
+.ui-switch {
+    .ui-toggle-keyboard-frame();
+}
+
+.ui-switch__input:checked ~ .ui-switch__box {
+    background: var(--ui-color-primary);
+    border-color: var(--ui-color-primary);
+}
+
+.ui-toggle-answers(~".ui-switch", ~".ui-switch__input:not(:disabled)", ~".ui-switch__box", {
+    background: @ui-toggle-leaned;
+    border-color: @ui-toggle-leaned;
+}, {
+    &::after {
+        background: @ui-toggle-ring-hover;
+    }
+}, {
+    &::after {
+        background: @ui-toggle-ring-press;
+    }
+});
+
+// Whole pixels at the root size, centred by auto margins: translate(-50%) leaves a half pixel the grid does not snap, a soft edge.
+// Off, the knob is the mark as the ring is: where it stands says which way the switch is.
+.ui-switch__box::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0.1875rem;
+    width: 0.75rem;
+    height: 0.75rem;
+    margin: auto 0;
+    border-radius: 999px;
+    background: var(--ui-color-mark);
+    transform: translateX(0);
+    transition: transform @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;
+}
+
+// Composited thumb travel across the padding box (`track - 2 * border - 2 * inset - knob`).
+.ui-switch__input:checked ~ .ui-switch__box::after {
+    background: var(--ui-color-on-primary);
+    transform: translateX(calc(@ui-switch-track - 2 * var(--ui-border-width, 1px) - 2 * 0.1875rem - 0.75rem));
+}
+
+// A size steps the track and the knob with the text ui-input.less sizes; the knob's travel is written again for its own width.
+.ui-switch.ui-input--small > .ui-switch__box {
+    width: @ui-switch-track-small;
+    height: 1rem;
+}
+
+    .ui-switch.ui-input--small > .ui-switch__box::after {
+        left: 0.125rem;
+        width: 0.625rem;
+        height: 0.625rem;
+    }
+
+    .ui-switch.ui-input--small > .ui-switch__input:checked ~ .ui-switch__box::after {
+        transform: translateX(calc(@ui-switch-track-small - 2 * var(--ui-border-width, 1px) - 2 * 0.125rem - 0.625rem));
+    }
+
+.ui-switch.ui-input--large > .ui-switch__box {
+    width: @ui-switch-track-large;
+    height: 1.5rem;
+}
+
+    .ui-switch.ui-input--large > .ui-switch__box::after {
+        left: 0.1875rem;
+        width: 1rem;
+        height: 1rem;
+    }
+
+    .ui-switch.ui-input--large > .ui-switch__input:checked ~ .ui-switch__box::after {
+        transform: translateX(calc(@ui-switch-track-large - 2 * var(--ui-border-width, 1px) - 2 * 0.1875rem - 1rem));
+    }
+
+.ui-toggle-note-inset(~".ui-switch"; @ui-switch-track);
+.ui-toggle-note-inset(~".ui-switch.ui-input--small"; @ui-switch-track-small);
+.ui-toggle-note-inset(~".ui-switch.ui-input--large"; @ui-switch-track-large);
+
+.ui-switch__required {
+    .ui-required-marker();
+}
+
+.ui-switch:is(@{ui-validation-marked}) > .ui-switch__box {
+    border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+}

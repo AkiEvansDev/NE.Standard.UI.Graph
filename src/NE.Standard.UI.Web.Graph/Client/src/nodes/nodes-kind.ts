@@ -445,6 +445,11 @@ export class NodesKind implements CanvasKind {
         if (this.services.settings.edgeShape !== "orthogonal")
             return wires;
 
+        const boxes = this.document.nodes.flatMap(node => {
+            const rect = this.services.nodeRect(node.id);
+
+            return rect === null ? [] : [{ alongStart: rect.x, alongEnd: rect.x + rect.width, acrossStart: rect.y, acrossEnd: rect.y + rect.height }];
+        });
         const lanes = assignLanes(this.document.edges.flatMap(wire => {
             const ends = wires.get(wire.id);
 
@@ -455,7 +460,7 @@ export class NodesKind implements CanvasKind {
                 source: `${wire.fromNode}:${wire.fromPin}`,
                 target: `${wire.toNode}:${wire.toPin}`
             }];
-        }));
+        }), { boxes });
 
         for (const [id, lane] of lanes)
             wires.set(id, { ...wires.get(id)!, turns: [lane] });

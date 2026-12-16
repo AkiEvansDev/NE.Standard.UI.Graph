@@ -1,0 +1,224 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+
+// Border, radius, fill and padding come from the shared surface block; what is left here is what a `details` is and a surface is not.
+.ui-expander {
+    display: block;
+}
+
+// ::details-content transitions height 0 -> auto (needs interpolate-size); allow-discrete keeps content-visibility measurable meanwhile.
+.ui-expander::details-content {
+    block-size: 0;
+    overflow: clip;
+    transition:
+        block-size @ui-motion-normal @ui-motion-exit,
+        content-visibility @ui-motion-normal allow-discrete;
+}
+
+.ui-expander[open]::details-content {
+    block-size: auto;
+    // content-visibility flips at 0s on open so ::details-content drops layout containment at once and never traps .ui-expander__header-action.
+    transition:
+        block-size @ui-motion-normal @ui-motion-enter,
+        content-visibility 0s allow-discrete;
+}
+
+// One shared height curve, @ui-motion-ease (the `linear` is content-visibility's step), so an opening and a closing section in an
+// accordion cancel frame by frame instead of swelling everything below.
+:where(.ui-accordion, .ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item) > .ui-expander::details-content,
+:where(.ui-accordion, .ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item) > .ui-expander[open]::details-content {
+    transition-timing-function: @ui-motion-ease, linear;
+}
+
+// Collapsed, there is no height to stretch into, so vertical stretch falls back to start alignment.
+.ui-expander:not([open]) {
+    align-self: var(--ui-align-v-stretch-fallback, var(--ui-align-v, normal));
+}
+
+// Except down a stack panel, which already decides its children's alignment axis: a vertical stack aligns on the horizontal one.
+:where(.ui-stack-panel.ui-orientation--vertical, .ui-accordion, .ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item) > .ui-expander:not([open]) {
+    align-self: var(--ui-align-h, normal);
+}
+
+// Two columns, star and auto, like a card's header — see the note in ui-container.less. The chevron is the control half here.
+.ui-expander__header {
+    .ui-control-band();
+    padding: @ui-space-3 @ui-space-4;
+    list-style: none;
+    // Square: the expander clips to the inside of its edge (above). A corner of its own was the outer edge's, a pixel too round inside
+    // the border; the keyboard's frame takes the card's all round (core/keyboard.less).
+    cursor: pointer;
+    transition: background-color @ui-motion-fast @ui-motion-ease;
+}
+
+    .ui-expander__header::-webkit-details-marker {
+        display: none;
+    }
+
+// A container, like a card's two bands — see the note in ui-container.less. The air above is padding: a margin would collapse out
+// through ::details-content (clip makes no formatting context), outside the height the fold animates, and jump at its ends.
+.ui-expander__content {
+    .ui-placement-host();
+    // The rule under the header is the content's, coming with it as it unfolds: on the header it bent up at the ends wherever the
+    // header's corners were rounded for the keyboard's frame. A pixel of the air above is the rule's.
+    border-top: 1px solid var(--ui-color-border);
+    padding: calc(@ui-space-3 - 1px) @ui-space-4 @ui-space-4;
+}
+
+.ui-expander__header-text {
+    .ui-placement-host();
+    grid-column: 1;
+}
+
+// The size of every row's fold mark (menu, tree, action row): @ui-glyph-md.
+.ui-expander__chevron {
+    .ui-glyph-host();
+    grid-column: 2;
+    margin-left: @ui-space-2;
+}
+
+    .ui-expander__chevron::before {
+        .ui-chevron(@ui-glyph-md);
+        .ui-chevron-right();
+        // In step with the content opening under it rather than at the fast tempo the other chevrons turn at.
+        transition-duration: @ui-motion-normal;
+    }
+
+// :where() so a .ui-color--* utility on the chevron itself still wins.
+:where(.ui-expander__chevron) {
+    color: @ui-text-muted;
+    transition: color @ui-motion-fast @ui-motion-ease;
+}
+
+// Hover washes the header band and steps up the chevron's ink; a press inks it too, with no wave (press-ripple-engine.ts).
+@media @{ui-can-hover} {
+    .ui-expander:not(.ui-expander--quiet)@{ui-button-live} > .ui-expander__header:hover {
+        background-color: var(--ui-wash-hover);
+    }
+
+    :where(.ui-expander@{ui-button-live} > .ui-expander__header:hover .ui-expander__chevron) {
+        color: @ui-text-ink;
+    }
+}
+
+:where(.ui-expander@{ui-button-live} > .ui-expander__header:active .ui-expander__chevron) {
+    color: @ui-text-ink;
+}
+
+.ui-expander[open] > .ui-expander__header .ui-expander__chevron::before {
+    .ui-chevron-down();
+}
+
+// Quiet: a line of muted words with the chevron right after them, standing flush on the ground of what holds it — no edge (unless
+// authored), fill, hover pill or rule, and the content flush under it. Its header fits its words and answers hover, keyboard focus and
+// press in its ink alone; no wave as no expander has (press-ripple-engine.ts). Whatever its Surface: an authored Surface or Tinted
+// ground and ink, written `!important`, give way here too.
+.ui-expander.ui-expander--quiet {
+    --ui-surface-fill: inherit;
+    --ui-faint-base: inherit !important;
+    --ui-ground: inherit !important;
+    --ui-field-ground-share: inherit;
+    .ui-popup-tier-inherit();
+    --ui-surface-step: inherit;
+    --ui-surface-step-edge: inherit;
+    --ui-field-border: inherit;
+    --ui-field-mark: inherit;
+    --ui-color-border: inherit;
+    --ui-color-mark: inherit;
+    .ui-responsive-property(border-width, --ui-border-thickness, 0);
+    .ui-responsive-property(border-radius, --ui-border-radius, 0);
+    background-color: transparent;
+    box-shadow: none;
+}
+
+    .ui-expander.ui-expander--quiet > * {
+        --ui-surface-step: inherit;
+        --ui-surface-step-edge: inherit;
+        --ui-field-border: inherit;
+        --ui-field-mark: inherit;
+        --ui-color-border: inherit;
+        --ui-color-mark: inherit;
+    }
+
+    .ui-expander--quiet[data-ui-id] {
+        overflow-clip-margin: @ui-space-2;
+    }
+
+    .ui-expander--quiet.ui-expander--has-action[data-ui-id] {
+        overflow-clip-margin: @ui-space-3;
+    }
+
+    .ui-expander--quiet > .ui-expander__header {
+        grid-template-columns: minmax(0, auto) auto;
+        justify-content: start;
+        width: fit-content;
+        max-width: 100%;
+        padding: 0;
+        color: @ui-text-muted;
+        transition: color @ui-motion-fast @ui-motion-ease;
+    }
+
+        .ui-expander--quiet > .ui-expander__header > .ui-expander__chevron {
+            margin-left: 0;
+            color: inherit;
+        }
+
+    .ui-expander--has-action {
+        position: relative;
+    }
+
+    .ui-expander:not([open]) > .ui-expander__header-action {
+        display: none;
+    }
+
+    .ui-expander__header-action {
+        position: absolute;
+        top: calc(@ui-space-3 + (var(--ui-expander-header-line-height, var(--ui-text-title-line-height, 1.75rem)) - @ui-button-height-sm) / 2);
+        right: calc(@ui-space-4 + @ui-glyph-md + @ui-space-2);
+        min-height: @ui-button-height-sm;
+        display: flex;
+        align-items: center;
+        gap: @ui-space-1;
+        z-index: 1;
+    }
+
+    .ui-expander--quiet > .ui-expander__header-action {
+        top: calc((var(--ui-expander-header-line-height, var(--ui-text-caption-line-height, 1rem)) - @ui-button-height-sm) / 2);
+        right: 0;
+    }
+
+    // Centres on the live summary box regardless of TitleType, multi-line description, or custom header, with no transform (keeps fixed popups anchored).
+    @supports (anchor-name: --ui-expander-header) and (align-self: anchor-center) {
+        .ui-expander--has-action {
+            anchor-scope: --ui-expander-header;
+        }
+
+        .ui-expander--has-action > .ui-expander__header {
+            anchor-name: --ui-expander-header;
+        }
+
+        .ui-expander--has-action > .ui-expander__header-action {
+            position-anchor: --ui-expander-header;
+            // Give anchor-center room past the expander's top edge so a 28px–32px action on a 16px quiet header is not clamped to 0.
+            inset-block: -@ui-space-4;
+            align-self: anchor-center;
+        }
+    }
+
+    @media @{ui-can-hover} {
+        .ui-expander--quiet@{ui-button-live} > .ui-expander__header:hover {
+            color: @ui-text-ink;
+        }
+    }
+
+    .ui-expander--quiet@{ui-button-live} > .ui-expander__header:active {
+        color: var(--ui-text-selected);
+    }
+
+    .ui-expander--quiet > .ui-expander__content {
+        border-top: 0;
+        padding: 0.375rem 0 0;
+    }

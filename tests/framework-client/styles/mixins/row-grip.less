@@ -1,0 +1,32 @@
+@import "../core/tokens.less";
+@import "./glyphs.less";
+@import "./interactive.less";
+
+// The grip a row is dragged by (DragHandle; ItemsCollectionRendererBase.RenderRowGrip): the drag indicator's six dots in a square of
+// their own, muted until the pointer is on them, under the grab hand. Each host places it and shows it while its drag and handle are on.
+@ui-row-grip-size: 1.25rem;
+
+.ui-row-grip() {
+    position: relative;
+    .ui-glyph-host();
+    width: @ui-row-grip-size;
+    height: @ui-row-grip-size;
+    border-radius: @ui-part-radius;
+    corner-shape: @ui-corner-shape;
+    color: @ui-text-muted;
+    cursor: grab;
+    touch-action: none;
+    .ui-user-select(none);
+    .ui-hit-area();
+
+    &::before {
+        .ui-glyph(@ui-glyph-drag-indicator; @ui-glyph-md);
+    }
+
+    // Ink alone: the row is the surface that washes under the pointer.
+    @media @{ui-can-hover} {
+        &:hover {
+            color: inherit;
+        }
+    }
+}

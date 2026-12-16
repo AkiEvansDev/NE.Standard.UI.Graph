@@ -1,0 +1,301 @@
+@import "../core/tokens.less";
+@import "./elevation.less";
+@import "./focus.less";
+@import "./lift.less";
+@import "./scroll-fade.less";
+@import "./scroll-room.less";
+
+// A floating panel's look alone — edge, corners, ground, elevation — for a panel not placed as a popup (a find panel in its field).
+.ui-popup-look() {
+    border: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-radius: @ui-popup-radius;
+    corner-shape: @ui-corner-shape;
+    background: @ui-popup-ground;
+    // Fields, dividers and nested Surface panels inside start from the popup's own ground, while cascading submenus share that same tier.
+    --ui-surface-fill: @ui-popup-ground;
+    --ui-field-ground-share: initial;
+    --ui-surface-step: var(--ui-popup-surface-step, initial);
+    --ui-surface-step-edge: var(--ui-popup-surface-step-edge, initial);
+    --ui-field-border: var(--ui-popup-field-border, initial);
+    --ui-field-mark: var(--ui-popup-field-mark, initial);
+    --ui-color-border: var(--ui-popup-divider, var(--ui-page-border));
+    --ui-color-mark: var(--ui-popup-border, var(--ui-page-mark));
+    // Muted text inside fades the popup's own ink, not a filled ground the popup's anchor stands on.
+    --ui-faint-base: initial;
+    --ui-ground: @ui-popup-ground;
+    .ui-elevation-3();
+}
+
+// A popup's tail: its own corner rotated onto the edge facing its anchor, drawn on an `::after` of the popup. `@placement` is where the
+// popup stands from the anchor (data-ui-placement's side); --ui-popup-arrow is the anchor's centre along that edge, so a shifted popup
+// still aims at it. Used by a slider's value bubble.
+.ui-popup-arrow(@placement) {
+    content: "";
+    position: absolute;
+    width: 0.45rem;
+    height: 0.45rem;
+    background: @ui-popup-ground;
+    .ui-popup-arrow-edge(@placement);
+}
+
+// One side's tail alone, every place and edge written so a placement rule overrides another's in full.
+.ui-popup-arrow-edge(top) {
+    top: 100%;
+    right: auto;
+    bottom: auto;
+    left: var(--ui-popup-arrow, 50%);
+    border-top: none;
+    border-right: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-bottom: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-left: none;
+    transform: translate(-50%, -55%) rotate(45deg);
+}
+
+.ui-popup-arrow-edge(bottom) {
+    top: auto;
+    right: auto;
+    bottom: 100%;
+    left: var(--ui-popup-arrow, 50%);
+    border-top: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-right: none;
+    border-bottom: none;
+    border-left: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    transform: translate(-50%, 55%) rotate(45deg);
+}
+
+// Beside the anchor the tail moves to the edge facing it, and the offset is measured down the edge, not along it.
+.ui-popup-arrow-edge(left) {
+    top: var(--ui-popup-arrow, 50%);
+    right: auto;
+    bottom: auto;
+    left: 100%;
+    border-top: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-right: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-bottom: none;
+    border-left: none;
+    transform: translate(-55%, -50%) rotate(45deg);
+}
+
+.ui-popup-arrow-edge(right) {
+    top: var(--ui-popup-arrow, 50%);
+    right: auto;
+    bottom: auto;
+    left: 0;
+    border-top: none;
+    border-right: none;
+    border-bottom: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    border-left: var(--ui-border-width, 1px) solid @ui-popup-edge;
+    transform: translate(-45%, -50%) rotate(45deg);
+}
+
+// Every floating panel: the look and the fade, placed fixed because layout panels clip (`overflow: hidden`).
+// Never wider than the window less the margin a placement keeps from its edges: a flyout of wide content ran past a phone's window,
+// its placement holding it flush to one side. A popup's own narrower cap, later in its rule, still wins.
+.ui-popup-surface(@z-index: @ui-z-popup) {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: @z-index;
+    max-width: calc(100vw - 2 * @ui-popup-viewport-margin);
+    .ui-popup-look();
+    .ui-popup-fade();
+}
+
+// A floating panel's fade in and, with `.ui-popup-closed()`/`.ui-popup-open()`, out. Opacity alone, so anchored-popup.ts measures
+// the real box; `display` and `overlay` are held so the exit is seen.
+.ui-popup-fade() {
+    transition:
+        opacity @ui-motion-fast @ui-motion-enter,
+        display @ui-motion-fast allow-discrete,
+        overlay @ui-motion-fast allow-discrete;
+}
+
+// A popup's closed rule: gone, fading out on the exit curve, and taking no press while it fades.
+.ui-popup-closed() {
+    display: none;
+    opacity: 0;
+    pointer-events: none;
+    transition-timing-function: @ui-motion-exit;
+}
+
+// A popup's open rule: shown in its own display, fading in on the enter curve.
+.ui-popup-open(@display: block) {
+    display: @display;
+    opacity: 1;
+    // Inherited, not forced on: a popup inside something that takes no press stays without.
+    pointer-events: inherit;
+    transition-timing-function: @ui-motion-enter;
+
+    // Coming from display: none it has no style to fade from. Here, not in the fade: at the resting rule's weight the open rule's
+    // opacity would win the starting style too.
+    @starting-style {
+        opacity: 0;
+    }
+}
+
+// The keyboard's entry in a list: washed and lifted to 2nd-degree ink as the pointer's would be, and layered with the hover wash
+// when already `@current` so the keyboard cursor remains visible on a selected entry too.
+.ui-entry-keyboard(@current: ~"[aria-selected='true']") {
+    &@{ui-keyboard-focus} {
+        .ui-keyboard-frame();
+    }
+
+    & when not (@current = ~"") {
+        &@{ui-keyboard-focus}:is(@{current}) {
+            background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+        }
+    }
+
+    &@{ui-keyboard-focus}:not(@{current}) {
+        background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+        color: @ui-text-ink;
+    }
+
+    @media @{ui-can-hover} {
+        &@{ui-keyboard-focus}:not(@{current}):hover:not(:active) {
+            background-color: transparent;
+        }
+    }
+}
+
+// A list whose entry follows the pointer: while the keyboard stands on an entry, the resting pointer's entry stays quiet, so two
+// never look current. `@entry` the entries (`~"> .x"`), `@live` their hover guard, `@current` the one keeping its ground. Called on
+// the list or an element between it and its component root, which carry the focus's mark.
+.ui-entry-quiet(@entry; @live: ~""; @current: ~"[aria-selected='true']") {
+    @media @{ui-can-hover} {
+        &@{ui-keyboard-within} @{entry}@{live}:not(@{ui-keyboard-focus}, @{current}):hover:not(:active) {
+            background-color: transparent;
+        }
+    }
+}
+
+// A list of entries, a flex column whose entries stand the list gap apart; its open rule shows it as `flex`. The entries keep their
+// height when the list is capped, since an entry clipping its own content would shrink to the room.
+.ui-entry-list() {
+    flex-direction: column;
+    gap: @ui-list-entry-gap;
+    --ui-popup-fade-gap: @ui-list-entry-gap;
+
+    > * {
+        flex-shrink: 0;
+    }
+}
+
+// Caps a panel popup to the viewport height, padded @padding, its inline end widened to the room only while it overflows, and fades
+// scrolled top and bottom edges into the popup's own ground (Flyout, ColorInput, TemporalInput).
+.ui-popup-scroll(@padding: 0px; @exclude-before: ~""; @exclude-after: ~"") {
+    @pad-block: if((length(@padding) > 1), extract(@padding, 1), @padding);
+    @pad-inline: if((length(@padding) > 1), extract(@padding, 2), @padding);
+    @guard-before: if((@exclude-before = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-before}))");
+    @guard-after: if((@exclude-after = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-after}))");
+
+    --ui-popup-fade-gap: 0px;
+    max-height: calc(100dvh - 2 * @ui-popup-viewport-margin);
+    overflow: auto;
+    padding: @padding;
+    padding-inline-end: max(@pad-inline, var(--ui-scroll-room-y));
+    .ui-scroll-room-y-while-overflowing();
+    .ui-scroll-fade-y(
+        --ui-popup-y;
+        var(--ui-ground, @ui-popup-ground);
+        2;
+        @ui-scroll-edge-ramp;
+        @pad-block;
+        @pad-inline;
+        var(--ui-popup-fade-gap, 0px);
+        @guard-before;
+        @guard-after;
+        true
+    );
+}
+
+// Hides native and overlay scrollbars in a popup list/menu and fades scrolled top and bottom edges into the popup's own ground.
+.ui-popup-list-shades(@padding: @ui-space-1; @exclude-before: ~""; @exclude-after: ~"") {
+    @pad-block: if((length(@padding) > 1), extract(@padding, 1), @padding);
+    @pad-inline: if((length(@padding) > 1), extract(@padding, 2), @padding);
+    @guard-before: if((@exclude-before = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-before}))");
+    @guard-after: if((@exclude-after = ~""), ~":where(:not([data-ui-sheet]))", ~":where(:not([data-ui-sheet], @{exclude-after}))");
+
+    --ui-popup-fade-gap: 0px;
+    scrollbar-width: none;
+    --ui-overlay-thumb: none;
+
+    &::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+    }
+
+    .ui-scroll-fade-y(
+        --ui-popup-y;
+        var(--ui-ground, @ui-popup-ground);
+        2;
+        @ui-scroll-edge-ramp;
+        @pad-block;
+        @pad-inline;
+        var(--ui-popup-fade-gap, 0px);
+        @guard-before;
+        @guard-after;
+        false
+    );
+}
+
+// Caps a dropdown list or popup menu to the viewport height with symmetric padding, no scrollbar or scrollbar room, and top/bottom ground fades.
+.ui-popup-list-scroll(@padding: @ui-space-1; @exclude-before: ~""; @exclude-after: ~"") {
+    max-height: calc(100dvh - 2 * @ui-popup-viewport-margin);
+    overflow-x: hidden;
+    overflow-y: auto;
+    padding: @padding;
+    .ui-popup-list-shades(@padding; @exclude-before; @exclude-after);
+}
+
+// A list of entries floating over the page — a context menu, a split button's, a collapsed menu's flyout, a tab strip's overflow, the
+// language and the page size lists: above the field popups, capped to the window, closed until its open rule shows it, and padded
+// round its entries.
+.ui-popup-list(@min-width: 10rem) {
+    .ui-popup-surface(@ui-z-list);
+    .ui-popup-list-scroll(@ui-space-1);
+    .ui-popup-closed();
+    min-width: @min-width;
+}
+
+// A short strip of icons floating over what it acts on — a row's action bar, a code field's format bar — placed as every popup is,
+// under the popups (a menu it opens stands over it). Drawn only while it is wanted, so it fades in and is gone at once. Never wider
+// than the window: its icons wrap rather than run off a phone's edge.
+.ui-icon-bar-surface() {
+    .ui-popup-surface(@ui-z-action-bar);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px;
+    max-width: calc(100vw - 2 * @ui-popup-viewport-margin);
+    padding: 2px;
+    // Its buttons' corner widened by its own padding, as a popup's is by its list's.
+    border-radius: calc(var(--ui-radius-button) + 2px);
+    opacity: 1;
+
+    @starting-style {
+        opacity: 0;
+    }
+}
+
+// An icon of such a strip, a small ghost button: a square, as the framework's icon-only button is, named by its `aria-label` alone —
+// a tooltip would be a popup over a popup.
+.ui-icon-bar-button() {
+    aspect-ratio: 1;
+    padding: @ui-space-1;
+
+    > .ui-icon {
+        .ui-icon-bar-glyph();
+    }
+
+    &@{ui-keyboard-focus} {
+        background-color: var(--ui-wash-hover);
+        color: @ui-text-ink;
+        .ui-keyboard-frame();
+    }
+}
+
+// A strip's glyph, an icon-only control's step of the icon scale: 18px also fills the square's content box exactly.
+.ui-icon-bar-glyph() {
+    font-size: @ui-glyph-md-lg;
+}

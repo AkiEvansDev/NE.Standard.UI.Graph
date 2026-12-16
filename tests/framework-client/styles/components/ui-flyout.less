@@ -1,0 +1,54 @@
+@import "../core/tokens.less";
+@import "../mixins/placement.less";
+@import "../mixins/popup.less";
+@import "../mixins/responsive.less";
+
+.ui-flyout {
+    // Grid, not inline-flex: the wrapper must leave the anchor the box it would have had alone, which justify-self on a grid cell gives it.
+    display: grid;
+    .ui-responsive-property(height, --ui-height, fit-content);
+}
+
+.ui-flyout__anchor {
+    display: grid;
+    min-width: 0;
+}
+
+// A container (@ui-placement-hosts in ui-container.less): the content is placed on the 24 columns.
+.ui-flyout__content {
+    .ui-popup-surface();
+    .ui-popup-scroll(@ui-space-3);
+    .ui-placement-host();
+    .ui-popup-closed();
+    min-width: 12rem;
+}
+
+.ui-flyout--open > .ui-flyout__content {
+    .ui-popup-open(grid);
+}
+
+// Explicit padding tracks let sticky top/bottom ground-fade overlays span `grid-row: 1 / -1` across the 24-column placement host
+// instead of staying trapped in implicit 0 px tracks.
+@supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+        .ui-flyout__content:where(:not([data-ui-sheet])):not(:empty) {
+            grid-template-rows: @ui-space-3 auto @ui-space-3;
+        }
+
+        .ui-flyout__content:where(:not([data-ui-sheet])) > :not(.ui-surface-loader, template) {
+            grid-row-start: calc(.ui-responsive-chain(--ui-placement-row; 1)[@value] + 1);
+        }
+
+        .ui-flyout__content:where(:not([data-ui-sheet])):not(:empty)::before {
+            grid-row: 1 / -1;
+            align-self: start;
+            margin-block: 0;
+        }
+
+        .ui-flyout__content:where(:not([data-ui-sheet])):not(:empty)::after {
+            grid-row: 1 / -1;
+            align-self: end;
+            margin-block: 0;
+        }
+    }
+}

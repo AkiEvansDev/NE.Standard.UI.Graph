@@ -1,0 +1,12 @@
+@import "../core/tokens.less";
+@import "../mixins/responsive.less";
+@import "../mixins/text.less";
+
+// One line of text, as a Text's title is: a moment that wrapped would read as two.
+.ui-timestamp {
+    display: block;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+    .ui-text-nowrap();
+    font-variant-numeric: tabular-nums;
+}

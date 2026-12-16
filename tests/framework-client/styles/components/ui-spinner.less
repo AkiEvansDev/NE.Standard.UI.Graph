@@ -1,0 +1,27 @@
+@import "../core/tokens.less";
+@import "../mixins/loading-ring.less";
+
+.ui-spinner {
+    display: inline-flex;
+    align-items: center;
+    gap: @ui-space-2;
+}
+
+.ui-spinner__ring {
+    display: inline-block;
+    flex: 0 0 auto;
+    .ui-loading-ring();
+}
+
+.ui-spinner@{ui-dots-wearer} > .ui-spinner__ring {
+    .ui-loading-dots();
+}
+
+.ui-spinner__title {
+    display: none;
+    min-width: 0;
+}
+
+.ui-spinner[data-ui-spinner-title] > .ui-spinner__title {
+    display: block;
+}

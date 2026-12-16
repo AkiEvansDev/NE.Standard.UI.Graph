@@ -1,0 +1,106 @@
+@import "../core/tokens.less";
+@import "./color.less";
+@import "./interactive.less";
+
+// One mixin, not three lines repeated: overflow: hidden, text-overflow: ellipsis and white-space: nowrap only work together.
+.ui-text-nowrap() {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+// At most @lines lines, an ellipsis on the last one kept: the prefixed box is still the only one every engine clamps, the standard
+// `line-clamp` beside it for the engines that read it alone.
+.ui-text-clamp(@lines) {
+    display: -webkit-box;
+    overflow: hidden;
+    line-clamp: @lines;
+    -webkit-line-clamp: @lines;
+    -webkit-box-orient: vertical;
+}
+
+// A one-line description tight under its title, as a Text draws one. The gap is the line-height's, since a negative margin overlaps
+// selection highlights; overflow-clip-margin keeps descenders, which containers clip.
+.ui-text-description-line() {
+    line-height: 1;
+    padding-bottom: 0.2em;
+    overflow: clip;
+    overflow-clip-margin: 0.25em;
+}
+
+// The second line of one unit that runs on (a wrapping description under its title, a field's message under the field) starts at
+// its words, not at its leading: the half-leading above its first line is taken back, so it stands as close as a one-line
+// description does. Half the leading only, so the two lines' selection highlights never cross the other's words.
+.ui-text-leading-trim-start() {
+    margin-top: calc((1em - 1lh) / 2);
+}
+
+// A link in running text (`[label](url)`, Markdown): accent and underline, brightening under the pointer by a filter; on a filled
+// ground the ground's ink, the underline still saying it is a link.
+.ui-inline-link() {
+    color: @ui-link-ink;
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+    transition: filter @ui-motion-fast @ui-motion-ease;
+
+    @media @{ui-can-hover} {
+        &:hover {
+            .ui-brighten-hover();
+        }
+    }
+}
+
+// A link's words, a Link's and a Link button's alike: underlined under the pointer, the line always there and only its colour coming,
+// so it fades in with the ink; on a filled ground, where the word is the ground's ink, the line stays (`@ui-link-rest-underline`).
+.ui-link-underline(@root) {
+    @{root} .ui-text__title {
+        text-decoration-line: underline;
+        text-decoration-color: @ui-link-rest-underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.15em;
+        transition: text-decoration-color @ui-motion-fast @ui-motion-ease;
+    }
+
+    @media @{ui-can-hover} {
+        @{root}@{ui-button-live}:hover .ui-text__title {
+            text-decoration-color: currentColor;
+        }
+    }
+}
+
+// The rename field laid over a title in its own type. No ring: it exists not to be a box around the title.
+.ui-inline-rename-field() {
+    position: absolute;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    padding: 0;
+    color: var(--ui-color-on-surface);
+    font: inherit;
+    letter-spacing: inherit;
+
+    &,
+    &:focus-visible {
+        outline: none;
+    }
+}
+
+
+// Every choice's words stacked in a single 1x1 grid cell so switching the active label never shifts surrounding controls.
+.ui-stacked-choice-label(@text; @current) {
+    display: inline-grid;
+    grid-template-columns: minmax(0, auto);
+    min-width: 0;
+    white-space: nowrap;
+
+    > @{text} {
+        grid-area: 1 / 1;
+        max-width: 100%;
+        .ui-text-nowrap();
+    }
+
+    > @{text}:not(@{current}) {
+        visibility: hidden;
+    }
+}

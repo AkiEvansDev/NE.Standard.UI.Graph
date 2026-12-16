@@ -1,0 +1,104 @@
+@import "./styles/core/tokens.less";
+@import "./styles/core/reset.less";
+@import "./styles/core/properties.less";
+@import "./styles/core/color.less";
+@import "./styles/core/typography.less";
+@import "./styles/core/scrollbar.less";
+@import "./styles/core/runtime.less";
+@import "./styles/core/side-drawers.less";
+@import "./styles/core/surface-loader.less";
+
+@import "./styles/components/ui-container.less";
+@import "./styles/components/ui-grid-splitter.less";
+@import "./styles/components/ui-pane-container.less";
+@import "./styles/components/ui-stack-panel.less";
+@import "./styles/components/ui-wrap-panel.less";
+@import "./styles/components/ui-separator.less";
+@import "./styles/components/ui-icon.less";
+@import "./styles/components/ui-image.less";
+@import "./styles/components/ui-badge.less";
+@import "./styles/components/ui-text.less";
+@import "./styles/components/ui-paragraph.less";
+@import "./styles/components/ui-timestamp.less";
+@import "./styles/components/ui-link.less";
+@import "./styles/components/ui-button.less";
+// After ui-button: these refine what that file establishes and have to win the ties.
+@import "./styles/components/ui-action.less";
+@import "./styles/components/ui-split-button.less";
+@import "./styles/components/ui-theme-switcher.less";
+@import "./styles/components/ui-language-switcher.less";
+@import "./styles/components/ui-button-group.less";
+// Before ui-menu.less: the fold every menu wears lives here, and the menu only adds what a collapsed list keeps.
+@import "./styles/components/ui-collapsible.less";
+@import "./styles/components/ui-collapsible-panel.less";
+@import "./styles/components/ui-menu.less";
+@import "./styles/components/ui-context-menu.less";
+@import "./styles/components/ui-action-bar.less";
+@import "./styles/components/ui-tabs.less";
+@import "./styles/components/ui-breadcrumbs.less";
+@import "./styles/components/ui-steps.less";
+@import "./styles/components/ui-pager.less";
+@import "./styles/components/ui-tabs-view.less";
+@import "./styles/components/ui-tab-overflow.less";
+@import "./styles/components/ui-items-view.less";
+@import "./styles/components/ui-text-input.less";
+@import "./styles/components/ui-checkbox.less";
+@import "./styles/components/ui-switch.less";
+@import "./styles/components/ui-radio-group.less";
+@import "./styles/components/ui-select.less";
+// After ui-select: the page switchers' field shape wears a select's box.
+@import "./styles/components/ui-switcher-field.less";
+@import "./styles/components/ui-search.less";
+@import "./styles/components/ui-multi-select.less";
+@import "./styles/components/ui-slider.less";
+@import "./styles/components/ui-temporal-input.less";
+@import "./styles/components/ui-color-input.less";
+@import "./styles/components/ui-number-input.less";
+@import "./styles/components/ui-text-area.less";
+@import "./styles/components/ui-file-input.less";
+// Before ui-image-input: a shelf's square for a file is a file tile, which the shelf sizes.
+@import "./styles/components/ui-file-tile.less";
+@import "./styles/components/ui-image-input.less";
+// After every input: ui-input.less carries the shared header/underline and must win the specificity tie against each input's own file.
+@import "./styles/components/ui-input.less";
+@import "./styles/components/ui-validation.less";
+@import "./styles/components/ui-command-bar.less";
+@import "./styles/components/ui-key-value-action.less";
+@import "./styles/components/ui-table.less";
+@import "./styles/components/ui-tree.less";
+// After every row host: shared quiet-button overrides for washed rows live in one place rather than per host/state.
+@import "./styles/core/row-hover.less";
+@import "./styles/components/ui-spinner.less";
+@import "./styles/components/ui-progress.less";
+@import "./styles/components/ui-scroll.less";
+// Before ui-card.less and ui-expander.less: the shared block both build on lives here.
+@import "./styles/components/ui-surface.less";
+@import "./styles/components/ui-card.less";
+@import "./styles/components/ui-expander.less";
+@import "./styles/components/ui-accordion.less";
+@import "./styles/components/ui-flyout.less";
+@import "./styles/components/ui-dialog.less";
+@import "./styles/components/ui-field-expand.less";
+@import "./styles/components/ui-lightbox.less";
+@import "./styles/components/ui-notification.less";
+@import "./styles/components/ui-tooltip.less";
+// After every list popup: a list shown as a phone's sheet outweighs its own placement by coming later.
+@import "./styles/components/ui-sheet.less";
+// After every component: the keyboard's frame on a plain pressable wins the tie with a component's own `outline: none`.
+@import "./styles/core/keyboard.less";
+// After every component: the press ripple's layer is a pseudo-element some of them draw a mark on, and it wins the tie while it plays.
+@import "./styles/core/press.less";
+// Last: the reader's system preferences (less motion, forced colours) win the ties with every component's rules.
+@import "./styles/core/preferences.less";
+
+[data-ui-theme="light"] {
+    color-scheme: light;
+}
+
+[data-ui-theme="dark"] {
+    color-scheme: dark;
+}
+
+[data-ui-theme="auto"] {
+    color-scheme: light dark;
+}

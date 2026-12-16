@@ -1,0 +1,51 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/responsive.less";
+
+.ui-number-input {
+    // Same shell as .ui-text-input, over a text field rather than a native number input, for the custom stepper and grouping.
+    .ui-input-root();
+}
+
+.ui-number-input__row {
+    .ui-input-field();
+}
+
+.ui-number-input__field {
+    text-align: start;
+}
+
+// The text input's clear, under the same rule; its placeholder, a blank one where the author gave none, showing means empty.
+.ui-number-input__clear {
+    .ui-field-clear();
+}
+
+.ui-field-clear-host(~".ui-number-input"; ~".ui-number-input__clear"; ~".ui-number-input__field:placeholder-shown ~ .ui-number-input__clear");
+
+// The same stepper the time input wears, from the field mixins; shown only when the author asks for one.
+.ui-number-input__stepper {
+    .ui-field-stepper();
+    display: none;
+}
+
+.ui-number-input--stepper .ui-number-input__stepper {
+    display: flex;
+}
+
+// A read-only field has nothing to step, so its stepper goes, as the time input's does.
+.ui-number-input.ui-readonly .ui-number-input__stepper {
+    display: none;
+}
+
+.ui-number-input__step-up,
+.ui-number-input__step-down {
+    .ui-field-step();
+}
+
+    .ui-number-input__step-up::before {
+        .ui-chevron-up();
+    }
+
+    .ui-number-input__step-down::before {
+        .ui-chevron-down();
+    }

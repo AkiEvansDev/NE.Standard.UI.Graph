@@ -1,0 +1,127 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/responsive.less";
+
+.ui-command-bar {
+    // Items live in an inner __host, not the root: the client resolves an items host via descendant querySelector.
+    .ui-responsive-reset(--ui-command-bar-spacing);
+
+    display: flex;
+}
+
+// A row's line is its commands' height whatever the bar's own: on one flex line the "…" stretched to the bar, a square as tall as a
+// bar its parent stretched, and the room it reserved sent commands into the list that fitted. A vertical bar keeps its flex column,
+// its commands at its top.
+.ui-command-bar:not(.ui-orientation--vertical) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-content: center;
+}
+
+// Wrapped lines stand together in the middle, as one line does: left `normal`, a bar taller than its lines spread them over its height.
+.ui-command-bar__host {
+    display: flex;
+    flex: 1 1 auto;
+    align-items: center;
+    align-content: center;
+    .ui-responsive-property(gap, --ui-command-bar-spacing, @ui-space-2);
+}
+
+    // On a narrow screen a row of commands goes onto a second line rather than past the page's edge.
+    @media (max-width: (@ui-breakpoint-md - 0.02px)) {
+        .ui-command-bar:not(.ui-orientation--vertical) .ui-command-bar__host {
+            flex-wrap: wrap;
+        }
+    }
+
+// A bar on one line keeps every label whole: it does not shrink its commands to fit, command-bar-engine.ts moves the ones past its
+// room into the "…" list, which every bar renders. The host gives way to the bar instead, so the room measured is the bar's own.
+.ui-command-bar > .ui-command-bar__host {
+    min-width: 0;
+}
+
+    .ui-command-bar > .ui-command-bar__host > .ui-command-bar__item {
+        flex-shrink: 0;
+    }
+
+// Out of the row whatever the part's own display: a command in the list, or a separator left with none after it. Out of the flow
+// and out of sight rather than `display: none`, under which a command picked from the list could not show the popup it opens at
+// the "…" (anchored-popup.ts marks that popup visible again). Hidden, it takes no press and no Tab; a zero clipping box, it adds
+// no scroll to the page, while a `position: fixed` popup inside is not clipped by it.
+.ui-command-bar__host > .ui-command-bar__overflowed {
+    position: absolute !important;
+    width: 0 !important;
+    height: 0 !important;
+    margin: 0 !important;
+    overflow: hidden;
+    visibility: hidden;
+}
+
+// The "…": hidden until the engine finds the bar short of room, then a square ghost the row's height, whatever size the commands are.
+.ui-command-bar > .ui-command-bar__overflow {
+    .ui-ellipsis-glyph();
+    display: none;
+    flex: 0 0 auto;
+    align-self: stretch;
+    align-items: center;
+    justify-content: center;
+    aspect-ratio: 1;
+    height: auto;
+    min-width: 0;
+    min-height: 0;
+    padding: 0;
+    .ui-responsive-property(margin-inline-start, --ui-command-bar-spacing, @ui-space-2);
+    color: @ui-text-muted;
+}
+
+.ui-command-bar--overflowing > .ui-command-bar__overflow {
+    display: inline-flex;
+}
+
+.ui-command-bar.ui-orientation--vertical .ui-command-bar__host {
+    flex-direction: column;
+    align-items: stretch;
+}
+
+.ui-command-bar--wrap .ui-command-bar__host {
+    flex-wrap: wrap;
+}
+
+// The group header is the separator itself, so the bar's own orientation decides the line; the first group's header separates nothing.
+.ui-command-bar__host > [data-ui-group-header] {
+    display: none;
+    flex: 0 0 auto;
+    align-self: stretch;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+}
+
+    .ui-command-bar__host > [data-ui-group-header] > * {
+        display: none;
+    }
+
+.ui-command-bar--separator-gap .ui-command-bar__host > [data-ui-group-header]:not(:first-child),
+.ui-command-bar--separator-rule .ui-command-bar__host > [data-ui-group-header]:not(:first-child) {
+    display: block;
+}
+
+.ui-command-bar--separator-gap .ui-command-bar__host > [data-ui-group-header] {
+    .ui-responsive-property(width, --ui-width, @ui-space-3);
+}
+
+.ui-command-bar--separator-rule .ui-command-bar__host > [data-ui-group-header] {
+    .ui-responsive-property(width, --ui-width, 1px);
+    .ui-responsive-property(margin, --ui-margin, 0 @ui-space-1);
+    background: var(--ui-color-border);
+}
+
+.ui-command-bar--separator-gap.ui-orientation--vertical .ui-command-bar__host > [data-ui-group-header] {
+    .ui-responsive-property(width, --ui-width, auto);
+    .ui-responsive-property(height, --ui-height, @ui-space-3);
+}
+
+.ui-command-bar--separator-rule.ui-orientation--vertical .ui-command-bar__host > [data-ui-group-header] {
+    .ui-responsive-property(width, --ui-width, auto);
+    .ui-responsive-property(height, --ui-height, 1px);
+    .ui-responsive-property(margin, --ui-margin, @ui-space-1 0);
+}

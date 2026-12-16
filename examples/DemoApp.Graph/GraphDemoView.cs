@@ -16,6 +16,7 @@ public abstract class GraphDemoView : UIViewBase
     public const string ResourcesRoute = "/";
     public const string BuildsRoute = "/builds";
     public const string GraphRoute = "/graph";
+    public const string ConstructorRoute = "/constructor";
 
     /// <summary>The two glyphs the theme switcher wears, which the host registers with the pack.</summary>
     public const string LightIcon = MaterialIcons.LightMode;
@@ -35,7 +36,8 @@ public abstract class GraphDemoView : UIViewBase
         (ResourcesRoute, "planner.page.resources", MaterialIcons.Inventory2),
         (BuildsRoute, "planner.page.builds", MaterialIcons.Factory),
         (null, "planner.nav.components", null),
-        (GraphRoute, "planner.page.graph", MaterialIcons.AccountTree)
+        (GraphRoute, "planner.page.graph", MaterialIcons.AccountTree),
+        (ConstructorRoute, "planner.page.constructor", MaterialIcons.Factory)
     ];
 
     /// <summary>The pages' glyphs, which the host registers with the pack.</summary>
@@ -190,6 +192,7 @@ public abstract class GraphDemoView : UIViewBase
     /// <summary>One source in the framework's code field, read-only, with its own integrated title and copy button.</summary>
     private static CodeInputComponent CreateCodePane(string source, int rows)
         => new CodeInputComponent()
+            .SetAppearance(UIInputAppearance.Ghost)
             .SetIcon(MaterialIcons.Outlined(CodeIcon))
             .SetTitle("planner.code")
             .SetLanguage(UICodeLanguages.CSharp)

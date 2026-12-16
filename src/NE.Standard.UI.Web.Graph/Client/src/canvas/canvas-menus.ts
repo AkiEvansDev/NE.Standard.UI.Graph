@@ -2,7 +2,7 @@
 // press landed on, each entry's state, and the commands its key runs.
 
 import type { ComponentStates, DomNames, PluginEngineContext } from "ne-standard-ui";
-import type { Rect } from "./geometry.ts";
+import type { EdgeShape, Rect } from "./geometry.ts";
 import { bounds, snap } from "./geometry.ts";
 import type { CanvasDocument, CanvasGroup, CanvasItem, Point } from "./canvas-model.ts";
 import { newId, readJson } from "./canvas-model.ts";
@@ -22,6 +22,9 @@ export const EdgeMenuName = "graph-edge-menu";
 const SwatchAttribute = "data-ui-graph-swatch";
 const ColorCommandPrefix = "graph:color:";
 const DefaultColorCommand = "graph:color:default";
+const EdgeShapeCommand = "graph:edge-shape";
+const EdgeShapeCommandPrefix = "graph:edge-shape:";
+const SnapToGridCommand = "graph:snap-to-grid";
 const CommandPrefix = "graph:";
 // The corner menu panel's fold among the canvas's stored state, beside the plan's.
 const CornerFoldSlot = "menu";
@@ -160,6 +163,7 @@ export class CanvasMenus {
         const chosenNode = this.host.kind().items().some(node => this.selection.has(node.id));
 
         this.host.kind().syncMenus(editable, this.menuTarget);
+        this.syncSettings(editable);
         this.enableEntries("graph:arrange", editable);
         this.enableEntries("graph:save", editable);
         this.enableEntries("graph:add-group", editable);
@@ -203,6 +207,38 @@ export class CanvasMenus {
 
     private enableEntries(key: string, enabled: boolean): void {
         enableMenuEntries(this.scope, key, enabled);
+    }
+
+    /** Syncs the corner menu's edge-shape selector (available on read-only sheets too) and grid-snapping check. */
+    private syncSettings(editable: boolean): void {
+        this.enableEntries(SnapToGridCommand, editable);
+        checkMenuEntries(this.scope, SnapToGridCommand, this.settings.snapping);
+
+        const keyAttribute = this.context.names.key;
+        const shape = this.settings.edgeShape;
+        let chosen = "";
+
+        for (const entry of this.root.querySelectorAll<HTMLElement>(`:is(${anyMenuSelector(this.scope)}) [${keyAttribute}^="${EdgeShapeCommandPrefix}"]`)) {
+            const button = ownEntry(entry, this.context.names);
+
+            if (button === null)
+                continue;
+
+            const key = entry.getAttribute(keyAttribute) ?? "";
+            const checked = key.slice(EdgeShapeCommandPrefix.length) === shape;
+
+            setChecked(button, checked, this.context.names);
+
+            if (checked && chosen.length === 0)
+                chosen = button.textContent?.trim() ?? "";
+        }
+
+        for (const entry of menuEntries(this.scope, EdgeShapeCommand)) {
+            const value = entry.querySelector<HTMLElement>(`.${this.context.names.menuItemValueClass}`);
+
+            if (value !== null && value.textContent !== chosen)
+                value.textContent = chosen;
+        }
     }
 
     /** The colour choices: each led by its swatch, the one the item wears checked, and its name at the colour entry's end. */
@@ -286,7 +322,17 @@ export class CanvasMenus {
             return;
         }
 
+        if (key.startsWith(EdgeShapeCommandPrefix)) {
+            this.chooseEdgeShape(key.slice(EdgeShapeCommandPrefix.length));
+            return;
+        }
+
         switch (key) {
+            case EdgeShapeCommand:
+                break;
+            case SnapToGridCommand:
+                this.toggleSnapping();
+                break;
             case "graph:delete-selection":
             case "graph:delete":
                 this.host.deleteSelection();
@@ -325,6 +371,28 @@ export class CanvasMenus {
                 this.host.kind().runCommand(key, this.menuTarget);
                 break;
         }
+    }
+
+    private chooseEdgeShape(value: string): void {
+        if (value !== "orthogonal" && value !== "bezier" && value !== "straight")
+            return;
+
+        const shape: EdgeShape = value;
+
+        if (this.settings.edgeShape === shape)
+            return;
+
+        this.settings.setEdgeShape(shape);
+        this.host.drawEdges();
+        this.syncMenus();
+    }
+
+    private toggleSnapping(): void {
+        if (this.settings.readOnly)
+            return;
+
+        this.settings.setSnapping(!this.settings.snapping);
+        this.syncMenus();
     }
 
     /** Every edge of the node the menu was opened on, and of every other chosen node, taken out as one edit. */

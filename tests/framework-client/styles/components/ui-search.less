@@ -1,0 +1,109 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/loading-ring.less";
+@import "../mixins/popup.less";
+
+// A search is a select whose open list carries its field: the popup a column of the field over the listbox, and only the listbox
+// scrolls, so the field stays at the top however far the options go. The field's room comes on top of a select's list.
+.ui-search > .ui-select__popup {
+    gap: 0;
+    max-height: min(18.75rem, calc(100dvh - 2 * @ui-popup-viewport-margin));
+    padding-bottom: 0;
+    overflow: hidden;
+}
+
+.ui-search > .ui-select__popup > .ui-select__list {
+    display: flex;
+    margin-right: -@ui-space-1;
+    margin-left: -@ui-space-1;
+    padding: @ui-space-1;
+    .ui-popup-list-shades(@ui-space-1);
+    .ui-entry-list();
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+}
+
+// The field's head wears its look, `SearchFieldAppearance` (Ghost unless set), as `.ui-input--<appearance>`, so ui-input.less draws
+// the field as it draws every field's box: its ground, its edges, its hover and its focus. A size under the closed field's: it filters
+// a list, it is not the value.
+.ui-search__head {
+    display: flex;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.ui-search__field {
+    .ui-input-field();
+    flex: 1 1 auto;
+    min-height: @ui-list-row-height;
+    padding: 0 @ui-space-2;
+}
+
+    .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) .ui-search__field {
+        min-height: @ui-control-height-sm;
+        gap: @ui-field-padding-sm;
+    }
+
+    .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) .ui-search__head:not(.ui-input--underline, .ui-input--ghost) > .ui-search__field {
+        padding: 0 @ui-field-padding-sm;
+    }
+
+    .ui-input--large .ui-select__popup:where(:not([data-ui-sheet])) .ui-search__field {
+        min-height: @ui-control-height;
+    }
+
+    // Ghost: no box, the popup's own ground, a line under it running the popup's width to part it from the options — a divider, not
+    // the field's edge. The field holds the keyboard whenever the list is open, so no focus look either: its caret is the sign.
+    .ui-select__popup:where(:not([data-ui-sheet])) > .ui-search__head.ui-input--ghost {
+        margin: -@ui-space-1 -@ui-space-1 0;
+    }
+
+    .ui-search > .ui-select__popup > .ui-search__head.ui-input--ghost > .ui-search__field {
+        .ui-field-unfilled-edges();
+        border-style: none none solid none;
+        border-color: var(--ui-color-border);
+        border-radius: 0;
+        background: none;
+        outline: none;
+        min-height: @ui-control-height;
+        padding: 0 @ui-space-3;
+    }
+
+    .ui-search.ui-input--small > .ui-select__popup:where(:not([data-ui-sheet])) > .ui-search__head.ui-input--ghost > .ui-search__field {
+        min-height: @ui-control-height-sm;
+    }
+
+    .ui-search.ui-input--large > .ui-select__popup:where(:not([data-ui-sheet])) > .ui-search__head.ui-input--ghost > .ui-search__field {
+        min-height: 2.25rem;
+    }
+
+.ui-search__glyph {
+    color: var(--ui-text-muted);
+}
+
+    .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) .ui-search__glyph {
+        font-size: @ui-glyph-xs;
+    }
+
+    // A query `OnSearch` has not answered past a moment (search-input-engine.ts): the glyph is the ring, as a field's leading glyph
+    // is while loading; the field still takes the reader's typing.
+    .ui-search__field[data-ui-search-waiting] > .ui-search__glyph::before {
+        .ui-glyph-loading-ring();
+    }
+
+// Typing replaces the selected term, so the browser's own cancel would be a second cross for nothing.
+.ui-search__input::-webkit-search-cancel-button {
+    display: none;
+}
+
+// The field reads from its start, whatever a caption inside the closed field does with the value it shows.
+.ui-search.ui-input--title-inside > .ui-search__field > .ui-search__input {
+    flex: 1 1 auto;
+    width: auto;
+    margin-inline-start: 0;
+    text-align: start;
+    field-sizing: fixed;
+}

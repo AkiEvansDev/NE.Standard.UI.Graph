@@ -1,0 +1,29 @@
+@import "../core/tokens.less";
+
+// The press ripple, which press-ripple-engine.ts plays when a theme opts into it (`PressRipple = true`): `.ui-pressing` while the wave lives,
+// `.ui-press-held` while the pointer is down, and the wave itself (press-wave.ts) the pressed thing's last child while it plays,
+// its ink a circle round the point the pointer went down at. The engine animates the ink's scale and the wave's opacity alone, which
+// the compositor runs without the page's script, so a long task leaves the wave moving.
+
+// The pressed thing's own ink at the theme's press share: a dark wave on a light ground, a light one on a dark ground and on a filled button.
+@ui-ripple-ink: color-mix(in srgb, currentColor var(--ui-wash-active-share), transparent);
+
+// The wave covers the element's frame with its corners and cuts the circle to them: nothing is clipped on the element itself, so an
+// adornment overhanging it stays whole. Out of the flow and of a grid's cells (a `> *` placement would make a cell its box), and of
+// the pointer's way.
+.ui-press-wave() {
+    position: absolute;
+    inset: 0;
+    grid-area: auto;
+    margin: 0;
+    border-radius: inherit;
+    corner-shape: inherit;
+    overflow: hidden;
+    pointer-events: none;
+
+    > .ui-press-wave__ink {
+        position: absolute;
+        border-radius: 50%;
+        background: @ui-ripple-ink;
+    }
+}

@@ -1,0 +1,499 @@
+@import "../core/tokens.less";
+@import "./focus.less";
+@import "./glyphs.less";
+@import "./interactive.less";
+@import "./pressable.less";
+@import "./responsive.less";
+
+// Mixins rather than rules on ui-input.less's shared list, which imports after each field's own file and would override its differences.
+
+// Steps borders, control marks and nested controls off a Filled track or field box (`--ui-field-rest`).
+.ui-field-lifted-edges() {
+    --ui-color-border: var(--ui-field-border, var(--ui-page-border));
+    --ui-color-mark: var(--ui-field-mark, var(--ui-page-mark));
+
+    :where(&) > :where(:not(.ui-field-box, .ui-button-group, .ui-color-input__tabs)) {
+        --ui-surface-fill: var(--ui-field-rest);
+        --ui-field-ground-share: 8%;
+        --ui-field-border: color-mix(in srgb, var(--ui-field-rest) 84%, var(--ui-color-on-surface) 16%);
+        --ui-field-mark: color-mix(in srgb, var(--ui-field-rest) 78%, var(--ui-color-on-surface) 22%);
+    }
+}
+
+// Restores the enclosing surface's own border, mark and child fill on non-Filled appearances (`Outline`, `Underline`, `Ghost`, `Quiet`).
+.ui-field-unfilled-edges() {
+    --ui-color-border: inherit;
+    --ui-color-mark: inherit;
+
+    :where(&) > :where(:not(.ui-field-box, .ui-button-group, .ui-color-input__tabs)) {
+        --ui-surface-fill: inherit;
+        --ui-field-ground-share: inherit;
+        --ui-field-border: inherit;
+        --ui-field-mark: inherit;
+    }
+}
+
+// Split out from .ui-input-field() so <textarea>, which can't take the flex row, can still share the field's fill, border and colours.
+.ui-field-ground() {
+    // One step off whatever it stands on, falling back to the page background; mixed from on-surface, so it steps up dark and down light.
+    --ui-field-ground: var(--ui-surface-fill, var(--ui-color-background));
+    --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 8%)), var(--ui-field-ground));
+    .ui-field-lifted-edges();
+    .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-input); var(--ui-field-rest));
+    background: var(--ui-field-rest);
+    transition: border-color @ui-motion-fast @ui-motion-ease, box-shadow @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;
+}
+
+// An input's root: its caption, its row and its message down a column, centred across a row like the rest of the family (down a
+// column the panel decides), as tall as they stand and never wider than its room. `inline-flex` where the root shrinks to its
+// field, `flex` where it takes the line; `@capped: false` where a rule of its own caps the width.
+.ui-input-root(@display: flex; @capped: true) {
+    display: @display;
+    flex-direction: column;
+    gap: @ui-field-caption-gap;
+    align-self: var(--ui-align-v, var(--ui-center, center));
+    .ui-responsive-property(height, --ui-height, fit-content);
+    font: inherit;
+
+    & when (@capped = true) {
+        .ui-responsive-property(max-width, --ui-max-width, 100%);
+    }
+}
+
+.ui-input-field() {
+    position: relative;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    min-width: 0;
+    min-height: @ui-control-height;
+    padding: 0 @ui-space-3;
+    gap: 0.4em;
+    .ui-field-ground();
+}
+
+// A field's value read from its trailing edge. Where the browser can, the field is as wide as its text plus a caret and stands at
+// the edge, start-aligned: an end-aligned value ends on the edge Chromium clamps the caret inside, so the caret at the end stood
+// on the last character whatever the padding. A press on the box's empty space still reaches the field (field-box-press-engine.ts).
+.ui-field-value-at-end() {
+    text-align: end;
+
+    @supports (field-sizing: content) and (width: calc-size(auto, size)) {
+        flex: 0 1 auto;
+        // The caret's own width past the text; sized to the text alone, the caret at the end is clamped back over the last character.
+        width: ~"calc-size(auto, size + 1px)";
+        min-width: 0;
+        margin-inline-start: auto;
+        text-align: start;
+        field-sizing: content;
+
+        &:placeholder-shown {
+            text-align: end;
+        }
+    }
+}
+
+// A field's part that does nothing now (a read-only field's toggle or pick), dimmed so it does not look live.
+@ui-field-idle-part-opacity: 0.5;
+
+// An adornment that answers the pointer: not disabled, natively or by `aria-`. Its hover and every take-back spell it, so they tie;
+// never inside a `:has()`, which the browser drops whole.
+@ui-adornment-live: ~":not(:disabled, [aria-disabled='true'])";
+
+// A glyph button inside a field (a clear, a picker toggle): round, borderless, muted. Hover moves its ink alone — a wash inside
+// the field would read as a button on a field — and nothing while `aria-disabled` (a read-only field's toggle). Drawn
+// smaller than a target, it takes a target's press round it (`::after`; its glyph is its `::before`).
+.ui-field-adornment() {
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: @ui-glyph-sm;
+    height: @ui-glyph-sm;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--ui-text-muted);
+    cursor: pointer;
+    .ui-interactive-base();
+    // Two adornments inside one field (clear + picker) stand 8 px apart on 14 px boxes, so their 24 px zones already meet at the seam.
+    .ui-hit-area(after; both; @ui-hit-target);
+    transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+
+    @media @{ui-can-hover} {
+        &@{ui-adornment-live}:hover {
+            color: var(--ui-color-on-surface);
+        }
+    }
+
+    &:is(:disabled, [aria-disabled='true']) {
+        cursor: default;
+        opacity: @ui-field-idle-part-opacity;
+    }
+}
+
+// Layout box of an inline field action group without duplicating the 140-line button rules across every input stylesheet.
+.ui-field-actions-box() {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    // Half a step into the field's padding, as a wash touching the corner reads stuck.
+    margin-right: -@ui-space-1;
+    cursor: default;
+    // Each group on its side of the field, as the markup also puts it (FieldActionsRenderer); the order matters for a pair alone,
+    // whose two groups stand across the field from each other beside it (ui-input.less).
+    order: 1;
+
+    // The leading group (the caller's class with `--leading`), before a caption inside too.
+    &--leading {
+        order: -1;
+        margin-right: 0;
+        margin-left: -@ui-space-1;
+    }
+}
+
+// A group of the author's buttons at a field's end (a text input's row, a text area's box), each sized like the adornments. A flyout
+// among them opens from its anchor, a button compacted as the others are.
+.ui-field-actions() {
+    .ui-field-actions-box();
+    .ui-field-action-buttons();
+}
+
+// A group's own buttons, a flyout's anchor among them, each as a field's action.
+.ui-field-action-buttons() {
+    > .ui-button,
+    > .ui-flyout > .ui-flyout__anchor > .ui-button {
+        .ui-field-action-button();
+    }
+
+    > .ui-button-group {
+        .ui-compact-button-group();
+    }
+}
+
+// A segmented strip's raised neutral pill over its `--ui-field-rest` track, and its subtle 1px contour.
+@ui-segmented-pill-ground: ~"light-dark(#ffffff, color-mix(in srgb, var(--ui-color-on-surface) 14%, var(--ui-field-rest)))";
+@ui-segmented-pill-edge: ~"0 1px 2px light-dark(rgba(0, 0, 0, 0.06), transparent), inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08))";
+@ui-segmented-segment-weight: 500;
+
+// A button group sized to a caption row or a field's actions (24px tall inside its 2px track pad).
+.ui-compact-button-group() {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+
+    .ui-button-group__item > .ui-button {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-2);
+    }
+
+    .ui-button-group__item > .ui-button > .ui-button__content.ui-text-type--body {
+        font-size: var(--ui-text-caption-font-size);
+        line-height: var(--ui-text-caption-line-height);
+        font-weight: @ui-segmented-segment-weight;
+        --ui-text-glyph: @ui-glyph-sm;
+    }
+
+    .ui-button-group__item[data-ui-selected] > .ui-button > .ui-button__content.ui-text-type--body {
+        font-weight: var(--ui-selected-font-weight, @ui-segmented-segment-weight);
+    }
+
+    .ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem);
+        .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-button-height-sm} - 4px)");
+    }
+
+    :where(&) :where(.ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon) {
+        font-size: @ui-glyph-md;
+    }
+}
+
+// Compound `.ui-button` roots whose press padding lives on an inner child (`.ui-split-button__main` or `.ui-language-switcher__trigger`).
+@ui-part-padded-button: ~".ui-split-button, .ui-multi-select--button, .ui-language-switcher";
+
+// One of those buttons, whatever its size: a small button's height, a caption's words, and a ghost answering with its ink alone,
+// since a wash inside the field box reads heavy. A compound button's padding is its inner press's, so its root keeps none
+// here either: padded twice, it stood taller than the line and lifted the whole group off it.
+.ui-field-action-button() {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+
+    &:not(@{ui-part-padded-button}) {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
+    }
+
+    &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title]), .ui-theme-switcher) {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1);
+    }
+
+    &:not(@{ui-part-padded-button})@{ui-button-inline-badge},
+    &.ui-button--small:not(@{ui-part-padded-button})@{ui-button-inline-badge},
+    &.ui-button--large:not(@{ui-part-padded-button})@{ui-button-inline-badge} {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1 0.375rem);
+    }
+
+    > .ui-split-button__main,
+    > .ui-language-switcher__trigger {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
+    }
+
+    &[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1);
+    }
+
+    &@{ui-button-inline-badge} > .ui-split-button__main,
+    &.ui-button--small@{ui-button-inline-badge} > .ui-split-button__main,
+    &.ui-button--large@{ui-button-inline-badge} > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1 0.375rem);
+    }
+
+    &.ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
+        font-size: @ui-glyph-md-lg;
+    }
+
+    // A small field's button fits inside the small field's line rather than stretching it: the row's height less its borders.
+    .ui-input--small & {
+        .ui-responsive-property(min-height, --ui-min-height, calc(@ui-control-height-sm - 2 * var(--ui-border-width, 1px)));
+    }
+
+    .ui-input--small &:not(@{ui-part-padded-button}),
+    .ui-input--small & > :is(.ui-split-button__main, .ui-language-switcher__trigger) {
+        .ui-responsive-property(padding, --ui-padding, 0 @ui-space-1);
+    }
+
+    // An icon alone takes a small button's glyph and a hair of padding, square at the line's height: at its own 18 px and 4 px round
+    // it stood 28 px tall and stretched the 24 px line. An authored IconSize keeps its own.
+    .ui-input--small &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title]), .ui-theme-switcher),
+    .ui-input--small &[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem);
+    }
+
+    .ui-input--small &:not(@{ui-part-padded-button})@{ui-button-inline-badge},
+    .ui-input--small &@{ui-button-inline-badge} > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-1);
+    }
+
+    .ui-input--small &[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
+    .ui-input--small &.ui-theme-switcher .ui-theme-switcher__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
+        font-size: @ui-glyph-md;
+    }
+
+    > .ui-button__content.ui-text-type--body,
+    > .ui-split-button__main > .ui-button__content.ui-text-type--body,
+    > .ui-language-switcher__trigger {
+        font-size: var(--ui-text-caption-font-size);
+        line-height: var(--ui-text-caption-line-height);
+        font-weight: var(--ui-text-caption-font-weight);
+    }
+
+    &.ui-button--ghost {
+        color: var(--ui-text-muted);
+        .ui-reveal-hover-off({ color: var(--ui-color-on-surface); });
+
+        // Explicitly coloured ghost labels/icons ignore the inherited button colour change, so brighten them on hover/active.
+        @media @{ui-can-hover} {
+            &@{ui-button-live}:hover > .ui-button__content:is([class*="ui-color--"]:not(.ui-color--default), [data-ui-has-color]),
+            &@{ui-button-live}:hover > .ui-button__content > .ui-text__icon:is([class*="ui-color--"]:not(.ui-color--default), [data-ui-has-color]) {
+                .ui-brighten-hover();
+            }
+        }
+
+        &@{ui-button-live}:active > .ui-button__content:is([class*="ui-color--"]:not(.ui-color--default), [data-ui-has-color]),
+        &@{ui-button-live}:active > .ui-button__content > .ui-text__icon:is([class*="ui-color--"]:not(.ui-color--default), [data-ui-has-color]) {
+            .ui-brighten-hover();
+        }
+    }
+}
+
+// The veil over a replaceable picture: a pencil on the dark glass.
+.ui-image-veil(@glyph: 1.5rem) {
+    .ui-image-glass();
+
+    &::before {
+        .ui-pencil-glyph(@glyph; 0);
+    }
+}
+
+// Dark glass over a whole picture with its mark centred on it, hidden and not pressable while it cannot be seen (on a touch screen
+// the tap that brings the hover is also the click); the caller draws the mark and shows it (pointer, keyboard, never when empty).
+.ui-image-glass() {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: @ui-image-plate;
+    color: white;
+    opacity: 0;
+    transition: opacity @ui-motion-fast @ui-motion-ease;
+    pointer-events: none;
+}
+
+// Where nothing hovers, a veil's mark stands in the picture's corner at all times instead of over the whole picture: a small round
+// mark that leaves the picture to be seen (a shelf tile's cross, a picture's pencil).
+.ui-image-corner-mark() {
+    inset: 0.25rem 0.25rem auto auto;
+    width: 1.5rem;
+    height: 1.5rem;
+    border-radius: 999px;
+    opacity: 1;
+}
+
+// A field's clear (`data-ui-clear`): the cross adornment, shown by .ui-field-clear-host().
+.ui-field-clear() {
+    .ui-field-adornment();
+    .ui-cross-glyph(@ui-glyph-sm);
+}
+
+// When a clear shows, one rule for every clearable field (IClearableInputComponent): hidden under a root without
+// `data-ui-clearable`, under a disabled or read-only one, and while @empty — the field's own sign it holds nothing — matches. While
+// empty, a start-aligned field keeps the button's slot (`visibility: hidden`) so a shrink-to-fit host does not jump when a value is
+// entered; under `.ui-input--title-inside`, where the value and placeholder stand against the trailing edge, an empty slot would push
+// the placeholder away from the divider or edge, so the button drops out (`display: none`). @clear is the path from @root to the
+// button; @empty a whole selector, since only the field knows how it says empty.
+.ui-field-clear-host(@root; @clear; @empty) {
+    @{root}:not([data-ui-clearable]) @{clear},
+    @{root}:is(.ui-disabled, .ui-readonly) @{clear},
+    @{root}.ui-input--title-inside @{clear}:is(@{empty}) {
+        display: none;
+    }
+
+    @{empty} {
+        visibility: hidden;
+    }
+}
+
+// A control behind a rule at a field's end (a stepper, a file or picture pick, a date toggle, a select's chevron): a 20 px glyph box
+// with 2 px of room either side, flush with the field's end so the glyph stands centred between the rule and the border. A step from
+// the box's outer edge, its border inside the step, so each arrow's half is even and its glyph centres on whole pixels: a step
+// inside the border left both glyphs half a pixel off, rounded the same way, and the pair stood a pixel off the field's middle.
+// An underlined field has no top edge (`--ui-field-top-edge`), so its step starts from the box's top itself.
+.ui-field-divided-end() {
+    align-self: stretch;
+    margin: calc(@ui-space-1 - var(--ui-field-top-edge, var(--ui-border-width, 1px))) -@ui-space-3 calc(@ui-space-1 - var(--ui-border-width, 1px)) 0.125rem;
+    border-left: 1px solid var(--ui-color-border);
+    padding: 0 0.125rem;
+}
+
+// The up/down pair at a field's end (number input, time input): one column behind a rule, two chevrons from the shared glyph.
+.ui-field-stepper() {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    .ui-field-divided-end();
+}
+
+// One of a stepper's two arrows. Half a field's height, it takes a target's press past its box (`::after`; its chevron is its
+// `::before`): the upper one upward, the lower one downward, so neither takes the other's.
+.ui-field-step() {
+    position: relative;
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    min-height: 0;
+    padding: 0;
+    border: none;
+    border-radius: @ui-part-radius;
+    corner-shape: @ui-corner-shape;
+    background: transparent;
+    color: var(--ui-text-muted);
+    cursor: pointer;
+    .ui-interactive-base();
+    transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+
+    @media @{ui-can-hover} {
+        &:hover {
+            color: var(--ui-color-on-surface);
+        }
+    }
+
+    // Stronger than the hover, and the one answer a finger sees: the ink and the pressed wash under the arrow.
+    &:active {
+        color: var(--ui-color-on-surface);
+        background-color: var(--ui-wash-active);
+    }
+
+    &::before {
+        .ui-chevron(@ui-glyph-xs);
+    }
+
+    // Each grows only as far as the field's edge, the stepper's step (`@ui-space-1`) out: on a small field a target's square reached
+    // 12 px past it, into the caption's line above and the next row below.
+    &:first-child {
+        .ui-hit-area(after; start; @ui-hit-target);
+
+        &::after {
+            top: ~"clamp(calc(-1 * @{ui-space-1}), calc(100% - @{ui-hit-target}), 0px)";
+        }
+    }
+
+    &:last-child {
+        .ui-hit-area(after; end; @ui-hit-target);
+
+        &::after {
+            bottom: ~"clamp(calc(-1 * @{ui-space-1}), calc(100% - @{ui-hit-target}), 0px)";
+        }
+    }
+}
+
+// The pick control at a file field's end: an ellipsis behind a stepper's divider and matching its geometry, answering the pointer with its ink alone.
+.ui-field-pick() {
+    .ui-ellipsis-glyph(horizontal; @ui-glyph-sm);
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    box-sizing: content-box;
+    width: 1.25rem;
+    .ui-field-divided-end();
+    color: var(--ui-text-muted);
+    .ui-hit-area(after);
+}
+
+// The `*` beside a required field's caption.
+.ui-required-marker() {
+    flex: 0 0 auto;
+    color: var(--ui-color-danger-ink);
+    line-height: 1;
+}
+
+// A field's active edge, for ui-input.less and a field-shaped non-input (a band button): focus or an open popup, kept to a crisp 1 px border with no outer halo.
+.ui-field-edge-active(@color: var(--ui-mark-field)) {
+    border-color: @color;
+
+    // Forced colours force the edge's colour: the selection colour's outline stands for both (core/preferences.less).
+    @media (forced-colors: active) {
+        outline: 2px solid Highlight;
+        outline-offset: -2px;
+    }
+}
+
+// The states of an own field-shaped control on `.ui-field-ground()`: the active edge on a field's focus or an open popup.
+.ui-field-states() {
+    &@{ui-button-live}:is(@{ui-field-focus}, [aria-expanded="true"]) {
+        .ui-field-edge-active();
+    }
+}
+
+// Shared, not repeated per file: a row missing from one silently half-applies. The state list adds box-shaped fields, which take
+// the invalid/focus border but not this sizing, which would distort them.
+@ui-input-field: ~".ui-text-input__row, .ui-number-input__row, .ui-temporal-input__row, .ui-file-input__row, .ui-color-input__row, .ui-select__trigger";
+@ui-input-field-state: ~"@{ui-input-field}, .ui-field-box, .ui-image-input__surface";
+@ui-field-divided-end: ~".ui-number-input__stepper, .ui-temporal-input__stepper, .ui-temporal-input__toggle, .ui-file-input__pick, .ui-select__chevron";
+
+// A field standing where a value's text stood (a key-value row's editor, a grid cell's) is set back by `--ui-field-inset`, its own
+// border and start padding, so its first glyph lands on the value's: a fixed or capped set-back moved the text by the difference.
+// A host short of room narrows the inset with this, padding and variable together; Underline has no inset to narrow.
+.ui-field-narrow-inset(@inset) {
+    &:not(.ui-input--underline) {
+        --ui-field-inset: @inset;
+
+        > :is(@{ui-input-field}) {
+            padding-left: calc(@inset - var(--ui-border-width, 1px));
+        }
+    }
+}
+
+// A field showing any message, which colours its edge in the message's own colour (--ui-validation-color): an error, a warning, an info.
+@ui-validation-marked: ~".ui-invalid, .ui-validation--warning, .ui-validation--info";

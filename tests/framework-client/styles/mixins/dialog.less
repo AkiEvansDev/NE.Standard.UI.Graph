@@ -1,0 +1,73 @@
+@import "../core/tokens.less";
+@import "elevation.less";
+@import "lift.less";
+
+// A modal's veil over the page: the theme's overlay colour, on the framework's backdrop and on a package's native `::backdrop`.
+.ui-dialog-veil() {
+    background: var(--ui-color-overlay);
+}
+
+// A dialog's panel: the surface ground and what stands on it — a field's fill, muted ink, the ground a part cut out of it paints, and
+// a nested Surface panel stepped once more — for the framework's dialog and a package's own <dialog> alike, so the two are one ground.
+.ui-dialog-look() {
+    border-radius: var(--ui-radius-card);
+    corner-shape: @ui-corner-shape;
+    background: var(--ui-color-surface);
+    color: var(--ui-color-on-surface);
+    --ui-faint-base: initial;
+    --ui-ground: var(--ui-color-surface);
+    --ui-surface-fill: var(--ui-color-surface);
+    .ui-popup-ground-lifted(var(--ui-color-surface));
+    .ui-elevation-4();
+}
+
+// The dialog's entrance, for a package's own <dialog> too; the keyframes are ui-dialog.less's, reduced motion preferences.less's.
+.ui-dialog-enter() {
+    animation: ui-dialog-surface-in @ui-motion-normal @ui-motion-enter;
+}
+
+.ui-dialog-backdrop-enter() {
+    animation: ui-dialog-backdrop-in @ui-motion-fast @ui-motion-enter;
+}
+
+// Its exit, on the closed rule: a fast fade, `display` and `overlay` held so it is seen; the backdrop's likewise.
+.ui-dialog-exit() {
+    opacity: 0;
+    transition: opacity @ui-motion-fast @ui-motion-exit, display @ui-motion-fast allow-discrete, overlay @ui-motion-fast allow-discrete;
+}
+
+.ui-dialog-backdrop-exit() {
+    .ui-dialog-exit();
+}
+
+// A sheet from the bottom — a list shown as a phone's sheet, a dialog's bottom sheet — has its top corners rounded, so every one looks
+// alike.
+.ui-sheet-edge() {
+    border-radius: var(--ui-radius-card) var(--ui-radius-card) 0 0;
+    corner-shape: @ui-corner-shape;
+}
+
+// A sheet a swipe puts away follows the finger (`--ui-sheet-drag`, sheet-swipe.ts), at once while dragged; its own transitions take
+// it back or out.
+.ui-sheet-follow() {
+    transform: translateY(var(--ui-sheet-drag, 0px));
+
+    &[data-ui-sheet-dragging] {
+        transition: none;
+    }
+}
+
+// A sheet's grab handle, drawn as its `::before`: a list shown as a phone's sheet and a dialog's bottom sheet, which sheet-swipe.ts
+// lets a press there drag down; `@margin` the room round it.
+.ui-sheet-handle(@margin: @ui-space-2 auto) {
+    content: "";
+    display: block;
+    flex: none;
+    align-self: center;
+    width: 2rem;
+    height: 0.25rem;
+    margin: @margin;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.3;
+}

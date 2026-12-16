@@ -1,0 +1,114 @@
+﻿@import "../core/tokens.less";
+@import "../mixins/text.less";
+
+// The message line under a field, in the severity's ink, not the edge's fill: warning's fill is 1.1:1 on a light page, its ink 5.9:1.
+.ui-validation-message {
+    display: none;
+    // The field publishes where its own text stands (ui-input.less); Filled and Outline are the fallback here.
+    padding: 0 var(--ui-field-inset, calc(@ui-space-3 + var(--ui-border-width, 1px)));
+    color: var(--ui-color-danger-ink);
+    font-size: var(--ui-text-caption-font-size);
+    line-height: var(--ui-text-caption-line-height);
+    // A message carries what it names, a file's or a link's unbroken name among them, which must not run the field wider: `anywhere`,
+    // not `break-word`, so the name's length leaves the line's min-content width too.
+    overflow-wrap: anywhere;
+    // A message of two lines — a pick's size refusal and its failed upload — keeps its break.
+    white-space: pre-line;
+    // One unit with its field: the field's gap and the words, not a half-leading more.
+    .ui-text-leading-trim-start();
+}
+
+.ui-invalid > .ui-validation-message,
+.ui-validation--warning > .ui-validation-message,
+.ui-validation--info > .ui-validation-message {
+    display: block;
+    // The words fade in rather than snap; the room they take comes at once, as a layout change in a form must not animate.
+    transition: opacity @ui-motion-fast @ui-motion-enter;
+
+    @starting-style {
+        opacity: 0;
+    }
+}
+
+// A mark without words (a package's edge alone) raises no empty line; one filled later shows, since `:empty` is live.
+.ui-validation-message:empty {
+    display: none;
+}
+
+.ui-validation--warning > .ui-validation-message {
+    color: var(--ui-color-warning-ink);
+}
+
+.ui-validation--info > .ui-validation-message {
+    color: var(--ui-color-info-ink);
+}
+
+// In a grid cell a message line would grow the row, so it becomes a corner mark with a tooltip; `Marker`/`Message` override it.
+// An open key-value row is a form and keeps the line under its field: its corner mark's words covered the row above.
+.ui-table__cell [data-ui-validation-message],
+.ui-validation--marker > .ui-validation-message {
+    --ui-validation-presentation: marker;
+}
+
+.ui-table__cell--center [data-ui-validation-message] {
+    --ui-validation-marker-placement: top;
+}
+
+.ui-table__cell--end [data-ui-validation-message] {
+    --ui-validation-marker-placement: top-end;
+}
+
+.ui-validation--message > .ui-validation-message {
+    --ui-validation-presentation: message;
+}
+
+// A field whose words go elsewhere says nothing itself; its edge still wears the severity.
+.ui-validation--elsewhere > .ui-validation-message {
+    --ui-validation-presentation: elsewhere;
+    display: none;
+}
+
+// A key-value row's field goes when the row closes, taking its message: the engine keeps a copy, a dot, in the named cell instead.
+.ui-key-value-action__value-input [data-ui-validation-message] {
+    --ui-validation-marker-host: ui-key-value-action__value;
+}
+
+// A field speaking in a mark (`data-ui-tooltip-mark`, validation-engine.ts) is the mark's containing block.
+:is(.ui-invalid, .ui-validation--warning, .ui-validation--info)[data-ui-tooltip-mark] {
+    position: relative;
+}
+
+// A field draws no dot, which would sit on a stepper's arrows or a toggle; its edge and the tooltip speak. What's left anchors it.
+.ui-validation-message--marker {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    width: 0.5rem;
+    height: 0.5rem;
+    padding: 0;
+    overflow: hidden;
+    font-size: 0;
+    line-height: 0;
+    pointer-events: none;
+}
+
+// The engine's copy in the other cell: the same dot in the cell's line, carrying the message as text for a screen reader.
+.ui-validation-mark {
+    flex: none;
+    width: 0.5rem;
+    height: 0.5rem;
+    overflow: hidden;
+    border-radius: 50%;
+    background: currentColor;
+    color: var(--ui-color-danger-ink);
+    font-size: 0;
+    line-height: 0;
+}
+
+.ui-validation-mark--warning {
+    color: var(--ui-color-warning-ink);
+}
+
+.ui-validation-mark--info {
+    color: var(--ui-color-info-ink);
+}

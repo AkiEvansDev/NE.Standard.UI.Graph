@@ -1,0 +1,116 @@
+@import "../mixins/focus.less";
+
+// Non-inheriting so updating `--ui-window-foot` on `<html>` (window-foot.ts) restyles only the document background, never walking every DOM node.
+@property --ui-window-foot {
+    syntax: "*";
+    inherits: false;
+    initial-value: transparent;
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    width: 100%;
+    min-height: 100%;
+}
+
+html {
+    // Reserved whether or not the page needs it, so content growth never narrows the layout by a scrollbar's width.
+    scrollbar-gutter: stable;
+
+    // Lets a keyword size animate, so a <details> transitions its content from 0 to auto instead of jumping in one frame.
+    interpolate-size: allow-keywords;
+
+    // No tap highlight (inherited, so one rule): a phone's browser flashes an unrounded box in its own colour over whatever the finger
+    // touched before the control's own pressed and hover states, which answer the press. Keyboard focus rings are untouched.
+    -webkit-tap-highlight-color: transparent;
+
+    // A phone's browser paints its system bar under the page in the document's background, not the body's (window-foot.ts).
+    background-color: var(--ui-window-foot, transparent);
+}
+
+// A load of another of the application's pages keeps this one drawn until the next has painted, then fades across to it, so the
+// shell and what stays the same across both do not blink (Chromium and Safari; elsewhere a plain load). At the framework's fast
+// tempo, not the browser's quarter second.
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: @ui-motion-fast;
+}
+
+// A shell that scrolls its own regions never scrolls the document, and a reserved gutter there only cuts every fixed layer —
+// the backdrop, a sheet, the toasts — short of the window's edge; the regions keep their own gutters. The shell marks the document too.
+html[data-ui-scroll-content] {
+    scrollbar-gutter: auto;
+}
+
+body {
+    background: var(--ui-color-background);
+    color: var(--ui-color-on-background);
+    font-family: var(--ui-font-family), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: var(--ui-text-body-font-size);
+    line-height: var(--ui-text-body-line-height);
+    font-weight: var(--ui-text-body-font-weight);
+}
+
+// On a phone, a foot touching the window's bottom edge keeps its content above the system bar while its background runs under it.
+[data-ui-window-foot][data-ui-window-foot-edge] {
+    border-bottom: env(safe-area-inset-bottom, 0px) solid var(--ui-window-foot-ink, transparent);
+}
+
+button,
+input,
+textarea,
+select {
+    font: inherit;
+}
+
+button {
+    cursor: pointer;
+}
+
+img,
+svg,
+canvas,
+video {
+    display: block;
+    max-width: 100%;
+}
+
+// Chromium's UA sheet pairs `overflow: clip` on `<img>` with `overflow-clip-margin: content-box`, which degrades downscale
+// filtering whenever `object-fit: cover` paints past the content box; resetting to the initial `padding-box` (`0px`) keeps
+// `overflow: clip` and `border-radius` clipping while restoring smooth downscaling across every image, shelf tile and add-on thumbnail.
+img {
+    overflow-clip-margin: unset;
+}
+
+// No default focus ring: the UA's is unthemed. UITheme.FocusRing draws the library's own, resolving to zero width when off.
+:focus {
+    outline: none;
+}
+
+// Not on a handle the pointer focused (data-ui-pointer-focus), which the browser counts as the keyboard's.
+@{ui-ring-focus} {
+    .ui-focus-ring();
+}
+
+// A layer holding the keyboard (popup-focus.ts's `FocusHolderSelector`: a dialog's surface, a flyout's content, a marked holder), a
+// list opened by the pointer, whose container holds it until an arrow, and a region the keyboard was handed to (focus-handoff.ts)
+// are no controls: no ring.
+:is(.ui-dialog__surface, .ui-flyout__content, [data-ui-focus-holder], .ui-context-menu, .ui-split-button__menu > .ui-menu, .ui-language-switcher__menu, [data-ui-region]):focus {
+    outline: none;
+}
+
+// Selected text follows the theme instead of the UA's own blue.
+::selection {
+    background: @ui-text-selection;
+}

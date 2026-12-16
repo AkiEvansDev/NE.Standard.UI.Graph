@@ -1,0 +1,854 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/interactive.less";
+@import "../mixins/popup.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/side-drawers.less";
+@import "../core/typography.less";
+
+// Collapsed, and not mid-slide: while collapsible-engine.ts folds the menu the open layout stays, clipped, so nothing jumps ahead of the edge.
+// Never a rail, which keeps the fold of the list it is on another width (MenuComponent.Display) without drawing it.
+@ui-menu-collapsed: ~".ui-menu[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail)";
+// A collapsed menu's own entries, not those of the flyout that gives the titles back.
+@ui-menu-collapsed-entry: ~"@{ui-menu-collapsed} .ui-menu-item:not([data-ui-menu-flyout] *)";
+// A rail (UIMenuDisplay.Rail) never folds, but its groups fly out as a collapsed menu's do, and its captions are rules.
+@ui-menu-rail: ~".ui-menu--rail";
+// A rail's own entries: its direct rows, never a flyout's, which are a plain nested menu (captions and rules wear .ui-menu-header / .ui-menu-separator).
+@ui-menu-rail-entry: ~".ui-menu--rail > .ui-menu__host > .ui-menu__item > .ui-menu-item";
+// Either: a menu with no room for its groups inline, nor for a shortcut; in :is(), at the collapsed menu's own weight.
+@ui-menu-folded: ~":is(@{ui-menu-collapsed}, @{ui-menu-rail})";
+// An entry whose badge stands on its icon's corner, as the words beside the icon are gone or under it.
+@ui-menu-icon-entry: ~":is(@{ui-menu-collapsed-entry}, @{ui-menu-rail-entry})";
+// A rail's measures follow its Size (MenuComponent.Size, a class on the rail), Medium's the default: set on the rail below.
+@ui-menu-rail-width: var(--ui-menu-rail-width);
+// The narrowest a bar's entry is squeezed to, a press's room for the icon and a short label; past it the bar scrolls sideways.
+@ui-menu-bar-entry-width: var(--ui-menu-bar-entry-width);
+// The popups a menu fills on its own, a right-click menu's host and a split button's list: `MenuHostPopupSelector` (dom-attributes.ts).
+@ui-menu-host-popups: ~".ui-context-menu, .ui-split-button__menu";
+// Every popup a menu's entry can stand in (`PopupMenuSelector`, menu-group-engine.ts): those, a flyout's content, and a submenu flyout.
+@ui-menu-popups: ~"@{ui-menu-host-popups}, .ui-flyout__content, .ui-menu__submenu[data-ui-menu-flyout]";
+
+// The column, switch and fold come from ui-collapsible.less; what is here is the list, and what a collapsed list keeps.
+.ui-menu {
+    // Reset on the root carrying [data-ui-id]; the gap sits on the host below, where the entries are. Same split as .ui-command-bar.
+    .ui-responsive-reset(--ui-menu-spacing);
+    .ui-selected-scope();
+
+    // Through the mixin, never a flat literal, or runtime.less's var() chain on [data-ui-id] is silently swallowed.
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+// Collapsed, the list is a column of squares and the authored MinWidth — sized for the captions — would hold the page's column open;
+// a rail is as narrow.
+@{ui-menu-folded} {
+    min-width: 0;
+}
+
+.ui-menu__host {
+    display: flex;
+    flex: 1 1 auto;
+    .ui-responsive-property(gap, --ui-menu-spacing, @ui-list-entry-gap);
+    min-width: 0;
+}
+
+.ui-menu.ui-orientation--vertical > .ui-menu__host {
+    flex-direction: column;
+}
+
+// No gap along a bar: the entries' hover grounds would show a sliver of the bar between them.
+.ui-menu.ui-orientation--horizontal > .ui-menu__host {
+    flex-direction: row;
+    align-items: center;
+    flex-wrap: wrap;
+    .ui-responsive-property(gap, --ui-menu-spacing, 0);
+}
+
+// The items host's wrapper is a plain block, so an entry's Stretch alignment (mapped to align-self) needs a flex context to act on.
+.ui-menu__item {
+    // Column, so the cross axis is horizontal and align-self: stretch fills the row; a row would stretch height and change nothing.
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+// An entry's four corners, which its shape rules set one by one and its border's chain reads.
+.ui-menu-entry-corners(@radius) {
+    --ui-menu-entry-tl: @radius;
+    --ui-menu-entry-tr: @radius;
+    --ui-menu-entry-br: @radius;
+    --ui-menu-entry-bl: @radius;
+}
+
+// An entry's states are .ui-button's; here its row shape: rounded, the current entry straight on the edge its mark stands on. The
+// shape rules below set its corners one by one, as variables, so they add up as corner properties would, and an authored
+// BorderRadius still wins through the chain.
+.ui-menu-item {
+    justify-content: flex-start;
+    .ui-menu-entry-corners(@ui-list-entry-radius);
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"var(--ui-menu-entry-tl) var(--ui-menu-entry-tr) var(--ui-menu-entry-br) var(--ui-menu-entry-bl)");
+    gap: @ui-space-2;
+    // Re-called with this control's own default; 1.75rem, not 2, keeps rows close enough to read as one list rather than loose items.
+    .ui-responsive-property(min-height, --ui-min-height, @ui-list-row-height);
+    .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
+    color: @ui-text-muted;
+    text-align: start;
+}
+
+// An entry's icon room before its words, in the words' own em: its 1em glyph and the text body's 0.375em gap (ui-text.less).
+@ui-menu-icon-room: 1.375;
+
+// Down a list where some entries carry an icon (`data-ui-menu-icons`, menu-icons.ts), one without keeps the icon's room so every entry's
+// words start on one edge: they zigzagged (a column chooser). A caption and a rule stand at the edge, and a folded menu or a rail,
+// whose entries centre, keeps none.
+.ui-menu.ui-orientation--vertical:not([data-ui-collapsed]:not([data-ui-folding]), .ui-menu--rail) > .ui-menu__host[data-ui-menu-icons] > .ui-menu__item > .ui-menu-item:not([data-ui-text-icon]) > .ui-button__content {
+    padding-inline-start: unit(@ui-menu-icon-room, em);
+}
+
+    // A section unfolded under its group starts its words under the group's where those stand past an icon's room, so a child's own
+    // icon stands under the group's words: set in by that room, the two entries' paddings being one (a responsive one too, as long as
+    // both wear it). The entry's words are the body's type. With no icon in the group's list, the plain indent below; a flyout is
+    // beside its group, never set in.
+    .ui-menu.ui-orientation--vertical:not([data-ui-collapsed]:not([data-ui-folding]), .ui-menu--rail) > .ui-menu__host[data-ui-menu-icons] > .ui-menu__item > .ui-menu__submenu:not([data-ui-menu-flyout]) {
+        padding-left: calc(@ui-menu-icon-room * var(--ui-text-body-font-size));
+    }
+
+// Along a bar the entries are square, as a tab strip's captions are: a row of rounded pills reads as buttons, not as a bar.
+.ui-menu.ui-orientation--horizontal .ui-menu-item {
+    .ui-menu-entry-corners(0);
+}
+
+// In a popup an entry's corner runs parallel to the popup's, a bar's flyout too (after the bar's rule, which it ties with).
+:is(@{ui-menu-host-popups}, .ui-menu__submenu[data-ui-menu-flyout]) .ui-menu-item {
+    .ui-menu-entry-corners(@ui-list-entry-radius);
+}
+
+// A group whose flyout is open stays lit (wash + ink) while the pointer or keyboard explores its child flyout.
+:is(@{ui-menu-popups} [data-ui-menu-group], @{ui-menu-folded} [data-ui-menu-group], .ui-menu.ui-orientation--horizontal [data-ui-menu-group], [data-ui-menu-select])[data-ui-menu-open] > .ui-menu-item:not(.ui-menu-item--selected) {
+    background-color: var(--ui-wash-hover);
+    color: @ui-text-ink;
+}
+
+// The current entry keeps its ground and 3rd-degree ink under the pointer: restated at the ghost button's hover specificity.
+.ui-menu-item--selected {
+    .ui-selected-ground();
+    .ui-selected-ink();
+    .ui-reveal-hover-off({
+        .ui-selected-ground();
+        .ui-selected-ink();
+    });
+}
+
+// The entry the arrows reached, lit only while a key put it there.
+.ui-menu-item@{ui-button-live} {
+    .ui-entry-keyboard(~".ui-menu-item--selected");
+}
+
+// In a popup the keyboard's entry is the one current entry: the pointer takes its place by moving (menu-engine.ts). Read on the menu,
+// the component root the focus's mark stops at; a flyout's keyboard marks the menu it flies from too.
+:is(@{ui-menu-host-popups}, .ui-menu__submenu[data-ui-menu-flyout]) > .ui-menu {
+    .ui-entry-quiet(~".ui-menu-item"; @ui-button-live; ~".ui-menu-item--selected");
+}
+
+// A rail's and a horizontal bar's current entry carries the brand's line on the edge it hangs off; a vertical non-rail menu's entry
+// rounds all four corners and uses the chosen wash + 3rd-degree selected ink without a side bar.
+.ui-menu.ui-menu--rail.ui-side--left .ui-menu-item--selected {
+    .ui-selected-mark(@ui-selected-mark-left);
+    --ui-menu-entry-tl: 0;
+    --ui-menu-entry-bl: 0;
+}
+
+.ui-menu.ui-menu--rail.ui-side--right .ui-menu-item--selected {
+    .ui-selected-mark(@ui-selected-mark-right);
+    --ui-menu-entry-tr: 0;
+    --ui-menu-entry-br: 0;
+}
+
+.ui-menu.ui-menu--rail.ui-side--top .ui-menu-item--selected {
+    .ui-selected-mark(@ui-selected-mark-top);
+    --ui-menu-entry-tl: 0;
+    --ui-menu-entry-tr: 0;
+}
+
+.ui-menu.ui-menu--rail.ui-side--bottom .ui-menu-item--selected {
+    .ui-selected-mark(@ui-selected-mark-bottom);
+    --ui-menu-entry-bl: 0;
+    --ui-menu-entry-br: 0;
+}
+
+// A bar's current entry is marked along its bottom edge whatever Side says: a line on one side of a row reads as a box.
+.ui-menu.ui-orientation--horizontal .ui-menu-item--selected {
+    .ui-selected-mark(@ui-selected-mark-bottom);
+}
+
+// Along a bar the line alone says which entry is current, as a tab strip's does: the list's ground under it read as a stuck hover.
+// A group holding it drops the faint ground too, keeping its short mark. A rail keeps its look; a flyout off the bar is a popup's list.
+@ui-menu-bar-entry: ~".ui-menu.ui-orientation--horizontal:not(.ui-menu--rail) > .ui-menu__host > .ui-menu__item";
+
+@{ui-menu-bar-entry} > .ui-menu-item--selected {
+    .ui-selected-ground(transparent);
+    .ui-reveal-hover-off({ .ui-selected-ground(transparent); });
+}
+
+@{ui-menu-bar-entry}[data-ui-menu-group][data-ui-menu-holds-current] > .ui-menu-item:not(.ui-menu-item--selected) {
+    background-image: none;
+}
+
+// A folded group's flyout is a popup, and a popup's list marks no line: its current entry is its ground and ink alone, rounded as
+// its neighbours.
+.ui-menu .ui-menu__submenu[data-ui-menu-flyout] .ui-menu-item--selected {
+    .ui-selected-mark(none);
+    .ui-menu-entry-corners(@ui-list-entry-radius);
+}
+
+// Collapsed, an entry keeps its padding so the glyph stays in line with the page title's edge; not in the flyout, which keeps titles.
+@{ui-menu-collapsed-entry} {
+    .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
+}
+
+// Indented on the wrapper: an entry's padding is a responsive property the next render rewrites. Clipped on the block axis only, for the unfold.
+.ui-menu__submenu {
+    display: none;
+    flex-direction: column;
+    .ui-responsive-property(gap, --ui-menu-spacing, @ui-list-entry-gap);
+    padding-left: @ui-space-4;
+    block-size: 0;
+    // A flex item of its entry's column: the automatic minimum (its content's height) would hold `block-size`, and nothing would fold.
+    min-block-size: 0;
+    overflow-y: clip;
+}
+
+// The air over the first entry opens with the section: on a closed one it would stand 2 px outside the fold, and in a folded rail.
+[data-ui-menu-group][data-ui-menu-open] > .ui-menu__submenu:not([data-ui-menu-flyout]) {
+    display: flex;
+    padding-top: @ui-list-entry-gap;
+    block-size: auto;
+}
+
+// A section unfolds in place as an expander does (interpolate-size is on in reset.less), `display` held until the fold is over.
+// Not a select's choices or a folded menu's, rail's or popup's groups: they fly out, and one closing must not play a fold in the list. A
+// menu mid-fold is still open, so the section its fold closes slides shut under the slide rather than drop the list below it. One
+// curve both ways, as an accordion's: the section opening and the one closing with it cancel frame by frame.
+.ui-menu:not([data-ui-collapsed]:not([data-ui-folding]), .ui-menu--rail) [data-ui-menu-group]:not([data-ui-menu-select], :is(@{ui-menu-popups}) *) > .ui-menu__submenu:not([data-ui-menu-flyout]) {
+    transition:
+        block-size @ui-motion-normal @ui-motion-ease,
+        padding-top @ui-motion-normal @ui-motion-ease,
+        display @ui-motion-normal allow-discrete;
+}
+
+    // From nothing only once the reader unfolded a section (menu-group-engine.ts): the one a page opens on stands open, not sliding.
+    .ui-menu[data-ui-menu-unfolded] [data-ui-menu-group][data-ui-menu-open] > .ui-menu__submenu:not([data-ui-menu-flyout]) {
+        @starting-style {
+            padding-top: 0;
+            block-size: 0;
+        }
+    }
+
+// The mark that an entry has more under it: lighter than a control's chevron, a note on a row.
+[data-ui-menu-group] > .ui-menu-item::after {
+    .ui-chevron(@ui-glyph-md);
+    .ui-chevron-right();
+    margin-left: auto;
+    margin-right: -0.125rem;
+    opacity: 0.6;
+}
+
+[data-ui-menu-group][data-ui-menu-open] > .ui-menu-item::after {
+    .ui-chevron-down();
+}
+
+// In step with the section folding under it, as an expander's chevron, not at the fast tempo of a chevron with nothing to follow.
+.ui-menu:not([data-ui-collapsed]:not([data-ui-folding]), .ui-menu--rail) [data-ui-menu-group]:not([data-ui-menu-select], :is(@{ui-menu-popups}) *) > .ui-menu-item::after {
+    transition-duration: @ui-motion-normal;
+}
+
+// Collapsed, a group's entries fly out beside the icon; the flyout mark outlasts the open one by the fade (menu-group-engine.ts).
+.ui-menu__submenu[data-ui-menu-flyout] {
+    .ui-popup-list();
+    --ui-popup-fade-gap: .ui-responsive-chain(--ui-menu-spacing; @ui-list-entry-gap)[@value];
+    width: max-content;
+    block-size: auto;
+}
+
+// Docked to a popup or on-page menu panel's edge, a submenu casts its shadow away from the seam they share so none of the blur falls over the parent.
+:is(@{ui-menu-popups}, .ui-surface > .ui-menu:only-child, .ui-collapsible > .ui-collapsible__content > .ui-menu:only-child) .ui-menu__submenu[data-ui-menu-flyout]:where(:not([data-ui-sheet])) {
+    &[data-ui-placement^="right"] {
+        .ui-elevation-3-docked(right);
+    }
+
+    &[data-ui-placement^="left"] {
+        .ui-elevation-3-docked(left);
+    }
+}
+
+[data-ui-menu-open] > .ui-menu__submenu[data-ui-menu-flyout] {
+    .ui-popup-open(flex);
+}
+
+// A glyph-only entry is still a row: a button turns square there, and a square as wide as the rail would be as tall.
+.ui-menu-item[data-ui-text-icon]:not([data-ui-text-title]) {
+    aspect-ratio: auto;
+    .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
+}
+
+// A caption is not a control: a plain block (`MenuItemComponentRenderer.ResolveRoot`) that neither reacts nor takes focus, naming the entries under it.
+.ui-menu-header {
+    position: relative;
+    display: flex;
+    align-items: center;
+    .ui-responsive-property(min-height, --ui-min-height, @ui-list-row-height);
+    // Through the chain, an entry's padding but its foot: an authored Margin or Padding still wins.
+    .ui-responsive-property(margin, --ui-margin, @ui-space-3 0 0);
+    .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2 0);
+    background-color: var(--ui-surface-color, transparent);
+    .ui-text-type--overline();
+}
+
+:where(.ui-menu-header) {
+    color: @ui-text-muted;
+}
+
+    // The caption's text wears TitleType, which would re-declare the type over the header's, so the role is reapplied (as for a selected tab).
+    .ui-menu-header > .ui-text {
+        .ui-text-type--overline();
+    }
+
+.ui-menu__host > *:first-child > .ui-menu-header {
+    .ui-responsive-property(margin, --ui-margin, 0);
+}
+
+// A rule between runs of entries: a plain block (`MenuItemComponentRenderer.ResolveRoot`) with a 1px top (or inline) stroke.
+.ui-menu-separator {
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+    .ui-responsive-property(margin, --ui-margin, @ui-space-1 0);
+    .ui-responsive-property(padding, --ui-padding, 0);
+    border-top: 1px solid var(--ui-color-border);
+    background-color: var(--ui-surface-color, transparent);
+}
+
+:is(@{ui-menu-host-popups}, .ui-menu__submenu[data-ui-menu-flyout]) .ui-menu-separator {
+    .ui-responsive-property(margin, --ui-margin, @ui-space-1 -@ui-space-1);
+}
+
+.ui-menu.ui-orientation--horizontal .ui-menu-separator {
+    align-self: stretch;
+    .ui-responsive-property(width, --ui-width, 0);
+    .ui-responsive-property(margin, --ui-margin, 0 @ui-space-1);
+    border-top: none;
+    border-left: 1px solid var(--ui-color-border);
+}
+
+// A shortcut, and a select entry's value, at the row's end in the muted caption's type. :empty rather than a render-time decision,
+// so a bound Shortcut or value can appear and disappear with the data.
+.ui-menu-item__shortcut,
+.ui-menu-item__value {
+    margin-left: auto;
+    padding-left: @ui-space-4;
+    color: @ui-text-muted;
+    font-size: var(--ui-text-caption-font-size);
+    white-space: nowrap;
+}
+
+    .ui-menu-item__shortcut:empty,
+    .ui-menu-item__value:empty {
+        display: none;
+    }
+
+// Only a select entry shows its value on the row, and a collapsed menu or a rail has no room for the text.
+.ui-menu-item:not([data-ui-menu-item-kind="select"]) > .ui-menu-item__value,
+@{ui-menu-folded} .ui-menu-item__shortcut {
+    display: none;
+}
+
+// Collapsed: the words go, the icon centres. The title is only hidden from sight, as it is the entry's name to a screen reader and
+// its tooltip (menu-engine.ts), and the body stays, empty to the eye, so its badge can stand on the icon's corner.
+@{ui-menu-collapsed} .ui-menu-item {
+    justify-content: center;
+}
+
+    // No width: a header that lays a badge out as a grid keeps its column gap with nothing in it, which would push the glyph aside.
+    @{ui-menu-collapsed-entry} > .ui-button__content.ui-text > .ui-text__body {
+        width: 0;
+    }
+
+    @{ui-menu-collapsed-entry}[data-ui-text-icon] > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__title {
+        .ui-visually-hidden();
+    }
+
+    // An entry with no icon stands its title's first letter where the icon would, in the icon's em square: the title itself, its other letters
+    // drawn at no size, so the letter follows a language switch and the title stays its name to a screen reader. Rejected: an empty
+    // square for every such entry, a column of them saying nothing; a letter the server writes apart, a second text to keep in step.
+    @{ui-menu-collapsed-entry}:not([data-ui-text-icon]) > .ui-button__content > .ui-text__icon {
+        display: none;
+    }
+
+    @{ui-menu-collapsed-entry}:not([data-ui-text-icon]) > .ui-button__content.ui-text > .ui-text__body {
+        width: auto;
+    }
+
+    @{ui-menu-collapsed-entry}:not([data-ui-text-icon]) > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__title {
+        display: block;
+        // The icon is an em of the text; the title's own em is nothing here.
+        inline-size: var(--ui-text-body-font-size);
+        font-size: 0;
+        line-height: 0;
+        text-align: center;
+        white-space: nowrap;
+
+        // A glyph's height, as the icon: the entry stays as tall as its neighbours with icons, centred on the text's line.
+        &::first-letter {
+            font-size: var(--ui-text-body-font-size);
+            line-height: @ui-glyph-md;
+            font-weight: var(--ui-text-title-font-weight);
+            text-transform: uppercase;
+        }
+    }
+
+    @{ui-menu-collapsed-entry} > .ui-button__content > .ui-text__body > .ui-text__description {
+        display: none;
+    }
+
+    // The badge on the icon's corner (the rule shared with a rail below), held to the entry's end: the entry is barely wider than
+    // its icon and clips (Overflow), so a longer count grows over the icon rather than past the edge.
+    @{ui-menu-collapsed-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge {
+        inset-block-start: 0;
+        inset-inline-end: 0;
+    }
+
+    @{ui-menu-collapsed-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon]) {
+        inset-block-start: 0.125rem;
+        inset-inline-end: 0.25rem;
+    }
+
+    @{ui-menu-collapsed} .ui-menu-item > .ui-button__content > .ui-text__icon {
+        margin-right: 0;
+    }
+
+    // One track, no gap, or the hidden body's track pushes the glyph off centre; restated as ui-button.less stretches a badge entry.
+    // A line tall, as the title made it open: shorter, every icon down the rail moved up at the end of the fold.
+    @{ui-menu-collapsed-entry} > .ui-text {
+        grid-template-columns: auto;
+        gap: 0;
+        .ui-responsive-property(width, --ui-width, auto);
+        min-block-size: 1lh;
+        justify-content: center;
+    }
+
+// A flyout's caption is a popup list's, words and all, as the flyout's entries keep their titles.
+@{ui-menu-folded} .ui-menu-header:not([data-ui-menu-flyout] *) {
+    // A caption with no text (or none that fits a rail) would be an empty gap, so it becomes the rule it visually stands in for.
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+    .ui-responsive-property(margin, --ui-margin, @ui-space-2 0);
+    .ui-responsive-property(padding, --ui-padding, 0);
+    border-top: 1px solid var(--ui-color-border);
+}
+
+    // The rule alone: its words leave the eye but not a screen reader, as a folded entry's title does; under a rail's rule they
+    // stood as a line of their own. A flyout's captions keep their words.
+    @{ui-menu-folded} .ui-menu-header:not([data-ui-menu-flyout] *) > .ui-text {
+        .ui-visually-hidden();
+    }
+
+// Collapsed or a rail, the indent and the chevron both go: the groups fly out; the mark inside the flyout popup stays.
+@{ui-menu-folded} .ui-menu__submenu:not([data-ui-menu-flyout]) {
+    display: none;
+}
+
+@{ui-menu-folded} [data-ui-menu-group] > .ui-menu-item::after {
+    display: none;
+}
+
+// A group whose current entry is out of sight carries the mark itself, as a layer over its ground: the pointer's and a press's
+// washes stay that ground, as on its neighbours, so a rule quieting them (a key holding this entry or another) never takes the mark.
+// Its words and icon are the ink, as the current entry's: the brand's ink read 2.9:1 on a tinted rail; the brand is the mark.
+.ui-menu__item[data-ui-menu-group][data-ui-menu-holds-current]:not([data-ui-menu-open]) > .ui-menu-item:not(.ui-menu-item--selected),
+@{ui-menu-folded} .ui-menu__item[data-ui-menu-group][data-ui-menu-holds-current] > .ui-menu-item:not(.ui-menu-item--selected) {
+    background-image: linear-gradient(var(--ui-wash-descendant), var(--ui-wash-descendant));
+    color: @ui-text-ink;
+
+    .ui-reveal-hover-off({
+        color: var(--ui-text-selected);
+    });
+
+    // The keyboard's focus steps up the ink without adding a second wash over the mark.
+    &@{ui-button-live}@{ui-keyboard-focus} {
+        background-color: transparent;
+        color: var(--ui-text-selected);
+    }
+}
+
+.ui-menu:is(.ui-menu--rail, .ui-orientation--horizontal) .ui-menu__item[data-ui-menu-group][data-ui-menu-holds-current] > .ui-menu-item:not(.ui-menu-item--selected)::before {
+    content: "";
+    position: absolute;
+    inset: var(--ui-menu-group-mark-inset, 25% auto 25% 0);
+    width: var(--ui-menu-group-mark-width, 2px);
+    height: var(--ui-menu-group-mark-height, auto);
+    background: @ui-selected-mark-color;
+    pointer-events: none;
+}
+
+// The edge a folded group's short mark stands on: the current entry's (the menu's side; a bar's bottom; a phone's bottom bar's top).
+.ui-menu.ui-side--right {
+    --ui-menu-group-mark-inset: 25% 0 25% auto;
+}
+
+.ui-menu:is(.ui-side--top, .ui-side--bottom, .ui-orientation--horizontal) {
+    --ui-menu-group-mark-width: auto;
+    --ui-menu-group-mark-height: 2px;
+    --ui-menu-group-mark-inset: auto 25% 0 25%;
+}
+
+.ui-menu.ui-side--top:not(.ui-orientation--horizontal) {
+    --ui-menu-group-mark-inset: 0 25% auto 25%;
+}
+
+@{ui-menu-folded} .ui-menu__submenu[data-ui-menu-flyout]:where(:not([data-ui-sheet])) {
+    padding-left: @ui-space-1;
+}
+
+// Inside the flyout entries are not collapsed: the popup gives back the titles the rail has no room for; every collapsed rule the
+// flyout's entries could meet is undone (the words' own rules reach the menu's own entries only).
+@{ui-menu-collapsed} .ui-menu__submenu[data-ui-menu-flyout] .ui-menu-item {
+    justify-content: flex-start;
+}
+
+    @{ui-menu-folded} .ui-menu__submenu[data-ui-menu-flyout] .ui-menu-item__shortcut {
+        display: block;
+    }
+
+// On the icon's corner the badge is small and its own size, placed against the entry (the button's positioned root), inside it,
+// since the entry clips (its Overflow) — the icon is centred in it, so the corner is half a glyph past the middle.
+@{ui-menu-icon-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge {
+    position: absolute;
+    max-width: none;
+    margin: 0;
+    font-size: 0.625rem;
+}
+
+// An empty text is a badge with nothing to say: a dot, in the badge's variant, the primary's when it has none.
+@{ui-menu-icon-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon]) {
+    display: inline-flex;
+    width: 0.5rem;
+    min-height: 0;
+    height: 0.5rem;
+    padding: 0;
+    border-radius: 50%;
+    corner-shape: round;
+}
+
+    :where(@{ui-menu-icon-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon])) {
+        background-color: var(--ui-color-primary);
+    }
+
+// A check entry: a mark at the row's end says the option is on; its square is kept either way, so a list of checks lines up.
+.ui-menu-item[data-ui-menu-item-kind="check"]::after {
+    .ui-check-glyph(@ui-glyph-md);
+    margin-left: auto;
+    opacity: 0;
+}
+
+.ui-menu-item[data-ui-menu-item-kind="check"].ui-menu-item--checked::after {
+    opacity: 1;
+}
+
+// A select entry's value stands at the row's end as a shortcut does (above); its chevron stays right while open, as the choices fly out.
+// A word and a mark (shortcut+check, value+chevron) would split the free space between two `margin-left: auto`, stranding the word:
+// the entry says it shows one (a value's operation, shortcut-engine.ts), and the flex container's own `gap` spaces them.
+.ui-menu-item:is([data-ui-menu-item-shortcut], [data-ui-menu-item-value])::after {
+    margin-left: 0;
+}
+
+[data-ui-menu-select][data-ui-menu-open] > .ui-menu-item::after,
+:is(@{ui-menu-popups}) [data-ui-menu-group][data-ui-menu-open] > .ui-menu-item::after {
+    .ui-chevron-right();
+}
+
+// The choices are a popup beside the entry in an unfolded menu too; a collapsed menu's flyout rules above already say the rest. Not as
+// a phone's sheet, which stands its lists in its own padding, both sides alike (here and above).
+[data-ui-menu-select] > .ui-menu__submenu[data-ui-menu-flyout]:where(:not([data-ui-sheet])),
+:is(@{ui-menu-popups}) [data-ui-menu-group] > .ui-menu__submenu[data-ui-menu-flyout]:where(:not([data-ui-sheet])) {
+    padding-left: @ui-space-1;
+}
+
+// The sub-entries are a nested menu: a column taking the block's width and none of the outer's chrome.
+.ui-menu--nested {
+    display: flex;
+    flex-direction: column;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+    .ui-menu--nested > .ui-menu__host {
+        flex-direction: column;
+    }
+
+// The menu's Surface names the fill of the popup it opens in (context menu, split-button list, flyout); the popup it fills carries
+// that Surface's word, as the render and menu-surface.ts write it.
+:is(@{ui-menu-host-popups})[data-ui-menu-surface="background"],
+.ui-menu.ui-surface--background .ui-menu__submenu[data-ui-menu-flyout] {
+    .ui-popup-tier-reset(var(--ui-color-background));
+}
+
+:is(@{ui-menu-host-popups})[data-ui-menu-surface="surface"],
+.ui-menu.ui-surface--surface .ui-menu__submenu[data-ui-menu-flyout] {
+    .ui-popup-tier(var(--ui-color-surface));
+    --ui-color-border: var(--ui-popup-divider);
+    --ui-color-mark: var(--ui-popup-border);
+}
+
+:is(@{ui-menu-host-popups})[data-ui-menu-surface="tinted"],
+.ui-menu.ui-surface--tinted .ui-menu__submenu[data-ui-menu-flyout] {
+    .ui-popup-tier-reset(@ui-tinted-fill; @ui-tinted-border);
+    --ui-color-border: @ui-tinted-border;
+}
+
+// What stands beside the switch takes the entries' width and asks for none: a search's own twenty characters would widen a sidebar.
+.ui-menu > .ui-collapsible__bar > .ui-collapsible__bar-content {
+    width: 0;
+}
+
+// The search's box is an entry's (Filled, MenuComponent.SetSearch), its glyph in the entries' glyph column past the same 1px border and
+// padding; the author's own content stands at the bar's start too, where a button of the page's lines up with the header's.
+.ui-menu[data-ui-menu-search] > .ui-collapsible__bar > .ui-collapsible__bar-content .ui-text-input__row {
+    padding-inline: @ui-space-2;
+}
+
+    // A small field's glyph, centred in a box an entry's glyph wide, lines up with the glyphs below and its text with their titles.
+    .ui-menu > .ui-collapsible__bar > .ui-collapsible__bar-content .ui-input__affix-icon--prefix {
+        justify-content: center;
+        inline-size: var(--ui-text-body-font-size);
+    }
+
+// A rail has nothing to fold and no row beside its icons: the switch and what stands beside it are the list's that a phone's drawer
+// draws the rail as (UIViewOptions.RailBottomBar off, menu-shape.ts), where the switch puts the drawer away, or the list the menu is
+// on another width.
+.ui-menu--rail > .ui-collapsible__bar,
+.ui-menu--rail > .ui-collapsible__toggle {
+    display: none;
+}
+
+// An entry the menu's search leaves out (menu-search-engine.ts): its own mark, so a filter rule's never meets it.
+.ui-menu__item[data-ui-menu-unmatched] {
+    display: none;
+}
+
+// Compact single-row empty state matching a menu entry's 28 px rhythm; layout, muted ink and centring come from .ui-empty-state-host.
+.ui-menu__host > [data-ui-empty-placeholder] {
+    min-height: @ui-list-row-height;
+    padding: @ui-space-1 @ui-space-2;
+}
+
+// The empty state's box, and none with ShowEmptyTemplate off: every host's one rule.
+.ui-menu {
+    .ui-empty-state-host(~".ui-menu__host");
+}
+
+    // A folded menu is a rail of icons, and a rail a column of short labels: a line of words has no room in either.
+    @{ui-menu-folded} > .ui-menu__host > [data-ui-empty-placeholder] {
+        display: none;
+    }
+
+// A rail's measures by its size, Medium's unless the rail is another: its column's width, an entry's least height, its padding, the
+// glyph's size and how far down it stands (where a badge's corner is), the label's type, and a bar entry's least width. Large is
+// a 72 px column of 24 px glyphs over caption labels; Medium shrinks it all by a sixth, the label to the overline's size (not its
+// capitals); Small is a column of 48 px squares, its labels gone from sight: a word cut on every entry reads worse than none.
+.ui-menu--rail {
+    --ui-menu-rail-width: 3.75rem;
+    --ui-menu-rail-entry-height: 3rem;
+    --ui-menu-rail-padding: 0.375rem 0.25rem;
+    --ui-menu-rail-gap: 0.125rem;
+    --ui-menu-rail-glyph: @ui-glyph-lg;
+    --ui-menu-rail-glyph-top: 0.375rem;
+    --ui-menu-rail-label-size: var(--ui-text-overline-font-size);
+    --ui-menu-rail-label-line: var(--ui-text-overline-line-height);
+    --ui-menu-bar-entry-width: 3.5rem;
+}
+
+.ui-menu--rail.ui-menu--large {
+    --ui-menu-rail-width: 4.5rem;
+    --ui-menu-rail-entry-height: 3.5rem;
+    --ui-menu-rail-padding: @ui-space-2 @ui-space-1;
+    --ui-menu-rail-gap: @ui-space-1;
+    --ui-menu-rail-glyph: @ui-glyph-xl;
+    --ui-menu-rail-glyph-top: @ui-space-2;
+    --ui-menu-rail-label-size: var(--ui-text-caption-font-size);
+    --ui-menu-rail-label-line: var(--ui-text-caption-line-height);
+    --ui-menu-bar-entry-width: 4rem;
+}
+
+// The glyph centred in its square, so its top is half of what the square has to spare.
+.ui-menu--rail.ui-menu--small {
+    --ui-menu-rail-width: 3rem;
+    --ui-menu-rail-entry-height: 3rem;
+    --ui-menu-rail-padding: @ui-space-1;
+    --ui-menu-rail-gap: 0;
+    --ui-menu-rail-glyph: @ui-glyph-lg;
+    --ui-menu-rail-glyph-top: 0.875rem;
+    --ui-menu-bar-entry-width: 3rem;
+}
+
+// A rail: a narrow column of entries, each its icon over a one-line label, centred, edge to edge: square slices of the rail have no
+// rounded hover for a gap to set apart. Its ground is Surface's (ui-surface.less).
+.ui-menu--rail.ui-orientation--vertical {
+    .ui-responsive-property(width, --ui-width, @ui-menu-rail-width);
+}
+
+    .ui-menu--rail.ui-orientation--vertical > .ui-menu__host {
+        .ui-responsive-property(gap, --ui-menu-spacing, 0);
+    }
+
+// Along a bar the same entries share its length, as a bottom navigation's do, each no narrower than a press: more than fit, and the
+// bar scrolls sideways rather than cut every label to nothing. A caption or a rule stands between them as an upright line, its own width.
+.ui-menu-rail-along() {
+    > .ui-menu__host {
+        flex-direction: row;
+        flex-wrap: nowrap;
+        align-items: stretch;
+        .ui-responsive-property(gap, --ui-menu-spacing, 0);
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+    }
+
+        > .ui-menu__host > .ui-menu__item {
+            flex: 1 1 0;
+            min-width: @ui-menu-bar-entry-width;
+        }
+
+        > .ui-menu__host > .ui-menu__item[data-ui-menu-passive] {
+            flex: 0 0 auto;
+            min-width: 0;
+        }
+
+        > .ui-menu__host > .ui-menu__item > :is(.ui-menu-header, .ui-menu-separator) {
+            align-self: stretch;
+            .ui-responsive-property(width, --ui-width, 0);
+            .ui-responsive-property(margin, --ui-margin, @ui-space-2 @ui-space-1);
+            border-top: none;
+            border-left: 1px solid var(--ui-color-border);
+        }
+}
+
+.ui-menu--rail.ui-orientation--horizontal {
+    .ui-menu-rail-along();
+}
+
+// A rail standing as the page's bottom bar where the sides are drawers — the whole of a left side (WebViewRenderer marks the side,
+// side-drawers.less places it) — is the horizontal rail, whatever its authored orientation: as wide as the page, its ground running
+// under the phone's home bar. Its current entry keeps the rail's look — a square slice, a line on one edge, the icon filled — the
+// line on the top edge, facing the content: at the bottom it would sit on the screen's edge, over the home bar.
+.ui-side-drawer-bands({
+    @ui-menu-bottom-bar: ~"@{ui-drawers} > [data-ui-bottom-bar] .ui-menu--rail";
+
+    // The bar's hairline is the rail's own, not its side's border: drawn under the entries, so the current one's line lies over it
+    // rather than a pixel below it.
+    @{ui-menu-bottom-bar} {
+        width: auto;
+        .ui-responsive-property(padding, --ui-padding, 0 0 env(safe-area-inset-bottom, 0px));
+        box-shadow: inset 0 1px 0 0 var(--ui-color-border);
+        // A folded group's short mark stands on the top edge, with the current entry's line.
+        --ui-menu-group-mark-width: auto;
+        --ui-menu-group-mark-height: 2px;
+        --ui-menu-group-mark-inset: 0 25% auto 25%;
+        .ui-menu-rail-along();
+    }
+
+        @{ui-menu-bottom-bar} > .ui-menu__host > .ui-menu__item > .ui-menu-item--selected {
+            .ui-selected-mark(@ui-selected-mark-top);
+        }
+
+        // The line on the top edge would all but meet a count on the glyph's corner: the column steps down, the count with it.
+        @{ui-menu-bottom-bar} > .ui-menu__host > .ui-menu__item > .ui-menu-item > .ui-button__content,
+        @{ui-menu-bottom-bar} > .ui-menu__host > .ui-menu__item > .ui-menu-item > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge {
+            margin-block-start: @ui-space-1;
+        }
+});
+
+// A square slice of the rail, so the current entry's mark lies on the rail's own edge; the icon and the label in one centred column.
+@{ui-menu-rail-entry} {
+    flex-direction: column;
+    justify-content: center;
+    .ui-menu-entry-corners(0);
+    gap: 0;
+    .ui-responsive-property(min-height, --ui-min-height, var(--ui-menu-rail-entry-height));
+    .ui-responsive-property(padding, --ui-padding, var(--ui-menu-rail-padding));
+    text-align: center;
+}
+
+    // A column, not the text's grid: the grid's icon track and subgrid would stand the label beside the icon, whatever the alignment.
+    @{ui-menu-rail-entry} > .ui-button__content {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--ui-menu-rail-gap);
+        width: 100%;
+        text-align: center;
+    }
+
+    // A label still at the button's Body role takes the rail's label size; an author's own TitleType is left alone.
+    @{ui-menu-rail-entry} > .ui-button__content.ui-text-type--body {
+        font-size: var(--ui-menu-rail-label-size);
+        line-height: var(--ui-menu-rail-label-line);
+        font-weight: var(--ui-text-caption-font-weight);
+    }
+
+    // As tall as the glyph, not the label's line; a rail's glyph is larger than a row's unless the entry sized it.
+    @{ui-menu-rail-entry} > .ui-button__content > .ui-text__icon {
+        align-self: center;
+        height: 1em;
+        line-height: 0;
+    }
+
+        @{ui-menu-rail-entry} > .ui-button__content > .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
+            font-size: var(--ui-menu-rail-glyph);
+        }
+
+    // The current entry wears its icon's filled drawing: the FILL axis a pack's glyph reads (MECHANISMS §7); a glyph without one is unchanged.
+    @{ui-menu-rail-entry}.ui-menu-item--selected > .ui-button__content > .ui-text__icon::before {
+        --ui-icon-fill: 1;
+    }
+
+    // The label's column is the entry's width, and the label one line cut with an ellipsis (menu-engine.ts shows it whole as a tooltip).
+    @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        min-width: 0;
+    }
+
+        @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body > .ui-text__header {
+            display: flex;
+            justify-content: center;
+            width: 100%;
+        }
+
+            @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__title {
+                flex: 0 1 auto;
+                text-align: center;
+            }
+
+        // No room for a second line under a short label.
+        @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body > .ui-text__description {
+            display: none;
+        }
+
+    // A rail's glyph is larger than a row's, its corner further from the middle: a count starts a quarter rem over the glyph's top and
+    // half a rem inside its end, a dot on its top, a quarter inside.
+    @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge {
+        inset-block-start: calc(var(--ui-menu-rail-glyph-top) - 0.25rem);
+        inset-inline-start: calc(50% + var(--ui-menu-rail-glyph) / 2 - 0.5rem);
+    }
+
+    @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon]) {
+        inset-block-start: var(--ui-menu-rail-glyph-top);
+        inset-inline-start: calc(50% + var(--ui-menu-rail-glyph) / 2 - 0.25rem);
+    }
+
+    // A small rail's label leaves the eye but not a screen reader, and is the entry's tooltip (menu-engine.ts), as a folded menu's title.
+    .ui-menu--rail.ui-menu--small > .ui-menu__host > .ui-menu__item > .ui-menu-item > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__title {
+        .ui-visually-hidden();
+    }
+
+    // A select's value has no room under the label either.
+    @{ui-menu-rail-entry} > .ui-menu-item__value {
+        display: none;
+    }

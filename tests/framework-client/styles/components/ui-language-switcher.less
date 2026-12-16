@@ -1,0 +1,78 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/popup.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/text.less";
+
+// One press wearing .ui-button's look; the padding lands on the press, not the root, so the list inside the root is not padded.
+.ui-language-switcher {
+    .ui-responsive-property(padding, --ui-padding, 0);
+    align-items: stretch;
+}
+
+// One language offers nothing to switch to, and the renderer draws nothing inside.
+.ui-language-switcher--single {
+    display: none;
+}
+
+    .ui-language-switcher__trigger {
+        .ui-bare-button();
+        display: inline-flex;
+        flex: 1 1 auto;
+        align-items: center;
+        justify-content: center;
+        gap: @ui-space-1;
+        min-width: 0;
+        min-height: 0;
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-3);
+        border-radius: inherit;
+        corner-shape: inherit;
+        .ui-interactive-base();
+    }
+
+    .ui-button--small.ui-language-switcher .ui-language-switcher__trigger {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-2);
+    }
+
+    .ui-button--large.ui-language-switcher .ui-language-switcher__trigger {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem @ui-space-4);
+    }
+
+    // Every language's words stacked in one cell, one shown: as wide as the widest, so a switch moves nothing beside it; narrow, it gives way first.
+    .ui-language-switcher__label {
+        .ui-stacked-choice-label(~".ui-language-switcher__label-text"; ~".ui-language-switcher__label-text--current");
+    }
+
+        .ui-language-switcher__label-text {
+            justify-self: center;
+        }
+
+    // No glyph named, no room taken: the icon is the author's to add.
+    .ui-language-switcher__icon:not([data-ui-icon]) {
+        display: none;
+    }
+
+// The page's language among the choices: a checked radio entry of the button's menu, a selected option of the field's listbox.
+@ui-language-chosen: ~":is([aria-checked='true'], [aria-selected='true'])";
+
+// The list: the context menu's surface, shown while the switcher is open and placed by language-switcher-engine.ts.
+.ui-language-switcher__menu {
+    .ui-popup-list();
+    .ui-entry-list();
+    text-align: start;
+    cursor: default;
+    // The pointer moves the current language (language-switcher-engine.ts), so it stays quiet while a key holds another.
+    .ui-entry-quiet(~"> .ui-language-switcher__choice"; ~""; @ui-language-chosen);
+}
+
+.ui-language-switcher--open > .ui-language-switcher__menu {
+    .ui-popup-open(flex);
+}
+
+    // A language as a menu's entry; the list's own height, not the root's MinHeight, which is the button's.
+    .ui-language-switcher__choice {
+        .ui-choice-entry(@ui-language-chosen);
+        text-align: start;
+    }

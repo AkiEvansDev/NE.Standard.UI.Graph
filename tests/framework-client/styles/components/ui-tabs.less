@@ -1,0 +1,186 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/glyph-edge.less";
+@import "../mixins/interactive.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/tabs.less";
+
+.ui-tabs {
+    .ui-selected-scope();
+
+    display: flex;
+    flex-direction: column;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+// The strip's rule is the track the selected caption's underline sits on, so the two read as one line.
+.ui-tabs__strip {
+    .ui-tab-strip();
+    flex: 0 0 auto;
+}
+
+// With actions at its end (AddAction, AddTabAction) a band holds the strip and the actions and carries the rule: the captions keep
+// the room the actions leave, their "…" at the strip's own end, clear of them.
+.ui-tabs__band {
+    .ui-tab-strip();
+    flex: 0 0 auto;
+}
+
+    .ui-tabs__band > .ui-tabs__strip {
+        flex: 1 1 auto;
+        min-width: 0;
+        border-bottom: 0;
+    }
+
+// Sized to the captions and on their line, in a field's actions' look (mixins/field.less); a tab's own group lays its buttons out
+// as the bar's own (display: contents) and is hidden with its page.
+.ui-tabs__actions {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: @ui-list-entry-gap;
+    min-width: 0;
+    max-width: 100%;
+    margin-inline-start: @ui-space-2;
+}
+
+    .ui-tabs__actions[hidden] {
+        display: none;
+    }
+
+    .ui-tabs__tab-actions {
+        display: contents;
+    }
+
+    .ui-tabs__tab-actions[hidden] {
+        display: none;
+    }
+
+    // The last quiet icon action stands its glyph on the band's end (mixins/glyph-edge.less), its box a field action's small one at any
+    // size, so it hangs past by what that box leaves round the glyph.
+    .ui-tabs__actions > @{ui-glyph-hung},
+    .ui-tabs__actions > .ui-tabs__tab-actions > @{ui-glyph-hung},
+    .ui-tabs__actions > .ui-flyout > .ui-flyout__anchor > @{ui-glyph-hung},
+    .ui-tabs__actions > .ui-tabs__tab-actions > .ui-flyout > .ui-flyout__anchor > @{ui-glyph-hung} {
+        --ui-glyph-box: @ui-button-height-sm;
+    }
+
+.ui-tabs__pages {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-height: 0;
+}
+
+// A page is a placement host (ui-container.less), placed like a card's content; the air under the strip is the page's own.
+.ui-tabs__page {
+    .ui-placement-host();
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    padding-top: @ui-space-3;
+}
+
+    // Needed because the class rule above outranks the UA's bare `[hidden]` rule at specificity 0,0,1.
+    .ui-tabs__page[hidden] {
+        display: none;
+    }
+
+// A caption keeps its width rather than squeezing to an ellipsis: one past the strip's room is hidden, and the "…" control lists it.
+.ui-tabs__strip > .ui-tab-caption {
+    flex-shrink: 0;
+}
+
+// Without the "…" list the captions wrap onto the next line instead, the actions on the first.
+.ui-tabs--no-overflow > .ui-tabs__strip,
+.ui-tabs--no-overflow > .ui-tabs__band > .ui-tabs__strip {
+    flex-wrap: wrap;
+}
+
+.ui-tabs--no-overflow > .ui-tabs__band > .ui-tabs__actions {
+    align-self: flex-start;
+    min-height: @ui-list-row-height;
+}
+
+// When a narrow container cannot fit even the kept caption and "…" beside trailing actions, the strip takes the full row with its own rule
+// and the actions drop flush-right below it rather than colliding with the captions.
+.ui-tabs--actions-wrapped > .ui-tabs__band {
+    flex-wrap: wrap;
+    border-bottom: 0;
+}
+
+    .ui-tabs--actions-wrapped > .ui-tabs__band > .ui-tabs__strip {
+        flex-basis: 100%;
+        border-bottom: @ui-tab-rule-width solid var(--ui-color-border);
+    }
+
+    .ui-tabs--actions-wrapped > .ui-tabs__band > .ui-tabs__actions {
+        margin-inline-start: auto;
+        margin-top: @ui-space-2;
+    }
+
+.ui-tabs__strip > .ui-tab-caption--overflowed {
+    display: none;
+}
+
+// A caption is a label with an underline, not a filled control: it wears .ui-button for hover/disabled/focus and takes the fill back off.
+.ui-tab-caption {
+    .ui-tab-caption-box();
+    // overflow: visible, since the underline is drawn outside the caption's box; the renderer writes no inline Overflow for a caption.
+    overflow: visible;
+    // No bottom border: the mark is placed from the padding edge, and a border would lift it a pixel above the strip's rule.
+    .ui-responsive-property(border-width, --ui-border-thickness, 1px 1px 0);
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"var(--ui-radius-row) var(--ui-radius-row) 0 0");
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(padding, --ui-padding, calc(@ui-space-1 - 1px) @ui-space-3 @ui-space-1);
+}
+
+// Not :where(): needs to outrank .ui-button's one-class on-surface color, which a zero-specificity rule can't.
+.ui-tab-caption:not(.ui-tab-caption--selected) {
+    .ui-tab-caption-rest-ink();
+}
+
+    .ui-tab-caption::after {
+        .ui-tab-caption-mark();
+    }
+
+// A caption reacts by changing text and line, never by filling: reveal-hover would put a block behind it.
+.ui-tab-caption {
+    .ui-reveal-hover-off({
+        .ui-tab-caption-hover-ink();
+    });
+}
+
+    // Excluded rather than out-ranked, which would beat the selected rule below; the button family's guard quiets a loading caption.
+    @media @{ui-can-hover} {
+        .ui-tab-caption@{ui-button-live}:not(.ui-tab-caption--selected):hover::after {
+            .ui-tab-caption-hover-mark();
+        }
+    }
+
+// Restated inside reveal-hover-off at the ghost button's hover specificity, or a set ground vanished on hover.
+.ui-tab-caption--selected {
+    .ui-selected-ground(transparent);
+    .ui-tab-caption-selected-ink();
+
+    .ui-reveal-hover-off({
+        .ui-selected-ground(transparent);
+        .ui-tab-caption-selected-ink();
+    });
+}
+
+    // The caption's text body wears TitleType and re-declares the weight over the caption's; it is said again where the words are.
+    .ui-tab-caption--selected .ui-text {
+        font-weight: var(--ui-selected-font-weight, @ui-chosen-weight);
+    }
+
+    .ui-tab-caption .ui-text__title[data-ui-caption-text]::after {
+        .ui-tab-caption-reserve();
+    }
+
+    // Keeps its own line under the pointer, since the hover rule above excludes selected captions outright.
+    .ui-tab-caption--selected::after {
+        .ui-tab-caption-selected-mark();
+    }

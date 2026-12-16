@@ -64,5 +64,6 @@ public sealed class GraphAppStartup : UIStartupBase
         _ = application.Route<ResourcesView, ResourcesController>(GraphDemoView.ResourcesRoute);
         _ = application.Route<BuildsView, BuildsController>(GraphDemoView.BuildsRoute);
         _ = application.Route<GraphView, DependenciesController>(GraphDemoView.GraphRoute);
+        _ = application.Route<ConstructorView, ConstructorController>(GraphDemoView.ConstructorRoute);
     }
 }

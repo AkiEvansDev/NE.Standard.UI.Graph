@@ -1,0 +1,78 @@
+@import "./tokens.less";
+@import "../mixins/loading-ring.less";
+
+// Pinned side columns sit in normal flow; giving them a positioning context at zero specificity keeps `position: fixed` on overlay drawers untouched.
+:where([data-ui-region][data-ui-surface-loading]) {
+    position: relative;
+}
+
+// Top-center three-dot wave shared by dialogs, side drawers, and flyouts. Out of flow so grid/flex surfaces never shift or add a gap track,
+// and animated exclusively via `transform` and `opacity` so main-thread hydration never repaints the indicator.
+.ui-surface-loader {
+    position: absolute;
+    top: calc(0.375rem + var(--ui-surface-loader-y, 0px));
+    left: 50%;
+    z-index: 4;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    height: 1rem;
+    padding: 0 0.375rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ui-ground, var(--ui-color-surface)) 88%, transparent);
+    color: var(--ui-color-primary);
+    translate: -50% 0;
+    pointer-events: none;
+}
+
+.ui-surface-loader__dot {
+    width: 0.25rem;
+    height: 0.25rem;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0.36;
+    animation: ui-surface-dot-wave @ui-loading-dots-wave ease-in-out infinite;
+
+    &:nth-child(2) {
+        animation-delay: 160ms;
+    }
+
+    &:nth-child(3) {
+        animation-delay: 320ms;
+    }
+}
+
+@keyframes ui-surface-dot-wave {
+    0%,
+    80%,
+    100% {
+        transform: translateY(0);
+        opacity: 0.36;
+    }
+
+    30% {
+        transform: translateY(-0.1875rem);
+        opacity: 1;
+    }
+}
+
+// `Fresh` mode hides stale reused fields while keeping the panel's natural dimensions intact until new values settle.
+[data-ui-surface-loading="fresh"] > :not(.ui-surface-loader, .ui-sheet__handle, .ui-sheet__back) {
+    opacity: 0;
+    pointer-events: none;
+}
+
+[data-ui-surface-reveal] > :not(.ui-surface-loader, .ui-sheet__handle, .ui-sheet__back) {
+    animation: ui-surface-fresh-in 120ms ease-out;
+}
+
+@keyframes ui-surface-fresh-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}

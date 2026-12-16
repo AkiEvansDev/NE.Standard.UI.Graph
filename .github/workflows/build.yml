@@ -1,7 +1,7 @@
-# Runs in every public mirror, the framework's and each package's, copied there as its build.yml by sync.sh. Tests live in the
-# private repository and are not mirrored, so this proves that the sources compile and are formatted - and that what builds
-# against the published packages (a demo; a package against the framework) restores them. That second half is the useful
-# one: it is a real test of what is on the feed.
+# Runs in every public mirror, the framework's and each package's, copied there as its build.yml by sync.sh. Each slice's own
+# TypeScript and .NET tests travel with its mirror, so this proves that the sources compile and are formatted, that what builds
+# against the published packages (a demo; a package and its tests against the framework) restores them from the feed, and that
+# the slice's client and .NET test suites pass against those published packages.
 name: Build
 
 on:
@@ -70,3 +70,6 @@ jobs:
       # things a second time.
       - name: Build
         run: dotnet build --no-restore --configuration Release
+
+      - name: Test
+        run: dotnet test --no-build --configuration Release

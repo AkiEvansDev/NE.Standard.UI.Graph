@@ -1,0 +1,35 @@
+@import "../core/tokens.less";
+@import "../mixins/color.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/text.less";
+
+// An anchor around the shared text body; the body sits in __content, since on the anchor its inherit default would overwrite the link hue.
+.ui-link {
+    display: inline-flex;
+    align-items: center;
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+    border-radius: var(--ui-radius-button);
+    corner-shape: @ui-corner-shape;
+    text-decoration: none;
+    cursor: pointer;
+    transition: @ui-root-transition, filter @ui-motion-fast @ui-motion-ease;
+}
+
+:where(.ui-link) {
+    color: @ui-link-ink;
+}
+
+@media @{ui-can-hover} {
+    .ui-link@{ui-button-live}:hover {
+        .ui-brighten-hover();
+    }
+}
+
+.ui-link__content {
+    min-width: 0;
+    max-width: 100%;
+}
+
+// Underlined on hover, the word only.
+.ui-link-underline(~".ui-link");

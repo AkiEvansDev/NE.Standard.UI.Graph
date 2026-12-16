@@ -1,0 +1,307 @@
+@import "./tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/elevation.less";
+@import "../mixins/dialog.less";
+@import "../mixins/side-drawers.less";
+@import (reference) "./runtime.less";
+
+// UIViewOptions.SideDrawers: below the width the view names the sides slide over the content from their edges, opened by header
+// buttons; a left side that is a rail alone (WebViewRenderer marks it) is a bar along the page's bottom instead, unless the view keeps
+// it a drawer (UIViewOptions.RailBottomBar), where its rail is drawn as a list (menu-group-engine.ts). From the extra-large breakpoint up a
+// pinned side stands in its column (side-drawer-engine.ts); the bands are mixins/side-drawers.less's.
+
+@ui-drawer-width: 20rem;
+
+.ui-shell__drawer-toggle,
+.ui-shell__drawer-backdrop {
+    display: none;
+}
+
+// The shell's button for a drawer, shown in the bands where its side is one.
+.ui-shell__drawer-toggle {
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: @ui-space-2 0 0 @ui-space-2;
+    border: 0;
+    border-radius: var(--ui-radius-button);
+    corner-shape: @ui-corner-shape;
+    background: none;
+    color: var(--ui-color-on-background);
+    touch-action: manipulation;
+    cursor: pointer;
+    .ui-reveal-hover();
+}
+
+    .ui-shell__drawer-toggle::before {
+        .ui-burger-glyph(@ui-glyph-md);
+    }
+
+    .ui-shell__drawer-toggle[data-ui-drawer-toggle="right-side"] {
+        margin: @ui-space-2 @ui-space-2 0 0;
+    }
+
+// The button's middle stands on the page header's row-1 line: UIPage.Header's 32 px phone controls sit at 10 px top padding
+// (middle 26 -> 8 px top margin for the 36 px button), and from md the 36 px Display line sits at 20 px top padding (middle 38 -> 20 px).
+@media (min-width: @ui-breakpoint-md) {
+    .ui-shell__drawer-toggle,
+    .ui-shell__drawer-toggle[data-ui-drawer-toggle="right-side"] {
+        margin-top: 1.125rem;
+    }
+}
+
+// A pin shows only where pinning means something: from the extra-large breakpoint up, where its side is a drawer or pinned, and never for
+// a left side that is the bottom bar, which stands as a bar whatever is pinned. Over the author's Visibility, as a page's own drawer
+// button is hidden where its side is none.
+@media (max-width: (@ui-breakpoint-xl - 0.02px)) {
+    [data-ui-drawer-pin] {
+        display: none !important;
+    }
+}
+
+[data-ui-root][data-ui-left-bar] [data-ui-drawer-pin="left-side"] {
+    display: none !important;
+}
+
+// A pin held down keeps the hover's light wash, laid over whatever ground its look gives it, and a pack's glyph its filled drawing
+// (the FILL axis, MECHANISMS §7); an icon of the author's own for pinned is an interaction on the button's Pressed.
+[data-ui-drawer-pin][aria-pressed="true"] {
+    background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+
+    .ui-text__icon::before {
+        --ui-icon-fill: 1;
+    }
+}
+
+.ui-side-drawer-bands({
+    // A page's own button for a drawer (ButtonComponent.OpensDrawer) shows only where its side is one, as the shell's own does: not
+    // where the sides are columns, nor beside a left side that is the bottom bar (the shell marks the root) — it would open nothing;
+    // a pin not where the sides are columns.
+    @{ui-columns} [data-ui-id][data-ui-drawer-toggle],
+    @{ui-columns} [data-ui-drawer-pin],
+    @{ui-drawers}[data-ui-left-bar] [data-ui-id][data-ui-drawer-toggle="left-side"] {
+        display: none !important;
+    }
+
+    // Nor beside a pinned side, where a pin holds: below the extra-large breakpoint a pinned side is a drawer still, opened by that button.
+    & when (@ui-pins-hold) {
+        @{ui-drawers}[data-ui-pinned-left-side] [data-ui-id][data-ui-drawer-toggle="left-side"],
+        @{ui-drawers}[data-ui-pinned-right-side] [data-ui-id][data-ui-drawer-toggle="right-side"] {
+            display: none !important;
+        }
+    }
+
+    // The bar's exception at no weight (`:where`): an open drawer's rule below must still outweigh these closed ones. A side out of
+    // the flow leaves its grid column empty, and an empty `auto` column no width, so the header, the content and the footer take the
+    // page's width whatever the shell's layout gave the sides — and a pinned side, in the flow, its column back.
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"]:where(:not([data-ui-bottom-bar])),
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] {
+        position: fixed;
+        top: 0;
+        bottom: env(safe-area-inset-bottom, 0px);
+        z-index: @ui-z-drawer;
+        width: min(@ui-drawer-width, 85vw);
+        overflow: auto;
+        padding-top: env(safe-area-inset-top, 0px);
+        border-bottom: 1px solid var(--ui-color-border);
+        background: var(--ui-color-surface);
+        --ui-surface-fill: var(--ui-color-surface);
+        --ui-ground: var(--ui-color-surface);
+        .ui-popup-ground-lifted(var(--ui-color-surface));
+        .ui-elevation-3();
+        visibility: hidden;
+        contain: layout style;
+        // The dialog's sheet's tempo, for the same motion: a panel entering from an edge.
+        transition: transform @ui-motion-normal @ui-motion-exit, visibility 0s linear @ui-motion-normal;
+
+        // Closed descendants must not spawn 200 ms discrete visibility animations when the drawer settles off-screen.
+        [data-ui-id] {
+            transition: none;
+        }
+    }
+
+    // A side whose root names its width (marked by the render) keeps it slid out, as its column gives it pinned, under the same cap: a drawer of the shell's
+    // own width beside a pinned side of the author's jumped on every pin.
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"][data-ui-side-sized]:where(:not([data-ui-bottom-bar])),
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"][data-ui-side-sized] {
+        width: fit-content;
+        max-width: 85vw;
+    }
+
+    // Out of the root, a drawer keeps clear of the phone's cut-out on its side and stops on a bottom hairline over the system bar.
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"]:where(:not([data-ui-bottom-bar])) {
+        left: 0;
+        padding-left: env(safe-area-inset-left, 0px);
+        transform: translateX(-100%);
+    }
+
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] {
+        right: 0;
+        padding-right: env(safe-area-inset-right, 0px);
+        transform: translateX(100%);
+    }
+
+    @{ui-drawers}@{ui-drawers-left}[data-ui-drawer-open="left-side"] > [data-ui-region="left-side"],
+    @{ui-drawers}@{ui-drawers-right}[data-ui-drawer-open="right-side"] > [data-ui-region="right-side"] {
+        visibility: visible;
+        transform: none;
+        transition: transform @ui-motion-normal @ui-motion-enter;
+
+        [data-ui-id] {
+            transition: @ui-root-transition;
+        }
+    }
+
+    // A pinned side is the drawer standing in its column: its fill kept, its shadow a hairline on the edge facing the page, so on a
+    // light page whose ground is close to the fill it still reads as a panel. A side that is a column by width alone stays the
+    // author's. A side's root drawing an edge of its own there doubles it: no `:has()` may look (DECISIONS), so the author draws it
+    // only in the tiers where the side is a column by width.
+    & when (@ui-pins-hold) {
+        @{ui-drawers}[data-ui-pinned-left-side] > [data-ui-region="left-side"]:where(:not([data-ui-bottom-bar])) {
+            background: var(--ui-color-surface);
+            --ui-surface-fill: var(--ui-color-surface);
+            --ui-ground: var(--ui-color-surface);
+            .ui-popup-ground-lifted(var(--ui-color-surface));
+            border-right: 1px solid var(--ui-color-border);
+        }
+
+        @{ui-drawers}[data-ui-pinned-right-side] > [data-ui-region="right-side"] {
+            background: var(--ui-color-surface);
+            --ui-surface-fill: var(--ui-color-surface);
+            --ui-ground: var(--ui-color-surface);
+            .ui-popup-ground-lifted(var(--ui-color-surface));
+            border-left: 1px solid var(--ui-color-border);
+        }
+    }
+
+    // A row of the page's own after the footer, so the content's end and the footer scroll clear of the bar rather than under it;
+    // it stands at the viewport's bottom meanwhile, as a sticky header at its top, on the page's own ground (the rail's Surface
+    // over it), across every column. Its boxes around the rail step aside: their room and ground were the column's, and the bar is the
+    // rail's alone (the bar holds nothing else, WebViewRenderer.IsRailAlone). Its top hairline is the rail's too (ui-menu.less), so the
+    // current entry's line can lie over it.
+    @{ui-drawers} > [data-ui-region="left-side"][data-ui-bottom-bar] {
+        position: sticky;
+        bottom: 0;
+        z-index: @ui-z-band;
+        grid-column: 1 / -1;
+        grid-row: 4;
+        overflow: visible;
+        scrollbar-gutter: auto;
+        .ui-root-ground();
+    }
+
+        @{ui-drawers} > [data-ui-bottom-bar] [data-ui-id]:not(.ui-menu--rail, .ui-menu--rail *) {
+            display: contents;
+        }
+
+    // While the on-screen keyboard is up (screen-keyboard.ts) the bar steps aside: standing on the keyboard's edge, it took a
+    // row from what is being written and offered nothing a reader typing would reach for.
+    :root[data-ui-keyboard-up] @{ui-drawers} > [data-ui-region="left-side"][data-ui-bottom-bar] {
+        display: none;
+    }
+
+    // The band that carries the buttons (WebViewRenderer names their sides on it) lays them in a row with what it holds: the left one
+    // before it, the right one after.
+    @{ui-drawers} > [data-ui-region][data-ui-drawer-toggles] {
+        flex-direction: row;
+        align-items: flex-start;
+    }
+
+        @{ui-drawers} > [data-ui-region][data-ui-drawer-toggles] > [data-ui-id] {
+            flex: 1 1 auto;
+            min-width: 0;
+        }
+
+        @{ui-drawers}@{ui-drawers-left} .ui-shell__drawer-toggle[data-ui-drawer-toggle="left-side"],
+        @{ui-drawers}@{ui-drawers-right} .ui-shell__drawer-toggle[data-ui-drawer-toggle="right-side"] {
+            display: flex;
+        }
+
+        // What stands beside a button starts a step after it, whatever room its own padding keeps on that edge: the page's padding,
+        // which lines a header up with the page under it, beside the button only pushed the name away from it.
+        @{ui-drawers}@{ui-drawers-left} > [data-ui-region][data-ui-drawer-toggles~="left-side"] > [data-ui-id] {
+            padding-inline-start: @ui-space-2;
+        }
+
+        @{ui-drawers}@{ui-drawers-right} > [data-ui-region][data-ui-drawer-toggles~="right-side"] > [data-ui-id] {
+            padding-inline-end: @ui-space-2;
+        }
+
+        // Beside a drawer's button no action hangs past the band's edge (ui-button.less): the edge is the step after the button, not
+        // the content's, and a hung box would stand on the button.
+        @{ui-drawers}@{ui-drawers-left} > [data-ui-region][data-ui-drawer-toggles~="left-side"] > [data-ui-id] > .ui-stack-panel--glyph-start {
+            --ui-glyph-hang-start: 0;
+        }
+
+        @{ui-drawers}@{ui-drawers-right} > [data-ui-region][data-ui-drawer-toggles~="right-side"] > [data-ui-id] > .ui-stack-panel--glyph-end {
+            --ui-glyph-hang-end: 0;
+        }
+
+    // A side's own switch puts its drawer away (side-drawer-engine.ts), and takes the place and the size of the button that opened
+    // it (the engine measures them) at the edge the drawer came from (ui-collapsible.less puts it there), and what shares
+    // its row follows it: one button stays put as the drawer comes and goes. Read only here, so a side standing in its column again
+    // leaves the place unread.
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"] [data-ui-drawer-switch],
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] [data-ui-drawer-switch] {
+        width: var(--ui-drawer-switch-width);
+        height: var(--ui-drawer-switch-height);
+    }
+
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"] [data-ui-drawer-switch] {
+        margin-left: var(--ui-drawer-switch-x);
+    }
+
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] [data-ui-drawer-switch] {
+        margin-right: calc(-1 * var(--ui-drawer-switch-x));
+    }
+
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"] [data-ui-drawer-switch-row],
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] [data-ui-drawer-switch-row] {
+        margin-top: var(--ui-drawer-switch-y);
+    }
+});
+
+// Scopes GPU layer promotion to the active drawer slide and suppresses inherited `visibility` transition storms on descendants.
+[data-ui-region][data-ui-drawer-moving] {
+    will-change: transform;
+
+    [data-ui-id] {
+        transition: none !important;
+    }
+}
+
+// What an open drawer dims the page under, and a press on it closes the drawer; it fades in and out with the drawer's slide, and
+// `display` holds until the fade out ends. A modeless side's drawer (UIViewOptions.LeftDrawerModal) has none: the page beside it
+// stays as it is and takes its presses.
+.ui-shell__drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: @ui-z-drawer-veil;
+    .ui-dialog-veil();
+    touch-action: manipulation;
+    opacity: 0;
+    transition: opacity @ui-motion-normal @ui-motion-exit, display @ui-motion-normal allow-discrete;
+}
+
+    // The pointer goes at once, so a press meant for the page is not taken by a backdrop still fading.
+    [data-ui-root]:not([data-ui-drawer-open]) > .ui-shell__drawer-backdrop {
+        display: none;
+        pointer-events: none;
+    }
+
+    [data-ui-root][data-ui-drawer-open="left-side"]:not([data-ui-drawer-modeless~="left-side"]) > .ui-shell__drawer-backdrop,
+    [data-ui-root][data-ui-drawer-open="right-side"]:not([data-ui-drawer-modeless~="right-side"]) > .ui-shell__drawer-backdrop {
+        display: block;
+        opacity: 1;
+        transition: opacity @ui-motion-normal @ui-motion-enter;
+    }
+
+// Where the fade in starts, since the backdrop arrives from display: none and has no style of its own to fade from.
+@starting-style {
+    [data-ui-root][data-ui-drawer-open] > .ui-shell__drawer-backdrop {
+        opacity: 0;
+    }
+}

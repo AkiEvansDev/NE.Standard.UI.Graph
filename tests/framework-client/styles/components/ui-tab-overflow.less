@@ -1,0 +1,71 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/popup.less";
+@import "../mixins/selected.less";
+@import "../mixins/text.less";
+
+// The "…" at the end of a tab strip: hidden until the strip's engine hides captions for want of room, then a square ghost control.
+.ui-tab-overflow {
+    .ui-ellipsis-glyph();
+    display: none;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: @ui-list-row-height;
+    min-width: 0;
+    min-height: 0;
+    height: @ui-list-row-height;
+    padding: 0;
+    color: @ui-text-muted;
+}
+
+.ui-tabs--overflowing > .ui-tabs__strip > .ui-tab-overflow,
+.ui-tabs--overflowing > .ui-tabs__band > .ui-tabs__strip > .ui-tab-overflow,
+.ui-tabs-view--overflowing > .ui-tab-overflow {
+    display: inline-flex;
+}
+
+// At the strip's end in both strips, as a TabsView's stands: right after the last caption it moved with the captions' widths.
+.ui-tabs__strip > .ui-tab-overflow {
+    margin-inline-start: auto;
+}
+
+// The list behind it: every tab, the current one in the caption's weight; above the field popups, like a context menu.
+.ui-tab-overflow__menu {
+    .ui-popup-list();
+    .ui-entry-list();
+    max-width: 20rem;
+}
+
+.ui-tab-overflow__menu--open {
+    .ui-popup-open(flex);
+}
+
+.ui-tab-overflow__entry {
+    justify-content: flex-start;
+    border-radius: @ui-list-entry-radius;
+    corner-shape: @ui-corner-shape;
+    min-height: @ui-list-row-height;
+    padding: @ui-space-1 @ui-space-2;
+    text-align: start;
+    .ui-text-nowrap();
+}
+
+.ui-tab-overflow__entry--current {
+    .ui-selected-ground();
+    .ui-selected-ink(@weight: @ui-chosen-weight);
+    .ui-reveal-hover-off({
+        .ui-selected-ground();
+        .ui-selected-ink(@weight: @ui-chosen-weight);
+    });
+}
+
+// The entry the arrows reached, lit only while a key put it there; a resting pointer's entry stays quiet (strip-overflow.ts).
+.ui-tab-overflow__entry@{ui-button-live} {
+    .ui-entry-keyboard();
+}
+
+.ui-tab-overflow__menu {
+    .ui-entry-quiet(~"> .ui-tab-overflow__entry"; @ui-button-live);
+}

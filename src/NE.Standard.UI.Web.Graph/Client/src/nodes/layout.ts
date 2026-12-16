@@ -62,17 +62,19 @@ export function arrange(document: GraphDocument, options: ArrangeOptions): Map<s
     }
 
     const rowGap = options.rowGap ?? 32;
+    const gridSize = (options.gridSize ?? 0) > 0 ? options.gridSize! : 0;
     const positions = layered(nodes, edges, {
         direction: "right",
         layerGap: columnGap,
         layerGaps: layers => gapsAfter(wires, layers, columnGap),
         nodeGap: rowGap,
+        layerStep: gridSize,
         originX: selection ? originX : 0,
         originY: selection ? originY : 0
     }).positions;
 
-    if ((options.gridSize ?? 0) > 0)
-        placeOnGrid(positions, nodes, edges, options.gridSize!, rowGap);
+    if (gridSize > 0)
+        placeOnGrid(positions, nodes, edges, gridSize, rowGap);
 
     return positions;
 }

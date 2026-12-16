@@ -1,0 +1,137 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/drag-bar.less";
+@import "../mixins/responsive.less";
+
+.ui-text-area {
+    // Same header/row/message shell as .ui-text-input, with a resizable multi-line field.
+    .ui-input-root();
+}
+
+// A <textarea> holds its own text, so it wears .ui-field-box for its ground and states instead of a row.
+.ui-text-area__field {
+    // What the field adds to its lines, for a growing area's bounds below (`2 * 5px` padding + borders = `32px` 1-row box).
+    --ui-text-area-chrome: calc(0.625rem + 2 * var(--ui-border-width, 1px));
+    width: 100%;
+    max-width: 100%;
+    min-height: @ui-control-height;
+    padding: 0.3125rem @ui-space-3;
+    // At least the overlay bar's room, which its words wrap before (core/scrollbar.less).
+    padding-inline-end: max(@ui-space-3, var(--ui-scroll-room-y));
+    font: inherit;
+}
+
+// The corner a reader drags the area larger by wears the dots a Graph node's corner does, in a dragged handle's inks; the browser's
+// own where it draws no styled resizer (Firefox) and in forced colours, which would drop the gradients.
+@media (forced-colors: none) {
+    .ui-text-area__field::-webkit-resizer {
+        .ui-resize-dots(var(--ui-color-border); 3px);
+    }
+
+    @media @{ui-can-hover} {
+        .ui-text-area__field:hover::-webkit-resizer {
+            .ui-resize-dots(@ui-scroll-ink; 3px);
+        }
+    }
+}
+
+// With the author's buttons, the box is a wrapper: the text in a lane of its own that scrolls, the buttons at its ends on the bottom
+// line, outside that scroll. The box's padding and the text's own add up to the bare field's, so both stand as tall for their rows;
+// one row stands as tall as a text input's row, so a one-line composer and a text input line up.
+.ui-text-area__box {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.4em;
+    min-height: @ui-control-height;
+    padding: 0.1875rem @ui-space-3;
+}
+
+    .ui-text-area__box > .ui-text-area__field {
+        --ui-text-area-chrome: 0.25rem;
+        // From nothing, not its text's width: a field sized to its content would otherwise ask for its longest line.
+        flex: 1 1 0;
+        width: auto;
+        min-height: 0;
+        padding: 0.125rem 0;
+        padding-inline-end: var(--ui-scroll-room-y);
+    }
+
+// Each group as tall as one line of the text, so its buttons centre on the last line however many lines stand above it.
+.ui-text-area__action {
+    .ui-field-actions-box();
+    min-height: calc(1lh + 0.25rem);
+}
+
+.ui-input--underline > .ui-text-area__box > .ui-text-area__action,
+.ui-input--underline > .ui-text-area__box > .ui-text-area__below > .ui-text-area__action {
+    margin-right: 0;
+    margin-left: 0;
+}
+
+// The box's side padding and border by appearance, which the field's row keeps where the box lays its parts on the root
+// (`.ui-field-actions-below()`, ui-input.less). Its own, not `--ui-field-inset`, which a small field narrows.
+.ui-text-area {
+    --ui-text-area-inset: calc(@ui-space-3 + var(--ui-border-width, 1px));
+}
+
+.ui-text-area.ui-input--ghost {
+    --ui-text-area-inset: calc(@ui-space-2 + var(--ui-border-width, 1px));
+}
+
+.ui-text-area.ui-input--underline {
+    --ui-text-area-inset: 0px;
+}
+
+// A small area's box keeps its padding too, so its message and its note start where its words do, not at a small field's inset
+// (`.ui-field-insets()`, ui-input.less). The note stands beside the root, so it takes the value by appearance rather than inherits it.
+.ui-text-area.ui-input--small {
+    --ui-field-inset: var(--ui-text-area-inset);
+}
+
+.ui-text-area:is(.ui-input--filled, .ui-input--outline).ui-input--small + .ui-paragraph--field-note {
+    --ui-field-inset: calc(@ui-space-3 + var(--ui-border-width, 1px));
+}
+
+.ui-text-area.ui-input--ghost.ui-input--small + .ui-paragraph--field-note {
+    --ui-field-inset: calc(@ui-space-2 + var(--ui-border-width, 1px));
+}
+
+@ui-text-area-dialog-fill: ~".ui-dialog__surface > .ui-container > .ui-container > .ui-text-area:not([data-ui-align-v~='start'], [data-ui-align-v~='center'], [data-ui-align-v~='end'])";
+
+// Given an explicit height or filling a full-height dialog's cell (UIDialogs.Fill), the field or its action box fills the root's room.
+@{ui-text-area-dialog-fill}:not([data-ui-has-height]) {
+    align-self: stretch;
+    height: auto;
+}
+
+:is(.ui-text-area[data-ui-has-height], @{ui-text-area-dialog-fill}) > .ui-text-area__field:not([data-ui-text-area-grow]),
+:is(.ui-text-area[data-ui-has-height], @{ui-text-area-dialog-fill}) > .ui-text-area__box {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+:is(.ui-text-area[data-ui-has-height], @{ui-text-area-dialog-fill}) > .ui-text-area__box > .ui-text-area__field:not([data-ui-text-area-grow]) {
+    align-self: stretch;
+}
+
+@{ui-text-area-dialog-fill} > .ui-text-area__field,
+@{ui-text-area-dialog-fill} > .ui-text-area__box > .ui-text-area__field {
+    resize: none !important;
+}
+
+// A growing area follows its text from its rows to its most rows, then scrolls (text-area-grow-engine.ts sets the height where the
+// browser cannot size a field to its content). Never resized by hand: a height pulled by the reader would pin what the text follows.
+.ui-text-area__field[data-ui-text-area-grow] {
+    min-height: calc(var(--ui-text-area-rows, 3) * 1lh + var(--ui-text-area-chrome));
+    max-height: calc(var(--ui-text-area-max-rows) * 1lh + var(--ui-text-area-chrome));
+    overflow-y: auto;
+    resize: none !important;
+    field-sizing: content;
+}
+
+// Its text sizes its height alone: a root that shrinks to its content (an alignment other than Stretch) took the width of the text
+// too, so the box narrowed to its placeholder and jumped wider with each key. It fills its room instead, up to its MaxWidth, and the
+// alignment places it there; an authored Width still wins. The render marks the root with its field (`ui-text-area--grow`).
+.ui-text-area.ui-text-area--grow {
+    .ui-responsive-property(width, --ui-width, var(--ui-fill-width));
+}

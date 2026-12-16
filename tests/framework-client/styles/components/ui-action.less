@@ -1,0 +1,91 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/responsive.less";
+@import "../mixins/text.less";
+
+// A row, not a button: content fills the space, the trailing side sits at the far edge; states and variants come from .ui-button.
+.ui-action {
+    justify-content: flex-start;
+    // A button's corners, not a row's: a row of a list is square, an action is a control of its own.
+    .ui-responsive-property(border-radius, --ui-border-radius, var(--ui-radius-button));
+    gap: @ui-space-3;
+    // Re-called with this control's own defaults rather than written flat, or runtime.less's var() chain is silently swallowed.
+    .ui-responsive-property(min-height, --ui-min-height, @ui-row-height);
+    .ui-responsive-property(padding, --ui-padding, @ui-space-2 @ui-space-3);
+    text-align: start;
+}
+
+// As a menu entry: an action whose label is only a glyph stays a row, not a square.
+.ui-action[data-ui-text-icon]:not([data-ui-text-title]) {
+    aspect-ratio: auto;
+    .ui-responsive-property(padding, --ui-padding, @ui-space-2 @ui-space-3);
+}
+
+// Requires both `.ui-action` and `.ui-button--small`: a single shared class ties in specificity, leaving Size unable to move the height.
+.ui-action.ui-button--small,
+.ui-action.ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-row-height-sm);
+    .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
+}
+
+.ui-action.ui-button--large,
+.ui-action.ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-row-height-lg);
+    .ui-responsive-property(padding, --ui-padding, @ui-space-3 @ui-space-4);
+}
+
+.ui-action > .ui-button__content {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+    min-width: 0;
+}
+
+.ui-action__trailing {
+    display: inline-flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: @ui-space-2;
+    margin-left: auto;
+}
+
+:where(.ui-action__trailing) {
+    color: @ui-text-muted;
+}
+
+.ui-action__trailing-text {
+    display: none;
+    min-width: 0;
+    .ui-text-nowrap();
+    font-size: var(--ui-text-caption-font-size);
+}
+
+.ui-action[data-ui-action-text] > .ui-action__trailing > .ui-action__trailing-text {
+    display: block;
+}
+
+.ui-action__icon {
+    display: none;
+}
+
+.ui-action[data-ui-action-icon] > .ui-action__trailing > .ui-action__icon {
+    display: inline-flex;
+}
+
+    .ui-action[data-ui-action-icon] > .ui-action__trailing > .ui-action__icon::before {
+        display: block;
+    }
+
+// The library's own chevron, so the default trailing glyph needs no icon package; hidden once a real icon is named.
+.ui-action__chevron {
+    .ui-glyph-host();
+}
+
+    .ui-action__chevron::before {
+        .ui-chevron(@ui-glyph-md);
+        .ui-chevron-right();
+    }
+
+.ui-action:is([data-ui-action-icon], .ui-action--no-chevron) > .ui-action__trailing > .ui-action__chevron,
+.ui-action.ui-action--no-chevron:not([data-ui-action-text], [data-ui-action-icon]) > .ui-action__trailing {
+    display: none;
+}

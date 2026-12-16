@@ -1,0 +1,77 @@
+@import "../core/tokens.less";
+
+// Bare single-line empty text (DefaultEmptyTemplate with only a title, or a plain TextComponent): muted so it never reads as
+// a data row or cell. Left untouched once an icon, description, badge, or explicit non-default colour is authored — preserving
+// full-ink title + muted-description hierarchy (DECISIONS) and icon grid alignment.
+@ui-empty-bare-text: ~".ui-text:not([data-ui-text-description], [data-ui-text-icon], [data-ui-text-badge-icon], [data-ui-text-badge-title])";
+@ui-empty-bare-text-default-color: ~"@{ui-empty-bare-text}:is(.ui-color--on-background, .ui-color--default, :not([class*='ui-color--']))";
+// DefaultEmptyTemplate inherits UITextAlignment.Start (`.ui-text--align-start`), so only explicit End/Justify opt out of centring.
+@ui-empty-bare-text-default-align: ~"@{ui-empty-bare-text}:not(.ui-text--align-end, .ui-text--align-justify)";
+
+// A placeholder grid lets a fill-height template (UIPage.Empty) fill the box, a custom template keep its own height at the top,
+// and a bare single-line default centre vertically without `:has()`.
+.ui-empty-placeholder-box() {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: auto;
+    align-content: stretch;
+    align-items: start;
+}
+
+.ui-empty-placeholder-text(@center: true) {
+    & > @{ui-empty-bare-text-default-color} {
+        color: @ui-text-muted;
+    }
+
+    .ui-empty-placeholder-text-center() when (@center = true) {
+        & > @{ui-empty-bare-text-default-align} {
+            align-self: var(--ui-center, center);
+            text-align: center;
+
+            > .ui-text__body {
+                justify-items: center;
+            }
+        }
+    }
+
+    .ui-empty-placeholder-text-center();
+}
+
+// The empty state of every host with ShowEmptyTemplate (IEmptyStateComponent), one rule for all: called inside the host's root rule
+// with the path from its root to its items host, the columns that host keeps while empty, and whether bare single-line text centres.
+// EmptyStateRenderTests holds every such host's stylesheet to it.
+//
+// Showing its empty state (`data-ui-items-empty`, the render's and ensureEmptyState's mark), the host is a one-cell grid, as a pane's
+// cell is: the placeholder takes the host's whole box inside its padding, so a template as tall as its room (UIPage.Empty) stands in
+// its middle, a custom one of its own height at its top, and a bare single-line default in muted ink (centred where asked). An auto
+// row, not 1fr: a template taller than the box grows it, the room under it kept; a host with no height of its own stays as tall as
+// the placeholder. Across too, where rows keep the top.
+//
+// ShowEmptyTemplate off (`data-ui-no-empty` on the root, RenderEmptyStateSwitch): the host says nothing, and the root collapses
+// with it so an empty list in a stack leaves no gap or margin behind. Hidden rather than left out, so a bound flag turned on shows
+// it again; through the host alone, so a list nested in a row keeps its own.
+.ui-empty-state-host(@host; @columns: minmax(0, 1fr); @center: true) {
+    & > @{host}[data-ui-items-empty] {
+        display: grid;
+        grid-template-columns: @columns;
+        grid-auto-rows: auto;
+        align-content: stretch;
+        align-items: stretch;
+    }
+
+    // Across every track the host keeps, so a host's own columns of a later, equal rule (a key-value list's with no actions and
+    // no stretch) cannot stand it in its first.
+    & > @{host} > [data-ui-empty-placeholder] {
+        grid-column: 1 / -1;
+        .ui-empty-placeholder-box();
+        .ui-empty-placeholder-text(@center);
+    }
+
+    &[data-ui-no-empty] > @{host} > [data-ui-empty-placeholder] {
+        display: none;
+    }
+
+    &[data-ui-no-empty][data-ui-items-empty]:not([data-ui-items-no-match], [data-ui-window-pending], [data-ui-drop-target], [data-ui-tree-draggable]) {
+        display: none;
+    }
+}

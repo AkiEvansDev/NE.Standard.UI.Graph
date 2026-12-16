@@ -1,0 +1,495 @@
+@import "../mixins/color.less";
+@import "../mixins/glyph-edge.less";
+@import "../mixins/interactive.less";
+@import "../mixins/pressable.less";
+@import "../mixins/loading-ring.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/text.less";
+
+.ui-button {
+    // min-height/max-width/padding go through .ui-responsive-property, never a flat literal, or runtime.less's var() chain is swallowed.
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height);
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+    .ui-authored-border(1px; var(--ui-radius-button); transparent);
+    background-color: var(--ui-surface-color, transparent);
+    // The blur's layer on `::before`: `::after` is the loading veil (core/runtime.less).
+    .ui-surface-image(before);
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    text-decoration: none;
+    vertical-align: middle;
+    touch-action: manipulation;
+    cursor: pointer;
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, border-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease, opacity @ui-motion-fast @ui-motion-ease, filter @ui-motion-fast @ui-motion-ease, box-shadow @ui-motion-fast @ui-motion-ease;
+}
+
+.ui-button[hidden] {
+    display: none;
+}
+
+// A non-root button would inherit these from its host; a root resets them in runtime.less, this one here.
+.ui-button:not([data-ui-id]) {
+    --ui-surface-color: initial;
+    .ui-responsive-reset(--ui-max-width);
+    .ui-responsive-reset(--ui-min-height);
+    .ui-responsive-reset(--ui-padding);
+}
+
+// Small/large re-declare min-height through .ui-responsive-property with their own default, so an authored value still wins.
+.ui-button--small {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+}
+
+.ui-button--large {
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-lg);
+}
+
+// The padding by size, the label's alignment, an icon alone's gap and a busy label's fade: one rule with a split button's main part.
+.ui-pressable-body(~".ui-button");
+
+    // Matches only a label still at the default Body role; an author who sets an explicit TitleType is left alone. The button's own
+    // label alone, on the root or in a split button's main part: a descendant rule reached the entries of a split button's list,
+    // menu items of their own size.
+    .ui-button--small > .ui-button__content.ui-text-type--body,
+    .ui-button--small > .ui-split-button__main > .ui-button__content.ui-text-type--body {
+        font-size: var(--ui-text-caption-font-size);
+        line-height: var(--ui-text-caption-line-height);
+        font-weight: var(--ui-text-caption-font-weight);
+        --ui-text-glyph: @ui-glyph-sm;
+    }
+
+    .ui-button--large > .ui-button__content.ui-text-type--body,
+    .ui-button--large > .ui-split-button__main > .ui-button__content.ui-text-type--body {
+        font-size: var(--ui-text-subtitle-font-size);
+        line-height: var(--ui-text-subtitle-line-height);
+        font-weight: var(--ui-text-subtitle-font-weight);
+        --ui-text-glyph: @ui-glyph-md-lg;
+    }
+
+    // An icon with no title is a square: equal padding and aspect-ratio 1 keep the button's own radius and height, not a circle; a
+    // bordered or filled one with a badge keeps its badge inline and pads its ends to match the glyph's block inset.
+    .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem);
+        aspect-ratio: 1;
+    }
+
+    .ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem);
+    }
+
+    .ui-button@{ui-button-inline-badge} {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem 0.625rem);
+        aspect-ratio: auto;
+    }
+
+    .ui-button--small@{ui-button-inline-badge} {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-1);
+    }
+
+    .ui-button--large@{ui-button-inline-badge} {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem @ui-space-3);
+    }
+
+    // Shape Circle: a square box with a circular edge, outranking BorderRadius and zeroing default side padding so an icon centres cleanly.
+    .ui-button--circle {
+        .ui-responsive-property(padding, --ui-padding, 0);
+        aspect-ratio: 1;
+        border-radius: 50%;
+        corner-shape: round;
+    }
+
+        // Right-pointing triangular marks carry their base on the left, so shift their glyph ink 1px right inside a circle.
+        .ui-button--circle:not(.ui-loading):not([data-ui-pending])[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon:is(.ui-icon-glyph--ne-send, .ui-icon-glyph--ne-play, .ui-icon-glyph--ms-send, .ui-icon-glyph--ms-send-outlined, .ui-icon-glyph--ms-play-arrow, .ui-icon-glyph--ms-play-arrow-outlined)::before {
+            transform: translateX(0.0625em);
+        }
+
+        // A step of the icon scale by the button's size, where 1.25em of the label's type stood on half pixels (15, 17.5, 22.5);
+        // :where() keeps an authored IconSize winning.
+        :where(.ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon,
+        .ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+            font-size: @ui-glyph-md-lg;
+        }
+
+        :where(.ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon,
+        .ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+            font-size: @ui-glyph-md;
+        }
+
+        :where(.ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon,
+        .ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+            font-size: @ui-glyph-xl;
+        }
+
+    // A quiet icon button or switcher first or last on a glyph edge hangs its box past the edge by what stands between its box and
+    // what it shows, so its glyph stands on the content's edge at any size, the wash running into the padding; a flyout's anchor
+    // hangs past its flyout (no :has). Neither shrunk nor capped at its cell, so an auto column does not take the hang out of the
+    // button's own width. A band whose edge is not the content's puts it off by `--ui-glyph-hang-start` or `-end` at 0 (core/side-drawers.less).
+    @{ui-glyph-hung} {
+        --ui-glyph-box: @ui-control-height;
+        --ui-glyph-size: @ui-glyph-md-lg;
+        --ui-glyph-inset: calc((var(--ui-glyph-box) - var(--ui-glyph-size)) / 2);
+    }
+
+    @{ui-glyph-hung}.ui-button--small {
+        --ui-glyph-box: @ui-button-height-sm;
+        --ui-glyph-size: @ui-glyph-md;
+    }
+
+    @{ui-glyph-hung}.ui-button--large {
+        --ui-glyph-box: @ui-button-height-lg;
+        --ui-glyph-size: @ui-glyph-xl;
+    }
+
+    // The theme switcher's glyph is 18 px at every size (ui-theme-switcher.less).
+    @{ui-glyph-hung}.ui-theme-switcher {
+        --ui-glyph-size: @ui-glyph-md-lg;
+    }
+
+    @{ui-glyph-hung}[data-ui-icon-size="small"] {
+        --ui-glyph-size: @ui-glyph-sm;
+    }
+
+    @{ui-glyph-hung}[data-ui-icon-size="medium"] {
+        --ui-glyph-size: @ui-glyph-lg;
+    }
+
+    @{ui-glyph-hung}[data-ui-icon-size="large"] {
+        --ui-glyph-size: @ui-glyph-xl;
+    }
+
+    // The language switcher's glyph and words after its press's padding (ui-language-switcher.less).
+    @{ui-glyph-hung}.ui-language-switcher {
+        --ui-glyph-inset: @ui-space-3;
+    }
+
+    @{ui-glyph-hung}.ui-language-switcher.ui-button--small {
+        --ui-glyph-inset: @ui-space-2;
+    }
+
+    @{ui-glyph-hung}.ui-language-switcher.ui-button--large {
+        --ui-glyph-inset: @ui-space-4;
+    }
+
+    // A quiet select's words and chevron after its trigger's border and padding (ui-select.less: 6 / 8 / 12 px).
+    @{ui-glyph-hung}.ui-select--quiet {
+        --ui-glyph-inset: @ui-space-2;
+    }
+
+    @{ui-glyph-hung}.ui-select--quiet.ui-input--small {
+        --ui-glyph-inset: @ui-field-padding-sm;
+    }
+
+    @{ui-glyph-hung}.ui-select--quiet.ui-input--large {
+        --ui-glyph-inset: @ui-space-3;
+    }
+
+    // `glyph-edge.ts` stamps `data-ui-glyph-hang` onto the first/last visible quiet control (or quiet flyout anchor) of each glyph-edge
+    // band before first paint and updates it across tier crossings and DOM mutations; tripled attribute specificity outranks `.ui-field-aligned`.
+    [data-ui-glyph-hang][data-ui-glyph-hang]:is([data-ui-glyph-hang="start"], [data-ui-glyph-hang="both"]) {
+        margin-inline-start: calc(-1 * var(--ui-glyph-inset) * var(--ui-glyph-hang-start, 1));
+        flex-shrink: 0;
+        .ui-responsive-property(max-width, --ui-max-width, calc(100% + var(--ui-glyph-inset)));
+    }
+
+    [data-ui-glyph-hang][data-ui-glyph-hang]:is([data-ui-glyph-hang="end"], [data-ui-glyph-hang="both"]) {
+        .ui-glyph-hang-end();
+        flex-shrink: 0;
+        .ui-responsive-property(max-width, --ui-max-width, calc(100% + var(--ui-glyph-inset)));
+    }
+
+    // Wrapped lines inside a 0 px or 2 px glyph-edge row keep 4 px of vertical separation without changing single-line horizontal spacing.
+    .ui-stack-panel--wrap[data-ui-glyph-row] {
+        row-gap: @ui-space-1;
+    }
+
+    // Inside a 0 px or 2 px glyph-edge row, two non-quiet controls step up to an 8 px pair gap, and a framed control meeting a quiet icon
+    // button, switcher or quiet select adds the quiet control's inset so border-to-glyph separation matches glyph-to-glyph rhythm.
+    [data-ui-glyph-seam][data-ui-glyph-seam] {
+        &[data-ui-glyph-seam="pair-0"] {
+            margin-inline-start: @ui-space-2;
+        }
+
+        &[data-ui-glyph-seam="pair-2"] {
+            margin-inline-start: calc(@ui-space-2 - @ui-list-entry-gap);
+        }
+
+        &[data-ui-glyph-seam="inset"] {
+            margin-inline-start: var(--ui-glyph-inset);
+        }
+
+        &[data-ui-glyph-seam="quiet-md"] {
+            margin-inline-start: calc((@ui-control-height - @ui-glyph-md-lg) / 2);
+        }
+
+        &[data-ui-glyph-seam="quiet-sm"] {
+            margin-inline-start: calc((@ui-button-height-sm - @ui-glyph-md) / 2);
+        }
+
+        &[data-ui-glyph-seam="quiet-theme-sm"] {
+            margin-inline-start: calc((@ui-button-height-sm - @ui-glyph-md-lg) / 2);
+        }
+
+        &[data-ui-glyph-seam="quiet-lg"] {
+            margin-inline-start: calc((@ui-button-height-lg - @ui-glyph-xl) / 2);
+        }
+
+        &[data-ui-glyph-seam="quiet-theme-lg"] {
+            margin-inline-start: calc((@ui-button-height-lg - @ui-glyph-md-lg) / 2);
+        }
+
+        &[data-ui-glyph-seam="quiet-lang"] {
+            margin-inline-start: @ui-space-3;
+        }
+
+        &[data-ui-glyph-seam="quiet-lang-sm"] {
+            margin-inline-start: @ui-space-2;
+        }
+
+        &[data-ui-glyph-seam="quiet-lang-lg"] {
+            margin-inline-start: @ui-space-4;
+        }
+
+        &[data-ui-glyph-seam="quiet-select"] {
+            margin-inline-start: @ui-space-2;
+        }
+
+        &[data-ui-glyph-seam="quiet-select-sm"] {
+            margin-inline-start: @ui-field-padding-sm;
+        }
+
+        &[data-ui-glyph-seam="quiet-select-lg"] {
+            margin-inline-start: @ui-space-3;
+        }
+    }
+
+    // A panel with GlyphEdge, a horizontal row on its edge (glyph-edge.less), or an unframed layout panel holding one (`LayoutClipReachRenderer`), lets the hung box and its frame out.
+    [data-ui-id][data-ui-clip-reach="glyph"]:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]),
+    .ui-stack-panel:is(.ui-stack-panel--glyph-start, .ui-stack-panel--glyph-end)[data-ui-id],
+    :is(@{ui-glyph-start-edge}, @{ui-glyph-end-edge}) > .ui-stack-panel.ui-orientation--horizontal[data-ui-id]:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]) {
+        overflow-clip-margin: (unit(@ui-space-5) * 16px + @ui-keyboard-frame-reach);
+    }
+
+    // An icon with no title has nothing to align, so it stays centred regardless of TextAlignment.
+    .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+        justify-content: center;
+    }
+
+    .ui-button.ui-disabled,
+    .ui-button:disabled {
+        .ui-disabled-state();
+    }
+
+    // No dimming: that is what disabled looks like; the ring below signals busy, and the client refuses the press.
+    .ui-button.ui-loading {
+        cursor: progress;
+    }
+
+        // Replaces the glyph ligature with the loading ring, keeping width and label; a button with no icon takes the veil in runtime.less.
+        .ui-button.ui-loading[data-ui-text-icon] .ui-text__icon::before,
+        .ui-button[data-ui-pending][data-ui-text-icon] .ui-text__icon::before {
+            display: block;
+            .ui-glyph-loading-ring();
+        }
+
+        .ui-button.ui-loading[data-ui-text-icon]@{ui-dots-wearer} .ui-text__icon::before,
+        .ui-button[data-ui-pending][data-ui-text-icon]@{ui-dots-wearer} .ui-text__icon::before {
+            .ui-loading-dots();
+        }
+
+// No elevation on filled variants: a control sitting on a surface does not cast a shadow here; cards, dialogs and popups still do.
+.ui-button--primary {
+    .ui-filled-ground(var(--ui-surface-color, var(--ui-color-primary)); var(--ui-color-on-primary); background-color);
+}
+
+.ui-button--accent {
+    .ui-filled-ground(var(--ui-surface-color, var(--ui-color-accent)); var(--ui-color-on-accent); background-color);
+}
+
+.ui-button--danger {
+    .ui-filled-ground(var(--ui-surface-color, var(--ui-color-danger)); var(--ui-color-on-danger); background-color);
+}
+
+// The variants with no ground of their own write in the ink of the one they stand on: the page's, or a filled ground's on-colour.
+.ui-button--outline {
+    border-color: @ui-outline-edge;
+    background-color: var(--ui-surface-color, transparent);
+    color: @ui-text-ink;
+}
+
+// Icon-only non-filled buttons rest in 1st-degree muted ink and step up to 2nd-degree ink on hover/focus; titled buttons wear full ink.
+.ui-button--ghost {
+    background-color: var(--ui-surface-color, transparent);
+    color: @ui-text-ink;
+}
+
+// The only variant that paints without tinting; the ground a row of destinations stands on.
+.ui-button--surface {
+    background-color: var(--ui-surface-color, @ui-button-surface-ground);
+    color: var(--ui-color-on-surface);
+}
+
+.ui-button--surface:is(.ui-disabled, :disabled) {
+    --ui-button-surface-share: 20%;
+}
+
+:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)[data-ui-text-icon]:not([data-ui-text-title]) {
+    color: @ui-text-muted;
+}
+
+.ui-button--link {
+    border-color: transparent;
+    background-color: var(--ui-surface-color, transparent);
+    color: @ui-link-ink;
+    // Its own hue at the theme's wash shares, not the neutral wash: a link is a word in the brand colour, and a neutral film reads as a ghost.
+    --ui-wash-hover: color-mix(in srgb, @ui-link-ink var(--ui-wash-hover-share), transparent);
+    --ui-wash-active: color-mix(in srgb, @ui-link-ink var(--ui-wash-active-share), transparent);
+}
+
+    // On a filled ground its word is the ground's ink, as the text around it, so the underline says it is a link; none on the page,
+    // and none under the pointer either: a Link button answers it with its wash and brighter ink (DECISIONS).
+    .ui-button--link .ui-text__title {
+        text-decoration-line: underline;
+        text-decoration-color: @ui-link-rest-underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 0.15em;
+    }
+
+// An inset tint rather than a raised shadow, for the same reason the resting state carries no elevation.
+@media @{ui-can-hover} {
+    .ui-button--primary@{ui-button-live}:hover,
+    .ui-button--accent@{ui-button-live}:hover,
+    .ui-button--danger@{ui-button-live}:hover {
+        box-shadow: inset 0 0 0 999px @ui-filled-hover-shade;
+    }
+}
+
+// 16%, the --ui-wash-hover -> --ui-wash-active step; only the three filled variants, since the rest already answer a press with the wash.
+.ui-button--primary@{ui-button-live}:active,
+.ui-button--accent@{ui-button-live}:active,
+.ui-button--danger@{ui-button-live}:active {
+    box-shadow: inset 0 0 0 999px @ui-filled-active-shade;
+}
+
+// Without the mixin's own transition: it would replace .ui-button's list, and the edge and the ink would snap beside a fading wash.
+.ui-button--outline@{ui-button-live} {
+    .ui-reveal-hover(@transition: false);
+}
+
+    @media @{ui-can-hover} {
+        .ui-button--outline@{ui-button-live}:hover {
+            border-color: @ui-outline-edge-hover;
+            color: @ui-text-ink;
+        }
+    }
+
+    // currentColor, not the shared wash, so a recoloured outline button presses in its own hue, at the active share so it beats hover.
+    .ui-button--outline@{ui-button-live}:active {
+        background-color: color-mix(in srgb, currentColor var(--ui-wash-active-share), transparent);
+        color: @ui-text-ink;
+    }
+
+.ui-button--ghost@{ui-button-live},
+.ui-button--link@{ui-button-live} {
+    .ui-reveal-hover(@transition: false);
+}
+
+    @media @{ui-can-hover} {
+        .ui-button--ghost@{ui-button-live}:where(:not([aria-current="page"])):hover {
+            color: @ui-text-ink;
+        }
+    }
+
+// A surface button owns an opaque ground, so the wash's share is mixed into it rather than laid translucent over the page.
+.ui-button--surface@{ui-button-live} {
+    @media @{ui-can-hover} {
+        &:hover {
+            background-color: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-wash-hover-share), var(--ui-surface-color, @ui-button-surface-ground));
+            color: @ui-text-ink;
+        }
+    }
+
+    &:active {
+        background-color: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-wash-active-share), var(--ui-surface-color, @ui-button-surface-ground));
+        color: @ui-text-ink;
+    }
+}
+
+    // Link is the one variant whose label is the brand colour, so hover brightens the text too, via the Link component's mixin. On
+    // the parts, never the root: a filter makes the root the containing block of a popup inside it (a language list), which would jump.
+    @media @{ui-can-hover} {
+        .ui-button--link@{ui-not-split-parts}@{ui-button-live}:hover > :not([role="menu"], [role="listbox"], .ui-split-button__menu) {
+            .ui-brighten-hover();
+        }
+    }
+
+    .ui-button--ghost@{ui-button-live}:active {
+        background-color: var(--ui-wash-active);
+        color: @ui-text-ink;
+    }
+
+    .ui-button--link@{ui-button-live}:active {
+        background-color: var(--ui-wash-active);
+    }
+
+// A toggle held down wears the selected ground and 3rd-degree ink, the mark every chosen thing in the framework wears. Not a drawer's pin, a
+// toggle only so an interaction can read it: held down it keeps the hover's light wash (side-drawers.less), as the menu's own pin does.
+.ui-button[data-ui-value-kind="pressed"][aria-pressed="true"]:not([data-ui-drawer-pin]) {
+    .ui-selected-ground();
+    .ui-selected-ink();
+
+    // The variants' hover and press rules set a ground and ink of their own, which would take the selected one away under the pointer.
+    .ui-reveal-hover-off({
+        .ui-selected-ground();
+        .ui-selected-ink();
+    });
+}
+
+// No display of its own: the shared body is a grid, and overriding it here collapses a picture icon's width to zero.
+.ui-button__content {
+    justify-content: center;
+}
+
+// The title/description gap lives in ui-text.less; a button here only needs its description kept to one line.
+.ui-button__content > .ui-text__body > .ui-text__description {
+    .ui-text-nowrap();
+}
+
+// A trailing badge sits at the far edge: a two-column grid so the title keeps the leftover space rather than the badge taking it.
+.ui-button__content.ui-text--badge-trailing@{ui-text-with-title}@{ui-text-with-badge} {
+    width: 100%;
+    justify-content: stretch;
+}
+
+    .ui-button__content.ui-text--badge-trailing@{ui-text-with-title}@{ui-text-with-badge} > .ui-text__body {
+        width: 100%;
+    }
+
+        .ui-button__content.ui-text--badge-trailing@{ui-text-with-title}@{ui-text-with-badge} > .ui-text__body > .ui-text__header {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            column-gap: 0.5em;
+            width: 100%;
+            min-width: 0;
+        }
+
+            .ui-button__content.ui-text--badge-trailing@{ui-text-with-title}@{ui-text-with-badge} > .ui-text__body > .ui-text__header > .ui-text__badge {
+                justify-self: end;
+                margin-left: 0;
+            }
+
+// A button without an icon draws its loading ring on ::before at the button's own glyph scale rather than the 1.5rem region ring.
+.ui-button.ui-loading:not([data-ui-text-icon])::before,
+.ui-button[data-ui-pending]:not([data-ui-text-icon])::before {
+    font-size: @ui-glyph-md;
+}
+
+.ui-button--large.ui-loading:not([data-ui-text-icon])::before,
+.ui-button--large[data-ui-pending]:not([data-ui-text-icon])::before {
+    font-size: @ui-glyph-lg;
+}

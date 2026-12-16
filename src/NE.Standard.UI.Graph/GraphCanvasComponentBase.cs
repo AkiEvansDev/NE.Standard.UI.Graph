@@ -31,6 +31,9 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
             Entry(UIGraphCommands.Arrange, UIGraphWords.Arrange, UIGlyphs.Sort),
             Entry(UIGraphCommands.Fit, UIGraphWords.Fit, UIGlyphs.Fit),
             Separator(),
+            EdgeShapeEntry(),
+            Entry(UIGraphCommands.SnapToGrid, UIGraphWords.SnapToGrid, UIGlyphs.AspectRatio, kind: UIMenuItemKind.Check),
+            Separator(),
             Entry(UIGraphCommands.Save, UIGraphWords.Save, UIGlyphs.Save, "Ctrl+S")
         ]);
 
@@ -68,6 +71,18 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
 
         // The canvas's own menu, so an application appends to it rather than replacing it; SetContextMenu still overrides it whole.
         _ = SetContextMenu(CanvasMenu);
+    }
+
+    /// <summary>The corner menu's line-shape selector and its three checkable choices.</summary>
+    private MenuItem EdgeShapeEntry()
+    {
+        MenuItem edgeShape = Entry(UIGraphCommands.EdgeShape, UIGraphWords.EdgeShape, UIGlyphs.Route, kind: UIMenuItemKind.Select);
+
+        edgeShape.Items.Add(new MenuItem { Id = UIGraphCommands.EdgeShapeOrthogonal, Title = UIGraphWords.EdgeShapeOrthogonal, Kind = UIMenuItemKind.Check });
+        edgeShape.Items.Add(new MenuItem { Id = UIGraphCommands.EdgeShapeBezier, Title = UIGraphWords.EdgeShapeBezier, Kind = UIMenuItemKind.Check });
+        edgeShape.Items.Add(new MenuItem { Id = UIGraphCommands.EdgeShapeStraight, Title = UIGraphWords.EdgeShapeStraight, Kind = UIMenuItemKind.Check });
+
+        return edgeShape;
     }
 
     /// <summary>
@@ -302,7 +317,15 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
         if (entries.Length == 0)
             return Self;
 
-        InsertAhead(NodeMenu, UIGraphCommands.Delete, [Separator(), .. entries]);
+        IMenuItemModel[] items = [.. NodeMenu.Items ?? []];
+        var deleteAt = Array.FindIndex(items, static item => string.Equals(item.Id, UIGraphCommands.Delete, StringComparison.Ordinal));
+
+        if (items.Length == 0)
+            _ = NodeMenu.SetItems(entries);
+        else if (deleteAt == 0)
+            _ = NodeMenu.SetItems([.. entries, Separator(), .. items]);
+        else
+            InsertAhead(NodeMenu, UIGraphCommands.Delete, [Separator(), .. entries]);
 
         return Self;
     }
@@ -339,18 +362,110 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     public T AddGroupMenuEntries(params MenuItem[] entries)
         => AppendEntries(GroupMenu, entries);
 
-    /// <summary>The application's entries under a menu's fixed ones, a rule between them.</summary>
+    /// <summary>The application's entries under a menu's fixed ones, a rule between them when fixed entries precede them.</summary>
     protected T AppendEntries(MenuComponent menu, MenuItem[] entries)
     {
+        ArgumentNullException.ThrowIfNull(menu);
         ArgumentNullException.ThrowIfNull(entries);
 
         if (entries.Length == 0)
             return Self;
 
-        _ = menu.AddItems([Separator()]);
+        if (menu.Items is { Count: > 0 } existing && existing[^1].Kind != UIMenuItemKind.Separator)
+            _ = menu.AddItems([Separator()]);
+
         _ = menu.AddItems(entries);
 
         return Self;
+    }
+
+    /// <summary>
+    /// Removes entries with the given keys from the corner menu and collapses any orphaned separators.
+    /// </summary>
+    public T RemoveMenuEntries(params string[] commands)
+        => RemoveEntries(Menu, commands);
+
+    /// <summary>
+    /// Removes entries with the given keys from the empty-surface context menu and collapses any orphaned separators.
+    /// </summary>
+    public T RemoveContextMenuEntries(params string[] commands)
+        => RemoveEntries(CanvasMenu, commands);
+
+    /// <summary>
+    /// Removes entries with the given keys from an item's context menu and collapses any orphaned separators.
+    /// </summary>
+    public T RemoveNodeMenuEntries(params string[] commands)
+        => RemoveEntries(NodeMenu, commands);
+
+    /// <summary>
+    /// Removes entries with the given keys from a group's context menu and collapses any orphaned separators.
+    /// </summary>
+    public T RemoveGroupMenuEntries(params string[] commands)
+        => RemoveEntries(GroupMenu, commands);
+
+    /// <summary>
+    /// Removes entries with the given keys from an edge's context menu and collapses any orphaned separators.
+    /// </summary>
+    public T RemoveEdgeMenuEntries(params string[] commands)
+        => RemoveEntries(EdgeMenu, commands);
+
+    /// <summary>Strips matching entries (including nested choices) from a menu and trims leading, trailing and duplicate separators.</summary>
+    private T RemoveEntries(MenuComponent menu, string[] commands)
+    {
+        ArgumentNullException.ThrowIfNull(menu);
+        ArgumentNullException.ThrowIfNull(commands);
+
+        if (commands.Length == 0 || menu.Items is not { Count: > 0 } existing)
+            return Self;
+
+        HashSet<string> targets = new(commands, StringComparer.Ordinal);
+        List<IMenuItemModel> kept = FilterEntries(existing, targets);
+
+        _ = menu.SetItems([.. kept]);
+
+        return Self;
+    }
+
+    private static List<IMenuItemModel> FilterEntries(IReadOnlyList<IMenuItemModel> items, HashSet<string> targets)
+    {
+        List<IMenuItemModel> kept = [];
+
+        foreach (IMenuItemModel item in items)
+        {
+            if (item.Kind == UIMenuItemKind.Separator)
+            {
+                if (kept.Count > 0 && kept[^1].Kind != UIMenuItemKind.Separator)
+                    kept.Add(item);
+
+                continue;
+            }
+
+            if (targets.Contains(item.Id))
+                continue;
+
+            if (item is MenuItem group && group.Items.Count > 0)
+            {
+                List<IMenuItemModel> nested = FilterEntries(group.Items, targets);
+
+                group.Items.Clear();
+
+                foreach (IMenuItemModel child in nested)
+                {
+                    if (child is MenuItem childEntry)
+                        group.Items.Add(childEntry);
+                }
+
+                if (group.Items.Count == 0)
+                    continue;
+            }
+
+            kept.Add(item);
+        }
+
+        if (kept.Count > 0 && kept[^1].Kind == UIMenuItemKind.Separator)
+            kept.RemoveAt(kept.Count - 1);
+
+        return kept;
     }
 
     /// <summary>

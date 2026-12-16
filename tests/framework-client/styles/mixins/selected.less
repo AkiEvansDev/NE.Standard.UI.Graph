@@ -1,0 +1,265 @@
+@import "./color.less";
+@import "./focus.less";
+@import "./interactive.less";
+@import "./popup.less";
+
+// Reads the --ui-selected-* properties on a control's root; they inherit, so each control fences its own with .ui-selected-scope().
+
+.ui-selected-scope() {
+    --ui-selected-background: initial;
+    --ui-selected-foreground: initial;
+    --ui-selected-mark-color: initial;
+    --ui-selected-mark: initial;
+    --ui-selected-font-weight: initial;
+}
+
+// Named as --ui-row-wash too, so a cell painting its own ground (a pinned column) paints the same wash. `@property` is
+// `background-color` where a picture under the ground must stay.
+.ui-selected-ground(@default: var(--ui-wash-selected); @property: background) {
+    @{property}: var(--ui-selected-background, @default);
+    --ui-row-wash: var(--ui-selected-background, @default);
+}
+
+// The ink and its weight together: a control that emphasises its chosen entry passes its own weight as the fallback.
+.ui-selected-ink(@default: var(--ui-text-selected); @weight: inherit) {
+    color: var(--ui-selected-foreground, @default);
+    font-weight: var(--ui-selected-font-weight, @weight);
+}
+
+// The mark's colour alone, for a control that draws the mark its own way (a tab's line) rather than via box-shadow: the mode's
+// `--ui-mark-selected` (WebThemeCssBuilder), raw `--ui-color-primary` unless a custom primary needs shading or lifting to read.
+@ui-selected-mark-color: ~"var(--ui-selected-mark-color, var(--ui-mark-selected))";
+
+// The mark itself is a box-shadow so it takes no room and lies over the ground; these are the four edges WebCssValues.SelectionMark writes.
+@ui-selected-mark-left: ~"inset 2px 0 0 0 @{ui-selected-mark-color}";
+@ui-selected-mark-right: ~"inset -2px 0 0 0 @{ui-selected-mark-color}";
+@ui-selected-mark-top: ~"inset 0 2px 0 0 @{ui-selected-mark-color}";
+@ui-selected-mark-bottom: ~"inset 0 -2px 0 0 @{ui-selected-mark-color}";
+
+.ui-selected-mark(@default: none) {
+    box-shadow: var(--ui-selected-mark, @default);
+}
+
+// A chosen row: ground, 3rd-degree selected ink, an optional authored mark, and the cursor's layer, transparent until
+// `.ui-row-cursor-layer()`, so it fades both ways.
+.ui-selected-row() {
+    .ui-selected-ground();
+    background-image: linear-gradient(var(--ui-row-cursor-wash, transparent), var(--ui-row-cursor-wash, transparent));
+    .ui-selected-ink();
+    .ui-selected-mark();
+}
+
+// A chosen tile: a chosen row over the tile's own picture and its dim, which the row's `background` shorthand would reset (`.ui-tile-wash()`
+// keeps it too).
+.ui-selected-tile() {
+    .ui-selected-ground(@property: background-color);
+    background-image: linear-gradient(var(--ui-row-cursor-wash, transparent), var(--ui-row-cursor-wash, transparent)), var(--ui-surface-image-veil, none), var(--ui-surface-image, none);
+    .ui-selected-ink();
+    .ui-selected-mark();
+}
+
+// A row that answers the pointer: neither it nor its template root (as `isItemDisabled` reads it; `data-ui-row-idle`, which the render
+// writes and row-idle.ts keeps) disabled or loading. In :where(), so the chosen row's ground still wins.
+@ui-row-live: ~":where(:not(.ui-disabled, .ui-loading, [data-ui-row-idle]))";
+
+// A row at rest: its wash fenced from nested hosts and faded both ways (`--ui-row-wash` is registered, ui-table.less); a row may be
+// a component's root, so the root's fade leads the list.
+.ui-row-ground() {
+    --ui-row-wash: transparent;
+    --ui-row-cursor-wash: transparent;
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease, --ui-row-cursor-wash @ui-motion-fast @ui-motion-ease;
+}
+
+// The floating layers and spanning detail sub-panels a row may hold — its action bar, a right-click menu, a control's popup in its
+// template, or a grid's row detail. They stand on their own ground, so the row's quiet-button rules stop at them.
+@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup, [role='gridcell'][aria-colspan]:not([data-ui-table-column])";
+@ui-row-own: ~":not(:is(@{ui-row-floating}) *)";
+
+// A row under the pointer: a wash, since the host may have no surface of its own. `@buttons` defaults to true for external/add-on
+// callers; core list hosts pass `false` and share one `.ui-row-hover-buttons()` emission in `core/row-hover.less`.
+.ui-row-hover(@buttons: true) {
+    background-color: var(--ui-wash-hover);
+    --ui-row-wash: var(--ui-wash-hover);
+}
+
+.ui-row-hover(@buttons: true) when (@buttons = true) {
+    .ui-row-hover-buttons();
+}
+
+// Quiet buttons inside a washed row brighten instead of stacking a second wash (a filter: their ink is already the row's);
+// their press, stronger than any hover, takes the pressed wash.
+.ui-row-hover-buttons() {
+    .ui-button--ghost@{ui-row-own} {
+        .ui-reveal-hover-off({ color: var(--ui-color-on-surface); });
+    }
+
+    .ui-button--outline@{ui-row-own} {
+        .ui-reveal-hover-off({ border-color: @ui-outline-edge-hover; });
+    }
+
+    .ui-button--link@{ui-row-own} {
+        .ui-reveal-hover-off();
+    }
+
+    @media @{ui-can-hover} {
+        :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+            background-color: transparent;
+        }
+
+        // The parts, never a root (a two-part split button's hovered part alone): a filter makes the root the containing block of a popup
+        // inside it, which would jump.
+        :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover > :not([role="menu"], [role="listbox"], .ui-split-button__menu),
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+            .ui-brighten-hover();
+        }
+    }
+
+    :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+        background-color: var(--ui-wash-active);
+    }
+}
+
+// A wrapped view's tile (its row is display: contents): the row's inherited wash over the tile's own ground, picture and dim. Painted at
+// rest too, transparent, so the wash fades out when the pointer leaves rather than going with the layer.
+.ui-tile-wash() {
+    background-image: linear-gradient(var(--ui-row-wash), var(--ui-row-wash)), var(--ui-surface-image-veil, none), var(--ui-surface-image, none);
+}
+
+// The pointer's wash on a list's entry, but not on the `@current` one, which keeps its ground so two never look current.
+.ui-entry-hover(@current: ~"[aria-selected='true']") {
+    transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+
+    @media @{ui-can-hover} {
+        &:not(@{current}):hover {
+            background-color: var(--ui-wash-hover);
+            color: @ui-text-ink;
+        }
+    }
+
+    &:not(@{current}):active {
+        background-color: var(--ui-wash-active);
+        color: @ui-text-ink;
+    }
+}
+
+// An entry of a short list of choices (a language, a page size): one line at the list's row height, the pointer's and the keyboard's
+// marks a list's, and the chosen one (`aria-checked` in a menu, `aria-selected` in a field's listbox) on the chosen ground.
+.ui-choice-entry(@chosen: ~"[aria-checked='true']") {
+    display: flex;
+    align-items: center;
+    min-height: @ui-list-row-height;
+    padding: @ui-space-1 @ui-space-2;
+    border: 0;
+    border-radius: @ui-list-entry-radius;
+    corner-shape: @ui-corner-shape;
+    background: none;
+    color: @ui-text-muted;
+    font: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+    .ui-interactive-base();
+    .ui-entry-hover(@chosen);
+    .ui-entry-keyboard(@chosen);
+
+    &@{chosen} {
+        .ui-selected-ground();
+        .ui-selected-ink();
+    }
+}
+
+// The keyboard's row washes like the pointer's; on a chosen row, as a layer, so it still reads as chosen.
+// `@via` the path from host to items host when not direct (a table's scroll box), ending in " > ".
+.ui-row-cursor(@host; @row; @via: ~""; @buttons: true) {
+    @{host}@{ui-row-cursor-focus} > @{via}[data-ui-items-host] > @{row}[data-ui-row-focus]:not([data-ui-selected]) {
+        .ui-row-hover(@buttons);
+    }
+
+    @{host}@{ui-row-cursor-focus} > @{via}[data-ui-items-host] > @{row}[data-ui-row-focus][data-ui-selected] {
+        .ui-row-cursor-layer();
+    }
+
+    @{host}@{ui-row-cursor-focus} > @{via}[data-ui-items-host] > @{row} {
+        transition: @ui-root-transition;
+    }
+}
+
+// The same where the row holds the focus itself — a list's, a table's and a key-value list's, whose roles take no active descendant, so
+// the cursor's row is the host's one Tab stop (row-cursor.ts): the wash on the focused row, and no ring of its own.
+// `:focus-within` moves every row at once while the focus is among them, as the host's own focus did.
+.ui-row-cursor-on-row(@host; @row; @via: ~""; @buttons: true) {
+    @{host} > @{via}[data-ui-items-host] > @{row}[data-ui-row-focus]@{ui-row-cursor-focus}:not([data-ui-selected]) {
+        .ui-row-hover(@buttons);
+    }
+
+    @{host} > @{via}[data-ui-items-host] > @{row}[data-ui-row-focus]@{ui-row-cursor-focus}[data-ui-selected] {
+        .ui-row-cursor-layer();
+    }
+
+    @{host}:focus-within > @{via}[data-ui-items-host] > @{row} {
+        transition: @ui-root-transition;
+    }
+
+    @{host} > @{via}[data-ui-items-host] > @{row}:focus {
+        outline: none;
+    }
+}
+
+// A list's rows (an items view's stack, a tree) round every wash they wear — the pointer's, the press's wave, the keyboard's, the
+// chosen ground — as a menu's entry does, and a chosen row is straight only on the edge an authored SelectionStyle mark stands on.
+// A table's and a key-value list's rows, edge to edge in a grid, stay square.
+.ui-list-row-corners(@host; @row) {
+    @{host} > [data-ui-items-host] > @{row} {
+        border-radius: @ui-list-entry-radius;
+        corner-shape: @ui-corner-shape;
+    }
+
+    @{host}[data-ui-selected-mark="left"] > [data-ui-items-host] > @{row}[data-ui-selected] {
+        border-radius: @ui-list-entry-radius;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+    }
+
+    @{host}[data-ui-selected-mark="none"] > [data-ui-items-host] > @{row}[data-ui-selected] {
+        border-radius: @ui-list-entry-radius;
+    }
+
+    @{host}[data-ui-selected-mark="right"] > [data-ui-items-host] > @{row}[data-ui-selected] {
+        border-radius: @ui-list-entry-radius;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+
+    @{host}[data-ui-selected-mark="top"] > [data-ui-items-host] > @{row}[data-ui-selected] {
+        border-radius: @ui-list-entry-radius;
+        border-top-left-radius: 0;
+        border-top-right-radius: 0;
+    }
+
+    @{host}[data-ui-selected-mark="bottom"] > [data-ui-items-host] > @{row}[data-ui-selected] {
+        border-radius: @ui-list-entry-radius;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
+    }
+}
+
+// The row an action bar stands over (`data-ui-row-bar`, which action-bar-engine.ts writes as it shows the bar) washes as the keyboard's
+// row does, so the bar says whose it is when no pointer is on the row — a finger lifted, the keyboard; on a chosen row, as the cursor's
+// layer. `SelectionStyle.ActionBarBackground` (`--ui-selected-bar-ground`) gives it another ground, or none for a row its own card covers.
+.ui-row-bar(@host; @row; @via: ~""; @buttons: true) {
+    @{host} > @{via}[data-ui-items-host] > @{row}[data-ui-row-bar]:not([data-ui-selected]) {
+        .ui-row-hover(@buttons);
+        background-color: var(--ui-selected-bar-ground, var(--ui-wash-hover));
+        --ui-row-wash: var(--ui-selected-bar-ground, var(--ui-wash-hover));
+    }
+
+    @{host} > @{via}[data-ui-items-host] > @{row}[data-ui-row-bar][data-ui-selected] {
+        --ui-row-cursor-wash: var(--ui-selected-bar-ground, var(--ui-wash-hover));
+    }
+}
+
+// The keyboard's wash laid over a chosen ground rather than replacing it: the layer `.ui-selected-row()` paints, lit.
+.ui-row-cursor-layer() {
+    --ui-row-cursor-wash: var(--ui-wash-hover);
+}

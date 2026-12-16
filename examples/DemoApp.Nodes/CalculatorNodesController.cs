@@ -58,6 +58,12 @@ internal sealed partial class CalculatorNodesController() : NodesSheetController
                 new UINodeEdge("e-7", left.Id, nameof(NumberNode.Result), total.Id, nameof(SumNode.Values)),
                 new UINodeEdge("e-8", right.Id, nameof(NumberNode.Result), total.Id, nameof(SumNode.Values)),
                 new UINodeEdge("e-9", total.Id, nameof(SumNode.Result), totalAnswer.Id, nameof(ResultNode.Value))
-            ]);
+            ])
+            .WithParameters(
+                new UINodeParameter(left.Id, nameof(NumberNode.Value)),
+                new UINodeParameter(right.Id, nameof(NumberNode.Value)),
+                new UINodeParameter(operation.Id, nameof(OperationNode.Operation)),
+                new UINodeParameter(round.Id, nameof(RoundNode.Digits))
+            );
     }
 }

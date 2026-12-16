@@ -1,0 +1,371 @@
+@import "../core/tokens.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/field.less";
+@import "../mixins/popup.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/text.less";
+
+.ui-select {
+    // Trigger shows the selected option through its item template; the popup is position: fixed, placed by anchored-popup.ts.
+    position: relative;
+    .ui-input-root(inline-flex);
+    // The floor keeps an unsized select from shrinking to its placeholder, but never past the room it stands in: in a form row's
+    // cell narrower than 12rem it shrinks with the cell, its value ellipsised, instead of running over the neighbour.
+    .ui-responsive-floor(min-width, --ui-min-width, ~"min(12rem, 100%)", --ui-width);
+}
+
+.ui-select__trigger {
+    .ui-input-field();
+    width: 100%;
+    // Uses the field's own gap rather than a fixed one.
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+// No vertical padding: the trigger is a field row that centres its content within its own min-height, not by padding it.
+.ui-select__trigger-content {
+    display: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.ui-select__placeholder {
+    flex: 1 1 auto;
+    min-width: 0;
+    .ui-text-nowrap();
+    color: var(--ui-text-placeholder);
+}
+
+// The text input's clear cross, a step smaller beside the chevron, under the same rule as every field's: a select (and a search)
+// is empty without a chosen value on its root; a multi-select says it by its chips (ui-multi-select.less).
+.ui-select__clear {
+    .ui-field-adornment();
+    .ui-cross-glyph(@ui-glyph-xs);
+    width: @ui-glyph-xs;
+    height: @ui-glyph-xs;
+}
+
+.ui-field-clear-host(~".ui-select:not(.ui-multi-select)"; ~".ui-select__trigger .ui-select__clear"; ~".ui-select:not(.ui-multi-select):is(:not([data-ui-select-value]), [data-ui-select-value='']) .ui-select__trigger .ui-select__clear");
+
+// The author's buttons, sized like the adornments, and the leading group (`--leading`); a trailing group stands inside the field
+// between the clear and the divided chevron cell at the end.
+.ui-select__action {
+    .ui-field-actions-box();
+}
+
+// Underline has no side padding to give back.
+.ui-input--underline > .ui-select__trigger > .ui-select__action {
+    margin-right: 0;
+    margin-left: 0;
+}
+
+.ui-select--no-chevron .ui-select__chevron {
+    display: none;
+}
+
+// Single-value select with no selectable option or only its already-chosen one: no list to open, so the value and chevron dim to disabled opacity and the trigger offers no hand while keeping clear and actions live.
+.ui-select[data-ui-select-locked] > .ui-select__trigger {
+    cursor: default;
+
+    > :is(.ui-select__trigger-content, .ui-select__placeholder, .ui-select__chevron) {
+        opacity: var(--ui-disabled-opacity);
+    }
+}
+
+// Read-only (select, search, multi-select): focusable and readable, but no list, clear or chip removal, and no hand.
+.ui-select.ui-readonly > .ui-select__trigger {
+    cursor: default;
+
+    :is(.ui-select__clear, .ui-select__chevron, .ui-multi-select__chip-remove) {
+        display: none;
+    }
+}
+
+.ui-select__chevron {
+    .ui-glyph-host();
+    color: var(--ui-text-muted);
+    transition: color @ui-motion-fast @ui-motion-ease;
+}
+
+.ui-select__trigger > .ui-select__chevron {
+    order: 2;
+    box-sizing: content-box;
+    width: 1.25rem;
+    .ui-field-divided-end();
+}
+
+    @media @{ui-can-hover} {
+        :is(.ui-select, .ui-switcher-field):not(.ui-disabled):not(.ui-readonly):not([data-ui-select-locked]) > .ui-select__trigger:not([data-ui-inner-pointer~="hover"]):hover .ui-select__chevron {
+            color: var(--ui-color-on-surface);
+        }
+    }
+
+    :is(.ui-select--open, .ui-language-switcher--open, .ui-theme-switcher--open) .ui-select__chevron {
+        color: var(--ui-color-on-surface);
+    }
+
+    .ui-select__chevron::before {
+        .ui-chevron(@ui-glyph-sm);
+        .ui-chevron-down();
+    }
+
+    // Small caption text sits ~1px lower optically than the 24px box middle, and a 12px chevron matches caption height.
+    .ui-select.ui-input--small > .ui-select__trigger > .ui-select__chevron::before {
+        font-size: @ui-glyph-xs;
+        translate: 0 1px;
+    }
+
+    :is(.ui-select--open, .ui-language-switcher--open, .ui-theme-switcher--open) .ui-select__chevron::before {
+        .ui-chevron-up();
+    }
+
+// Capped at 8.5 rows (slicing the 9th option's text midline so overflow is unmistakable) and, on a short viewport, below that.
+.ui-select__popup {
+    .ui-popup-surface();
+    .ui-popup-list-scroll(@ui-space-1; ~".ui-search > *"; ~".ui-search > *, [data-ui-triggers][data-ui-search-waiting]:not([data-ui-input-prefix-icon]) > *");
+    .ui-popup-closed();
+    .ui-entry-list();
+    max-height: min(16.25rem, calc(100dvh - 2 * @ui-popup-viewport-margin));
+}
+
+.ui-select--open > .ui-select__popup {
+    .ui-popup-open(flex);
+}
+
+    // The chosen option is the list's template: its child takes the content's room, or a trailing badge has nothing to push against.
+    .ui-select__trigger-content > * {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    // The chosen option is the field's value: the field's font size and line height, not its template's body size.
+    .ui-select__trigger-content > .ui-text {
+        font-size: inherit;
+        line-height: inherit;
+    }
+
+    .ui-input--small .ui-select__trigger-content > .ui-text {
+        --ui-text-glyph: @ui-glyph-sm;
+    }
+
+    .ui-input--large .ui-select__trigger-content > .ui-text {
+        --ui-text-glyph: @ui-glyph-md-lg;
+    }
+
+    // With the caption inside the box, the chosen option reads from the trailing edge, as a text field's value does.
+    .ui-select.ui-input--title-inside > .ui-select__trigger > .ui-select__trigger-content {
+        justify-content: flex-end;
+    }
+
+        .ui-select.ui-input--title-inside > .ui-select__trigger > .ui-select__trigger-content > * {
+            flex: 0 1 auto;
+        }
+
+    :is(.ui-select, .ui-multi-select).ui-input--title-inside > .ui-select__trigger .ui-select__placeholder {
+        text-align: end;
+    }
+
+// Quiet: a compact borderless trigger fitted to its content, showing only the chosen option's icon and single-line title with the
+// chevron right after them while opening the full option list; hover, keyboard focus and open answer with --ui-wash-hover.
+.ui-select.ui-select--quiet {
+    --ui-input-focus-ring: 0;
+    --ui-field-inset: @ui-space-2;
+    .ui-responsive-property(width, --ui-width, fit-content);
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+    .ui-select.ui-select--quiet.ui-select--quiet > .ui-select__trigger {
+        .ui-field-unfilled-edges();
+        min-height: @ui-button-height-sm;
+        padding: 0 calc(@ui-space-2 - var(--ui-border-width, 1px));
+        gap: @ui-space-1;
+        .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-button); transparent);
+        background: transparent;
+        color: @ui-text-muted;
+        transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease, border-color @ui-motion-fast @ui-motion-ease;
+    }
+
+    .ui-select.ui-select--quiet.ui-select--quiet.ui-input--small > .ui-select__trigger {
+        min-height: 1.5rem;
+        padding: 0 calc(0.375rem - var(--ui-border-width, 1px));
+        gap: 0.25rem;
+    }
+
+    .ui-select.ui-select--quiet.ui-select--quiet.ui-input--large > .ui-select__trigger {
+        min-height: @ui-control-height;
+        padding: 0 calc(@ui-space-3 - var(--ui-border-width, 1px));
+    }
+
+    @media @{ui-can-hover} {
+        .ui-select.ui-select--quiet:not(.ui-disabled):not(.ui-readonly):not([data-ui-select-locked]) > .ui-select__trigger:not([data-ui-inner-pointer~="hover"]):hover {
+            background-color: var(--ui-wash-hover);
+            color: @ui-text-ink;
+        }
+    }
+
+    .ui-select.ui-select--quiet:not(.ui-disabled) > .ui-select__trigger@{ui-field-focus},
+    .ui-select.ui-select--quiet.ui-select--open:not(.ui-disabled) > .ui-select__trigger {
+        color: @ui-text-ink;
+    }
+
+    .ui-select.ui-select--quiet:not(.ui-disabled):not(.ui-readonly):not([data-ui-select-locked]) > .ui-select__trigger:not([data-ui-inner-pointer~="hover"]):active {
+        background-color: var(--ui-wash-active);
+        color: @ui-text-ink;
+    }
+
+    .ui-select.ui-select--quiet > .ui-select__trigger > .ui-select__chevron {
+        align-self: center;
+        width: @ui-glyph-sm;
+        margin: 0 0 0 auto;
+        border-left: 0;
+        padding: 0;
+        color: inherit;
+    }
+
+    .ui-select.ui-select--quiet.ui-input--small > .ui-select__trigger > .ui-select__chevron {
+        width: @ui-glyph-xs;
+    }
+
+    .ui-select--quiet:is(:not([data-ui-select-value]), [data-ui-select-value=""]) > .ui-select__trigger > .ui-select__clear {
+        display: none;
+    }
+
+    .ui-select--quiet > .ui-select__trigger > :is(.ui-select__trigger-content, .ui-select__placeholder),
+    .ui-select--quiet > .ui-select__trigger > .ui-select__trigger-content > * {
+        flex: 0 1 auto;
+    }
+
+    .ui-select--quiet > .ui-select__trigger > .ui-select__trigger-content > .ui-text {
+        > @{ui-text-picture-tile} {
+            height: 1lh;
+        }
+
+        > .ui-text__body {
+            grid-template-columns: minmax(0, 1fr);
+            grid-template-rows: auto;
+            column-gap: 0;
+        }
+
+        > .ui-text__body > .ui-text__header {
+            display: flex;
+            width: auto;
+            min-height: 0;
+        }
+
+        > .ui-text__body > .ui-text__header > .ui-text__title {
+            flex: 0 1 auto;
+            flex-basis: auto;
+        }
+
+        .ui-text__description,
+        .ui-text__badge {
+            display: none;
+        }
+    }
+
+// A row of a popup list as a menu's entry is, its height and padding: a list read down, not pressed one by one. A template shorter
+// than the row stands in its middle: a block centring its content, not a flex row, where a component root's own `align-self: normal`
+// (runtime.less) stretches it to the row's height and leaves its words at the top.
+.ui-select__option {
+    display: block;
+    align-content: center;
+    min-height: @ui-list-row-height;
+    padding: @ui-space-1 @ui-space-2;
+    border-radius: @ui-list-entry-radius;
+    corner-shape: @ui-corner-shape;
+    color: @ui-text-muted;
+    cursor: pointer;
+    transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+}
+
+    // A small field's list is as dense as the field: caption text, a row the small field's height, a target still. Not as a phone's
+    // sheet, whose rows are a finger's and whose words are the list's own (ui-sheet.less).
+    .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) .ui-select__option {
+        min-height: @ui-control-height-sm;
+    }
+
+        .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) .ui-select__option > .ui-text {
+            font-size: var(--ui-text-caption-font-size);
+            line-height: var(--ui-text-caption-line-height);
+            --ui-text-glyph: @ui-glyph-sm;
+        }
+
+    .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) [data-ui-empty-placeholder] {
+        min-height: @ui-control-height-sm;
+    }
+
+        .ui-input--small .ui-select__popup:where(:not([data-ui-sheet])) [data-ui-empty-placeholder] > .ui-text {
+            font-size: var(--ui-text-caption-font-size);
+            line-height: var(--ui-text-caption-line-height);
+            --ui-text-glyph: @ui-glyph-sm;
+        }
+
+// The list's current option (Enter's), marked by attribute since a search keeps the focus in its field; the pointer moves the mark,
+// so there is no hover wash of its own. The pointer's mark shows only while the pointer is on it.
+.ui-select__option[data-ui-active] {
+    outline: none;
+}
+
+.ui-select__option@{ui-list-current}:not([aria-selected="true"]) {
+    background: var(--ui-wash-hover);
+    color: @ui-text-ink;
+}
+
+// Where the arrows put the current option — the chosen one too — it suppresses the browser ring; on the chosen option, it layers
+// the hover wash over the selected ground so the keyboard cursor remains visible.
+.ui-select__option@{ui-list-keyboard} {
+    .ui-keyboard-frame();
+}
+
+.ui-select__option@{ui-list-keyboard}[aria-selected="true"] {
+    background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+}
+
+// A key moves the mark at once, frame and wash together: the wash's fade trailed the frame, which has none. The pointer's keeps it.
+// The engine marks the list while its current option is the keyboard's.
+.ui-select__list[data-ui-list-keyboard] > .ui-select__option {
+    transition: none;
+}
+
+// A press is stronger than the pointer's rest, on any option but the chosen one.
+.ui-select__option:not([aria-selected="true"]):not([aria-disabled="true"]):active {
+    background: var(--ui-wash-active);
+    color: @ui-text-ink;
+}
+
+.ui-select:not(.ui-multi-select) .ui-select__option {
+    position: relative;
+    padding-right: calc(@ui-space-2 + @ui-glyph-md + @ui-space-2);
+}
+
+.ui-select:not(.ui-multi-select) .ui-select__option[aria-selected="true"]::after {
+    .ui-check-glyph(@ui-glyph-md);
+    position: absolute;
+    right: @ui-space-2;
+    top: 50%;
+    translate: 0 -50%;
+}
+
+.ui-select__option[aria-selected="true"] {
+    .ui-selected-ground();
+    .ui-selected-ink();
+}
+
+// A disabled option says so by looking spent, and takes no pointer of its own; the pointer never makes it current.
+.ui-select__option[aria-disabled="true"] {
+    cursor: default;
+}
+
+// Compact single-row empty state matching an option's 28 px rhythm and muted bare text, while growing freely for taller custom templates.
+.ui-select__list > [data-ui-empty-placeholder] {
+    .ui-empty-placeholder-box();
+    .ui-empty-placeholder-text(true);
+    min-height: @ui-list-row-height;
+    padding: @ui-space-1 @ui-space-2;
+}

@@ -220,3 +220,16 @@ test("snapping level-wire runs onto the grid never squeezes a lower run closer t
     assert.equal(placed.get("offset-answer")!.y, offsetTop);
     assert.ok(offsetTop - answerBottom >= 32, `expected >= 32px vertical gap in column, got ${offsetTop - answerBottom}`);
 });
+
+test("snapping columns onto the grid never rounds a wide column's trailing gap below columnGap", () => {
+    const document = sheet([node("wide"), node("narrow"), node("sink")], [wire("wide", "Out", "sink", "A"), wire("narrow", "Out", "sink", "B")]);
+    const placed = arrange(document, {
+        sizes: new Map([["wide", { width: 182, height: 64 }], ["narrow", { width: 140, height: 64 }], ["sink", { width: 180, height: 80 }]]),
+        columnGap: 80,
+        gridSize: 32
+    });
+
+    assert.equal(placed.get("wide")!.x, 0);
+    assert.equal(placed.get("sink")!.x % 32, 0);
+    assert.ok(placed.get("sink")!.x - 182 >= 80, `expected >= 80px horizontal gap after widest node, got ${placed.get("sink")!.x - 182}`);
+});

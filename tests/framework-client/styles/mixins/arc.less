@@ -1,0 +1,24 @@
+// A circle's turn stretch, cut from the whole circle: Chrome antialiases a stroked arc coarsely, staircasing its edge.
+
+// A wedge from the centre reaching twice the circle's box, so no chord nears the circle; only its radial edges stay coarse.
+.ui-arc-cut() {
+    --ui-arc-cut-start: calc(var(--ui-arc-start) + var(--ui-arc-from, 0) * var(--ui-arc-sweep));
+    --ui-arc-cut-step: calc((var(--ui-arc-to, 1) - var(--ui-arc-from, 0)) * var(--ui-arc-sweep) / 4);
+    clip-path: ~"polygon(50% 50%, calc(50% + cos(var(--ui-arc-cut-start)) * 200%) calc(50% + sin(var(--ui-arc-cut-start)) * 200%), calc(50% + cos(calc(var(--ui-arc-cut-start) + var(--ui-arc-cut-step))) * 200%) calc(50% + sin(calc(var(--ui-arc-cut-start) + var(--ui-arc-cut-step))) * 200%), calc(50% + cos(calc(var(--ui-arc-cut-start) + 2 * var(--ui-arc-cut-step))) * 200%) calc(50% + sin(calc(var(--ui-arc-cut-start) + 2 * var(--ui-arc-cut-step))) * 200%), calc(50% + cos(calc(var(--ui-arc-cut-start) + 3 * var(--ui-arc-cut-step))) * 200%) calc(50% + sin(calc(var(--ui-arc-cut-start) + 3 * var(--ui-arc-cut-step))) * 200%), calc(50% + cos(calc(var(--ui-arc-cut-start) + 4 * var(--ui-arc-cut-step))) * 200%) calc(50% + sin(calc(var(--ui-arc-cut-start) + 4 * var(--ui-arc-cut-step))) * 200%))";
+}
+
+// A ring's reading as a share of its sweep, on the element whose stretch runs to it: none draws nothing, not a dot at the start.
+.ui-arc-share(@share) {
+    --ui-arc-to: @share;
+    opacity: clamp(0, calc(@share * 1000), 1);
+}
+
+// A round end of a cut ring: a --ui-arc-width dot turned about --ui-arc-origin to --ui-arc-at (a cut circle's ends are square).
+.ui-arc-cap() {
+    r: calc(var(--ui-arc-width) / 2);
+    fill: currentColor;
+    stroke: none;
+    transform-box: view-box;
+    transform-origin: var(--ui-arc-origin);
+    transform: rotate(calc(var(--ui-arc-start) + var(--ui-arc-at, 0) * var(--ui-arc-sweep)));
+}

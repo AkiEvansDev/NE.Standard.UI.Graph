@@ -1,0 +1,117 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/focus.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/toggle.less";
+
+// The box's side at each size, which a note under the box is set in by as well.
+@ui-checkbox-box: 1.125rem;
+@ui-checkbox-box-small: 0.875rem;
+@ui-checkbox-box-large: 1.375rem;
+
+// A multi-select drawn as checkboxes wears this box on each of its rows (ui-multi-select.less lays them out): a rule below that names
+// a checkbox's root names the group's row beside it, so the two never drift.
+
+// The root *is* the row. A nested row would put the body too deep for the ui-text gate.
+.ui-checkbox {
+    .ui-toggle-root();
+}
+
+// A bare checkbox (a table's selection cell, an unlabelled trailing box) expands only its invisible touch reach, never its 18 px box.
+.ui-checkbox:not(@{ui-toggle-labelled})@{ui-toggle-live} {
+    .ui-hit-area();
+}
+
+    // A hand-drawn checkbox (a package's) is no root and would read its host's height (see ui-button.less); taken back here.
+    .ui-checkbox:not([data-ui-id]) {
+        .ui-responsive-reset(--ui-width);
+        .ui-responsive-reset(--ui-max-width);
+        .ui-responsive-reset(--ui-height);
+    }
+
+.ui-checkbox__input {
+    .ui-visually-hidden();
+}
+
+.ui-checkbox__box {
+    .ui-toggle-box(@ui-checkbox-box);
+    // A centring box rather than a positioned tick: hand-measured offsets only lined up at one size and drifted at every other.
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: @ui-checkbox-box;
+    .ui-responsive-property(border-radius, --ui-border-radius, 0.25rem);
+    corner-shape: @ui-corner-shape;
+}
+
+.ui-checkbox {
+    .ui-toggle-keyboard-frame();
+}
+
+.ui-checkbox__input:checked ~ .ui-checkbox__box {
+    background: var(--ui-color-primary);
+    border-color: var(--ui-color-primary);
+}
+
+// A box whose input is off of its own (a data grid's row that cannot be chosen) answers nothing either: the guard is on the input.
+@ui-checkbox-leaned: {
+    background: @ui-toggle-leaned;
+    border-color: @ui-toggle-leaned;
+};
+
+.ui-toggle-answers(~".ui-checkbox", ~".ui-checkbox__input:not(:disabled, .ui-disabled)", ~".ui-checkbox__box", @ui-checkbox-leaned);
+
+// A group's row answers as one checkbox does; the group carries the states, as a radio group does, and its message the edge.
+.ui-toggle-answers(~".ui-multi-select--checkboxes@{ui-toggle-live} .ui-multi-select__check", ~".ui-checkbox__input:not(:disabled, .ui-disabled)", ~".ui-checkbox__box", @ui-checkbox-leaned, ~".ui-multi-select--checkboxes@{ui-toggle-live}:not(@{ui-validation-marked}) .ui-multi-select__check");
+
+// The framework's own check mark, as a menu entry and a row's save button draw it, centred by the box.
+.ui-checkbox__box::after {
+    .ui-check-glyph(@ui-glyph-sm);
+    color: var(--ui-color-on-primary);
+    opacity: 0;
+    transition: opacity @ui-motion-fast @ui-motion-ease;
+}
+
+.ui-checkbox__input:checked ~ .ui-checkbox__box::after {
+    opacity: 1;
+}
+
+// A size steps the box with the text ui-input.less sizes: a small box for a caption line, a large one for a subtitle.
+.ui-checkbox.ui-input--small > .ui-checkbox__box,
+.ui-multi-select--checkboxes.ui-input--small .ui-multi-select__check > .ui-checkbox__box {
+    width: @ui-checkbox-box-small;
+    height: @ui-checkbox-box-small;
+    .ui-responsive-property(border-radius, --ui-border-radius, 0.1875rem);
+}
+
+    .ui-checkbox.ui-input--small > .ui-checkbox__box::after,
+    .ui-multi-select--checkboxes.ui-input--small .ui-multi-select__check > .ui-checkbox__box::after {
+        .ui-check-glyph(@ui-glyph-xs);
+    }
+
+.ui-checkbox.ui-input--large > .ui-checkbox__box,
+.ui-multi-select--checkboxes.ui-input--large .ui-multi-select__check > .ui-checkbox__box {
+    width: @ui-checkbox-box-large;
+    height: @ui-checkbox-box-large;
+    .ui-responsive-property(border-radius, --ui-border-radius, 0.3125rem);
+}
+
+    .ui-checkbox.ui-input--large > .ui-checkbox__box::after,
+    .ui-multi-select--checkboxes.ui-input--large .ui-multi-select__check > .ui-checkbox__box::after {
+        .ui-check-glyph(@ui-glyph-md);
+    }
+
+.ui-checkbox__required {
+    .ui-required-marker();
+}
+
+.ui-toggle-note-inset(~".ui-checkbox"; @ui-checkbox-box);
+.ui-toggle-note-inset(~".ui-checkbox.ui-input--small"; @ui-checkbox-box-small);
+.ui-toggle-note-inset(~".ui-checkbox.ui-input--large"; @ui-checkbox-box-large);
+
+.ui-checkbox:is(@{ui-validation-marked}) > .ui-checkbox__box,
+.ui-multi-select--checkboxes:is(@{ui-validation-marked}) .ui-multi-select__check > .ui-checkbox__box {
+    border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+}

@@ -27,12 +27,12 @@
        Bump a slice's number in the commit that releases it: Release refuses a tag that disagrees, and a
        number bumped early would have a demo pointing at a version nobody published yet. -->
   <PropertyGroup>
-    <CoreVersion>2.20.3</CoreVersion>
-    <IconsVersion>2.20.3</IconsVersion>
-    <CodeInputVersion>2.20.3</CodeInputVersion>
-    <DataGridVersion>2.20.3</DataGridVersion>
-    <GraphVersion>2.20.3</GraphVersion>
-    <ChartsVersion>2.20.3</ChartsVersion>
+    <CoreVersion>2.21.0</CoreVersion>
+    <IconsVersion>2.21.0</IconsVersion>
+    <CodeInputVersion>2.21.0</CodeInputVersion>
+    <DataGridVersion>2.21.0</DataGridVersion>
+    <GraphVersion>2.21.0</GraphVersion>
+    <ChartsVersion>2.21.0</ChartsVersion>
   </PropertyGroup>
 
   <!-- A package's buildTransitive/ folder - the namespaces it turns into global usings for whoever installs it - ships with
@@ -46,10 +46,21 @@
     <NEStandardUIProjectFolder>/$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/'))/</NEStandardUIProjectFolder>
   </PropertyGroup>
 
-  <!-- A package's sources write their usings out. In a component slice's mirror they install the framework's packages, whose
-       global usings would make every one of those lines IDE0005. -->
-  <PropertyGroup Condition="$(NEStandardUIProjectFolder.Contains('/src/'))">
+  <!-- A package's sources and every test project write their usings out. In a mirror they may install the framework's packages,
+       whose global usings would make every one of those lines IDE0005. -->
+  <PropertyGroup Condition="$(NEStandardUIProjectFolder.Contains('/src/')) or $(NEStandardUIProjectFolder.Contains('/tests/')) or $(NEStandardUIProjectFolder.Contains('/eng/Tests/'))">
     <NEStandardUIImplicitUsings>false</NEStandardUIImplicitUsings>
+  </PropertyGroup>
+
+  <!-- Shared test settings across core tests/, each add-on's tests/, and private eng/Tests/, in the monorepo and in every mirror:
+       xUnit v3's Microsoft.Testing.Platform runner (opted into via global.json), a single results folder under artifacts/, CA1822
+       disabled for instance test methods, and the location of the slice-agnostic linked test helpers. -->
+  <PropertyGroup Condition="$(NEStandardUIProjectFolder.Contains('/tests/')) or $(NEStandardUIProjectFolder.Contains('/eng/Tests/'))">
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+    <TestResultsDirectory>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)artifacts/tests/results'))</TestResultsDirectory>
+    <TestingPlatformCommandLineArguments>--results-directory "$(TestResultsDirectory)"</TestingPlatformCommandLineArguments>
+    <NoWarn>$(NoWarn);CA1822</NoWarn>
+    <NEStandardUITestShared>$(MSBuildThisFileDirectory)tests/Shared/</NEStandardUITestShared>
   </PropertyGroup>
 
   <!-- Only the private monorepo has eng/. A mirror does not, so a demo there builds against the published

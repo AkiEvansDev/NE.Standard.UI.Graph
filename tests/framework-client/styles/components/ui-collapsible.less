@@ -1,0 +1,131 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/responsive.less";
+@import "../mixins/interactive.less";
+
+// What every folding control shares: the switch, the folding edge and data-ui-collapsed; what collapsing hides is each control's answer.
+.ui-collapsible {
+    display: flex;
+    flex-direction: column;
+    gap: @ui-space-2;
+}
+
+// A panel's own small button — its switch, its pin: a muted glyph that takes the ink under the pointer, the keyboard's frame as every
+// pressable's (core/keyboard.less).
+.ui-collapsible__toggle,
+.ui-collapsible__pin {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    border: 0;
+    border-radius: var(--ui-radius-button);
+    corner-shape: @ui-corner-shape;
+    background: none;
+    color: @ui-text-muted;
+    cursor: pointer;
+    .ui-reveal-hover(@transition: false);
+    transition: background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+}
+
+    @media @{ui-can-hover} {
+        :is(.ui-collapsible__toggle, .ui-collapsible__pin):hover {
+            color: @ui-text-ink;
+        }
+    }
+
+    // The library's own burger, so a host may install no icon pack; the same glyph either way, a changing one reading as two buttons.
+    .ui-collapsible__toggle::before {
+        .ui-burger-glyph(@ui-glyph-md);
+    }
+
+// A side's switch alone stands where it leads a row (below), at the edge the panel hangs on, in a column and in a drawer alike; folded,
+// the rail centres it.
+.ui-side--left > .ui-collapsible__toggle {
+    align-self: flex-start;
+}
+
+.ui-side--right > .ui-collapsible__toggle {
+    align-self: flex-end;
+}
+
+.ui-side--top > .ui-collapsible__toggle {
+    order: 1;
+    align-self: flex-start;
+}
+
+.ui-side--bottom > .ui-collapsible__toggle {
+    align-self: flex-start;
+}
+
+// Content beside the switch shares its row and takes the room; collapsed, the row is the switch alone, clipped while it slides.
+.ui-collapsible__bar {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: @ui-space-2;
+    min-width: 0;
+}
+
+.ui-collapsible__bar-content {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ui-side--right > .ui-collapsible__bar {
+    flex-direction: row-reverse;
+}
+
+// In a side's row the switch leads, at the edge the panel hangs on, before what shares the row and the pin after it: one order
+// whether the side stands in its column or opens as a drawer, where the switch stands over the button that opened it.
+.ui-collapsible:is(.ui-side--left, .ui-side--right) > .ui-collapsible__bar > .ui-collapsible__toggle {
+    order: -1;
+}
+
+.ui-side--top > .ui-collapsible__bar {
+    order: 1;
+}
+
+// A sidebar menu's pin for its drawer (MenuComponent.DrawerPin, side-drawers.less shows it) at the end of its top row, the switch's
+// match beside it, filled while its side is pinned.
+.ui-collapsible__pin::before {
+    .ui-pin-glyph(@ui-glyph-sm; 0);
+}
+
+.ui-collapsible__pin[aria-pressed="true"]::before {
+    .ui-pin-glyph(@ui-glyph-sm; 1);
+}
+
+// Folded, the panel is its switch alone: what stood beside it, the pin too, comes back with the panel. Never a menu's rail, here and
+// below, which keeps the fold of the list it is on another width (MenuComponent.Display) without drawing it.
+.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail) > .ui-collapsible__bar > :is(.ui-collapsible__bar-content, .ui-collapsible__pin) {
+    display: none;
+}
+
+.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail):is(.ui-side--left, .ui-side--right) > .ui-collapsible__bar {
+    justify-content: center;
+}
+
+// While the fold slides, the open layout stays and the edge clips it; the authored minimum goes, or it would hold the edge in place.
+.ui-collapsible[data-ui-folding] {
+    overflow: clip;
+    min-width: 0;
+    min-height: 0;
+}
+
+// Collapsed, the panel is a rail the width of its switch, over the responsive size chain.
+.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail):is(.ui-side--left, .ui-side--right) {
+    min-width: 0;
+    width: fit-content;
+}
+
+    .ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail):is(.ui-side--left, .ui-side--right) > .ui-collapsible__toggle {
+        align-self: center;
+    }
+
+.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail):is(.ui-side--top, .ui-side--bottom) {
+    min-height: 0;
+    height: fit-content;
+}

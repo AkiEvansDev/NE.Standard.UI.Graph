@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,8 +11,10 @@ import { FakeElement, installFakeDom } from "./fake-dom.ts";
 installFakeDom();
 
 // The framework's own rule, as the plugin surface hands it over.
-const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../../../../../..");
-const urls = await import(pathToFileURL(resolve(repository, "src/Platforms/Web/NE.Standard.UI.Web/Client/src/rendering/url-safety.ts")).href) as Urls;
+const here = dirname(fileURLToPath(import.meta.url));
+const monorepoClient = resolve(here, "../../../../../../src/Platforms/Web/NE.Standard.UI.Web/Client/src");
+const client = existsSync(monorepoClient) ? monorepoClient : resolve(here, "../../../../tests/framework-client");
+const urls = await import(pathToFileURL(resolve(client, "rendering/url-safety.ts")).href) as Urls;
 
 const options: DisplayOptions = {
     empty: "—",

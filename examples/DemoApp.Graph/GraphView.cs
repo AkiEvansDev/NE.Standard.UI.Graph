@@ -99,6 +99,8 @@ internal sealed class GraphView : GraphDemoView, IUIViewDefinition
                 .BindEdgeShape<DependenciesController>(static c => c.EdgeShape)
                 .BindIsReadOnly<DependenciesController>(static c => c.ReadOnly)
                 .BindEditStructure<DependenciesController>(static c => c.EditStructure)
+                .AddMenuEntries(new MenuItem { Id = DependenciesController.AddGroupEntryKey, Title = "planner.graph.add-group", Icon = MaterialIcons.AccountTree })
+                .OnMenuEntry(nameof(DependenciesController.CanvasMenuEntry), UIGraphArguments.Entry("key"))
                 .OnSave(nameof(DependenciesController.Save))
                 .OnNodeClick(nameof(DependenciesController.ModuleClicked))
                 .SetPlacement(1, 2, 24, 1)

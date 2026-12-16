@@ -1,0 +1,50 @@
+@import "../mixins/field.less";
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/popup.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/text.less";
+
+// A page switcher drawn as a settings form's field (`UISwitcherVariant.Field`): the input family's caption, a select's box
+// (`.ui-select__trigger`, which ui-input.less and ui-select.less draw in the field's appearance, chevron and states) and the switcher's own list.
+// The root is shaped as a select's and is no `.ui-select`, whose engine would take it: the switcher's own engine drives it.
+.ui-switcher-field {
+    position: relative;
+    .ui-input-root(inline-flex);
+    .ui-responsive-floor(min-width, --ui-min-width, ~"min(12rem, 100%)", --ui-width);
+}
+
+    // The current choice's words, every choice's stacked in one cell so the box keeps one width; from its start, as a select's value.
+    .ui-theme-switcher__label {
+        .ui-stacked-choice-label(~".ui-theme-switcher__label-text"; ~".ui-theme-switcher__label-text--current");
+    }
+
+    .ui-switcher-field .ui-language-switcher__label,
+    .ui-theme-switcher__label {
+        flex: 1 1 auto;
+    }
+
+        .ui-switcher-field .ui-language-switcher__label-text,
+        .ui-theme-switcher__label-text {
+            justify-self: start;
+        }
+
+// The theme field's list, as the language's (ui-language-switcher.less), placed by theme-switcher-engine.ts.
+.ui-theme-switcher__menu {
+    .ui-popup-list();
+    .ui-entry-list();
+    text-align: start;
+    cursor: default;
+    // The pointer moves the current theme, so it stays quiet while a key holds another.
+    .ui-entry-quiet(~"> .ui-theme-switcher__choice");
+}
+
+.ui-theme-switcher--open > .ui-theme-switcher__menu {
+    .ui-popup-open(flex);
+}
+
+    .ui-theme-switcher__choice {
+        .ui-choice-entry(~"[aria-selected='true']");
+        text-align: start;
+    }

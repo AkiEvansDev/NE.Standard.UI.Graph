@@ -1,0 +1,42 @@
+@import "../core/tokens.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/surface-image.less";
+
+.ui-wrap-panel {
+    .ui-responsive-local-reset(--ui-wrap-panel-spacing);
+    .ui-responsive-local-reset(--ui-wrap-panel-line-spacing);
+    .ui-responsive-reset(--ui-item-min-width);
+
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+
+    // Into custom properties, not gap directly: a child's flex-basis must subtract the same value. Line spacing falls back to spacing.
+    .ui-responsive-property(--ui-wrap-panel-gap, --ui-wrap-panel-spacing, 0px);
+    .ui-responsive-property(--ui-wrap-panel-line-gap, --ui-wrap-panel-line-spacing, var(--ui-wrap-panel-gap));
+
+    column-gap: var(--ui-wrap-panel-gap);
+    row-gap: var(--ui-wrap-panel-line-gap);
+    .ui-authored-border();
+    background-color: var(--ui-surface-color, transparent);
+    .ui-surface-image();
+}
+
+.ui-wrap-panel.ui-even-columns {
+    .ui-even-columns();
+}
+
+:where(.ui-wrap-panel) > [data-ui-id] {
+    align-self: var(--ui-align-v, flex-start);
+}
+
+// With no span the calc is invalid at computed-value time, so the basis takes its initial auto, the content's width.
+.ui-wrap-panel > [data-ui-id] {
+    .ui-placement-span(--ui-wrap-panel-span);
+
+    flex-grow: 0;
+    flex-shrink: 0;
+    .ui-placement-span-basis(--ui-wrap-panel-span, --ui-wrap-panel-gap);
+}

@@ -1,0 +1,111 @@
+@import "../core/tokens.less";
+@import "../mixins/responsive.less";
+@import "../mixins/surface-image.less";
+
+.ui-stack-panel {
+    .ui-responsive-local-reset(--ui-stack-panel-spacing);
+
+    display: flex;
+    .ui-responsive-property(gap, --ui-stack-panel-spacing, 0);
+    .ui-authored-border();
+    // Read here, or Background on a panel wrote a custom property nothing painted.
+    background-color: var(--ui-surface-color, transparent);
+    .ui-surface-image();
+}
+
+.ui-stack-panel > [data-ui-id] {
+    flex-shrink: 0;
+}
+
+// Short of room, a row's trailing words give way and end in their ellipsis, rather than run under the panel's edge cut mid-letter.
+// The last text only: every text giving way cut the row's name, which takes a share by its width, to "bill…" beside a long caption.
+.ui-stack-panel.ui-orientation--horizontal > .ui-content-text:last-child {
+    flex-shrink: 1;
+}
+
+// A panel standing level with captioned fields' boxes (AlignWithFieldBoxes; runtime.less holds the tiers and the boxes) stands its
+// content down by a caption's line and the input root's gap under it, then centred on a band as tall as their box, in the tiers
+// written. Through the padding's and the least height's chains, so an authored Padding or MinHeight wins.
+.ui-stack-panel.ui-field-aligned[data-ui-id] {
+    @lines: .ui-responsive-chain(--ui-field-aligned; 0)[@value];
+    @box: .ui-responsive-chain(--ui-field-aligned-box; 0px)[@value];
+    @caption: ~"calc(@{lines} * (var(--ui-text-caption-line-height) + @{ui-field-caption-gap}))";
+    .ui-responsive-property(padding, --ui-padding, ~"@{caption} 0 0");
+    .ui-responsive-property(min-height, --ui-min-height, ~"calc(@{caption} + @{box})");
+}
+
+    // A row's children centred across the band, an authored VerticalAlignment still theirs.
+    .ui-stack-panel.ui-field-aligned.ui-orientation--horizontal > [data-ui-id] {
+        align-self: var(--ui-align-v, center);
+    }
+
+    // A column's first child centred on the band and the rest after it, as a field's message hangs under its box: a control and its
+    // note (UIForm.Field) keep the control level with the boxes, where centring the two together stood it half the note high. A grid
+    // whose first row is at least the box; HorizontalAlignment is then the row's own axis.
+    .ui-stack-panel.ui-field-aligned.ui-orientation--vertical {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(.ui-responsive-chain(--ui-field-aligned-box; 0px)[@value], auto);
+        align-content: start;
+    }
+
+        .ui-stack-panel.ui-stack-panel.ui-field-aligned.ui-orientation--vertical > [data-ui-id] {
+            align-self: start;
+            justify-self: var(--ui-align-h, normal);
+        }
+
+        .ui-stack-panel.ui-stack-panel.ui-field-aligned.ui-orientation--vertical > [data-ui-id]:first-child {
+            align-self: center;
+        }
+
+// A first child in a field's caption row (StackPanel.FirstChildAsCaption; UIPage.Labelled): at least a caption's line tall, so with the
+// input root's gap after it (the panel's spacing) what follows starts where a captioned field's box does, whatever line the theme gives
+// the caption or the label. The least height's default, so an authored MinHeight wins. Rejected: the label's own line and a wider gap
+// (14 and 6 matched 16 and 4 under the default type only).
+.ui-stack-panel--caption-first > [data-ui-id]:first-child {
+    .ui-responsive-property(min-height, --ui-min-height, var(--ui-text-caption-line-height));
+}
+
+// A first line on a button's middle (StackPanel.FirstLineOnControl; a page header's name on a phone): the first child set down by
+// half the button's height less its own line, `1lh` the role its root carries, so a name that wraps keeps its first line level with
+// the buttons beside it whatever line the theme gives the role. The margin's default, so an authored Margin on the child wins.
+// Rejected: the inset as a number in the preset (a theme's line moved it).
+.ui-stack-panel--line-on-small > [data-ui-id]:first-child {
+    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-button-height-sm} - 1lh) / 2) 0 0");
+}
+
+.ui-stack-panel--line-on-medium > [data-ui-id]:first-child {
+    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-control-height} - 1lh) / 2) 0 0");
+}
+
+.ui-stack-panel--line-on-large > [data-ui-id]:first-child {
+    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-button-height-lg} - 1lh) / 2) 0 0");
+}
+
+.ui-stack-panel.ui-orientation--horizontal {
+    flex-direction: row;
+}
+
+.ui-stack-panel.ui-orientation--vertical {
+    flex-direction: column;
+}
+
+.ui-stack-panel--wrap {
+    flex-wrap: wrap;
+}
+
+// A row that wraps lays each of its lines where it stands itself: a pair of buttons at a form's far edge keeps the one that wrapped
+// under the other at that edge too (UIButtons.Pair), rather than at the near one with the line above it.
+.ui-stack-panel--wrap.ui-orientation--horizontal {
+    justify-content: var(--ui-align-h, normal);
+}
+
+// The row rule uses :where() so a control's own align-self default wins; the column rule does not, so HorizontalAlignment takes effect.
+:where(.ui-stack-panel.ui-orientation--horizontal) > [data-ui-id] {
+    align-self: var(--ui-align-v, normal);
+}
+
+// A stack packs rather than distributes, so HorizontalAlignment has nothing to align against; flex-grow would override an authored Width.
+.ui-stack-panel.ui-orientation--vertical > [data-ui-id] {
+    align-self: var(--ui-align-h, normal);
+}

@@ -1,0 +1,166 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/glyph-edge.less";
+@import "../mixins/responsive.less";
+
+// The caption-row button that opens an expandable TextArea or CodeInput in a full-height modal dialog.
+.ui-input__expand {
+    aspect-ratio: 1;
+    .ui-glyph-host();
+
+    &::before {
+        .ui-glyph(@ui-glyph-fullscreen; @ui-glyph-sm);
+    }
+}
+
+.ui-field-expand-dialog > .ui-field-expand-dialog__surface {
+    display: flex;
+    flex-direction: column;
+    gap: @ui-space-3;
+    .ui-responsive-property(width, --ui-width, var(--ui-fill-width));
+    .ui-responsive-property(height, --ui-height, var(--ui-fill-height));
+    overflow: clip;
+}
+
+.ui-field-expand-dialog__header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: @ui-space-2;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.ui-field-expand-dialog__heading {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: @ui-space-1;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.ui-field-expand-dialog__title {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ui-field-expand-dialog__rename {
+    --ui-glyph-box: @ui-button-height-sm;
+    --ui-glyph-size: @ui-glyph-md;
+    --ui-glyph-inset: 0px;
+    .ui-glyph-host();
+    flex: 0 0 auto;
+    aspect-ratio: 1;
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(padding, --ui-padding, 0.1875rem);
+    color: var(--ui-text-muted);
+
+    &[hidden] {
+        display: none;
+    }
+
+    &::before {
+        .ui-glyph(@ui-glyph-edit; @ui-glyph-md);
+    }
+}
+
+    .ui-field-expand-dialog__heading[data-ui-text-renaming] + .ui-field-expand-dialog__actions > .ui-field-expand-dialog__rename {
+        background-color: var(--ui-wash-hover);
+        color: var(--ui-color-on-surface);
+    }
+
+.ui-field-expand-dialog__actions > .ui-input__header-divider {
+    height: 1rem;
+    margin-inline: 0.25rem;
+}
+
+.ui-field-expand-dialog__actions,
+.ui-field-expand-dialog__actions > .ui-stack-panel.ui-orientation--horizontal {
+    --ui-header-action-glyph: @ui-glyph-md;
+    display: flex;
+    align-items: center;
+    gap: @ui-list-entry-gap;
+    flex: 0 0 auto;
+
+    > .ui-button:not(.ui-field-expand-dialog__close),
+    > .ui-flyout > .ui-flyout__anchor > .ui-button {
+        --ui-glyph-box: @ui-button-height-sm;
+        --ui-glyph-size: @ui-glyph-md;
+        --ui-glyph-inset: 0px;
+        .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+        .ui-responsive-property(padding, --ui-padding, 0.1875rem);
+
+        &[data-ui-text-title] {
+            .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-2);
+            font-size: var(--ui-text-caption-font-size);
+        }
+
+        &[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
+        &.ui-theme-switcher .ui-theme-switcher__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
+            font-size: @ui-glyph-md;
+        }
+    }
+}
+
+.ui-field-expand-dialog__close {
+    --ui-glyph-inset: calc((@{ui-button-height-sm} - @{ui-glyph-md}) / 2);
+    aspect-ratio: 1;
+    padding: 0.125rem;
+    .ui-glyph-hang-end();
+    .ui-cross-glyph(@ui-glyph-md);
+}
+
+.ui-field-expand-dialog__body {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: @ui-keyboard-frame-reach;
+}
+
+.ui-field-expand-dialog__body > [data-ui-field-expanded] {
+    flex: 1 1 auto;
+    align-self: stretch;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+}
+
+[data-ui-field-expanded] > .ui-input__header,
+[data-ui-field-expanded] > .ui-input__header-row,
+[data-ui-field-expanded] > .ui-field-box > .ui-input__header,
+[data-ui-field-expanded] > .ui-field-box > .ui-input__header-row {
+    display: none;
+}
+
+.ui-text-area[data-ui-field-expanded] > .ui-text-area__field,
+.ui-text-area[data-ui-field-expanded] > .ui-text-area__box {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+}
+
+.ui-text-area[data-ui-field-expanded] > .ui-text-area__field,
+.ui-text-area[data-ui-field-expanded] > .ui-text-area__box > .ui-text-area__field {
+    resize: none !important;
+}
+
+.ui-text-area[data-ui-field-expanded] > .ui-text-area__box > .ui-text-area__field {
+    align-self: stretch;
+    max-height: none;
+}
+
+.ui-field-expand__placeholder {
+    width: 100%;
+    pointer-events: none;
+}

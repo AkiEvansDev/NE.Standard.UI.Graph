@@ -6,8 +6,8 @@ import type { CanvasDocument, CanvasEdge, CanvasItem, Point } from "../canvas/ca
 import { DirectionAttribute } from "../canvas/canvas-settings.ts";
 import type { Rect } from "../canvas/geometry.ts";
 import { intersects } from "../canvas/geometry.ts";
-import type { LaneLeg, LanePoint } from "../canvas/lanes.ts";
-import { assignLanes } from "../canvas/lanes.ts";
+import type { LaneBox, LaneLeg, LanePoint } from "../canvas/lanes.ts";
+import { assignLanes, LaneMargin, LaneSpacing } from "../canvas/lanes.ts";
 import type { LayeredDirection, LayeredEdge } from "./layered.ts";
 import { backEdgesOf, layered } from "./layered.ts";
 
@@ -335,9 +335,17 @@ export class LayeredSheet {
 
         const down = this.direction === "down" || this.direction === "up";
         const turned = this.direction === "left" || this.direction === "up";
-        const lineStep = this.services.settings?.snapping === true ? this.services.settings.gridSize : 0;
+        const step = this.services.settings?.snapping === true ? this.services.settings.gridSize : 0;
         const boxes = sizes.map(size => ({ id: size.id, ...this.box(size.id, size.width, size.height, widest) }));
-        const result = layered(boxes, this.host.links(), { direction: this.direction, nodeGap: this.options.nodeGap, layerGap: this.options.layerGap, lineStep });
+        const links = this.host.links();
+        const result = layered(boxes, links, {
+            direction: this.direction,
+            nodeGap: this.options.nodeGap,
+            layerGap: this.options.layerGap,
+            layerGaps: (layers, baseGap) => gapsAfterLinks(links, this.backEdges, layers, baseGap),
+            lineStep: step,
+            layerStep: step
+        });
         const unsnappedLine = new Map<string, number>();
         const moved = new Map<string, Point>();
         const layerLead = new Map<number, number>();
@@ -467,6 +475,9 @@ export class LayeredSheet {
     /** Assigns a lane per forward-edge leg (`canvas/lanes.ts`) so stepped edges crossing one gap don't all turn on one line; a leg's key is its edge id plus its position along it. */
     private assignLanes(): Map<string, number> {
         const legs: LaneLeg[] = [];
+        const down = this.direction === "down" || this.direction === "up";
+        const reversed = this.direction === "left" || this.direction === "up";
+        const sign = reversed ? -1 : 1;
 
         for (const link of this.host.links()) {
             const ends = this.endsOf(link);
@@ -474,7 +485,6 @@ export class LayeredSheet {
             if (ends === null || ends.back === true)
                 continue;
 
-            const sign = ends.reversed === true ? -1 : 1;
             const turn = (point: Point): LanePoint => (ends.axis === "vertical" ? { along: point.y * sign, across: point.x } : { along: point.x * sign, across: point.y });
             const stops = [ends.from, ...ends.via ?? [], ends.to];
 
@@ -489,8 +499,27 @@ export class LayeredSheet {
             }
         }
 
-        const lanes = assignLanes(legs);
-        const reversed = this.direction === "left" || this.direction === "up";
+        const boxes: LaneBox[] = [];
+
+        for (const id of this.host.nodeIds()) {
+            const rect = this.services.nodeRect(id);
+
+            if (rect === null)
+                continue;
+
+            const height = rect.height + (this.host.footRoom?.(id) ?? 0);
+            const alongFirst = (down ? rect.y : rect.x) * sign;
+            const alongSecond = ((down ? rect.y + height : rect.x + rect.width)) * sign;
+
+            boxes.push({
+                alongStart: Math.min(alongFirst, alongSecond),
+                alongEnd: Math.max(alongFirst, alongSecond),
+                acrossStart: down ? rect.x : rect.y,
+                acrossEnd: down ? rect.x + rect.width : rect.y + height
+            });
+        }
+
+        const lanes = assignLanes(legs, { boxes });
 
         // Back on the page's own axis, where the drawing reads them.
         return reversed ? new Map([...lanes].map(([id, at]) => [id, -at])) : lanes;
@@ -536,6 +565,53 @@ export class LayeredSheet {
 
         return this.placements.byId.get(id);
     }
+}
+
+/** Widens any inter-layer corridor whose distinct forward lane bundles need more room than `baseGap`. */
+function gapsAfterLinks(links: readonly LayeredEdge[], backEdges: ReadonlySet<string>, layers: ReadonlyMap<string, number>, baseGap: number): Map<number, number> {
+    const forward = links.filter(link => !backEdges.has(link.id) && (layers.get(link.to) ?? 0) > (layers.get(link.from) ?? 0));
+    const forks = new Map<string, number>();
+
+    for (const link of forward) {
+        const source = linkEndpointKey(link.from, link.fromOffset);
+
+        forks.set(source, (forks.get(source) ?? 0) + 1);
+    }
+
+    const bundles = new Map<number, Set<string>>();
+
+    for (const link of forward) {
+        const fromLayer = layers.get(link.from)!;
+        const toLayer = layers.get(link.to)!;
+        const source = linkEndpointKey(link.from, link.fromOffset);
+        const bundle = (forks.get(source) ?? 0) > 1 ? `from:${source}` : `to:${linkEndpointKey(link.to, link.toOffset)}`;
+
+        for (let layer = fromLayer; layer < toLayer; layer++) {
+            let set = bundles.get(layer);
+
+            if (set === undefined) {
+                set = new Set<string>();
+                bundles.set(layer, set);
+            }
+
+            set.add(bundle);
+        }
+    }
+
+    const widened = new Map<number, number>();
+
+    for (const [layer, lanes] of bundles) {
+        const room = LaneMargin * 2 + (lanes.size - 1) * LaneSpacing;
+
+        if (room > baseGap)
+            widened.set(layer, room);
+    }
+
+    return widened;
+}
+
+function linkEndpointKey(id: string, offset: number | undefined): string {
+    return offset === undefined ? id : `${id}@${Math.round(offset)}`;
 }
 
 /** Where an edge leaves its source and enters its target, given the two boxes, the way the layers run and what each wears under it. */

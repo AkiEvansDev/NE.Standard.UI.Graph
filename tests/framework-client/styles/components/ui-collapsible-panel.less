@@ -1,0 +1,55 @@
+@import "../core/tokens.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/surface-image.less";
+
+// A panel that folds to its switch (the fold is in ui-collapsible.less): a layout panel, no fill or edge unless the author asks.
+.ui-collapsible-panel {
+    .ui-authored-border();
+    background-color: var(--ui-surface-color, transparent);
+    .ui-surface-image();
+}
+
+// A container (@ui-placement-hosts), always clipped with room for a child's shadow, so the fold's slide has an edge to close against.
+.ui-collapsible-panel__content {
+    .ui-placement-host();
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow: clip;
+    overflow-clip-margin: @ui-space-2;
+}
+
+// Collapsed, the content is hidden outright, so nothing in it stays reachable.
+.ui-collapsible-panel[data-ui-collapsed] > .ui-collapsible-panel__content {
+    opacity: 0;
+    visibility: hidden;
+}
+
+// Both axes, or text wraps to a one-word column the rail sizes to; not while folding, when the engine holds the other axis open.
+.ui-collapsible-panel[data-ui-collapsed]:not([data-ui-folding]) > .ui-collapsible-panel__content {
+    inline-size: 0;
+    block-size: 0;
+}
+
+// With no switch of its own (ShowCollapseToggle false, CollapsibleChromeRenderer's mark) a folded panel is nothing: its fill, edge
+// and padding stood as an empty strip where a switch would be. The page's own control opens it, and the engine slides only a panel
+// with a switch, so nothing jumps.
+.ui-collapsible-panel.ui-collapsible--no-switch[data-ui-collapsed] {
+    display: none;
+}
+
+// Folded and folding, a right or a bottom panel keeps its rail on its own edge: a rail its switch's size in a stretched cell stood
+// at the cell's start, the switch across from the edge the panel hangs on. A vertical stack aligns across with align-self; a bottom
+// panel's place in one is its order.
+.ui-collapsible-panel:is([data-ui-collapsed], [data-ui-folding]).ui-side--right {
+    justify-self: end;
+}
+
+.ui-stack-panel.ui-orientation--vertical > .ui-collapsible-panel:is([data-ui-collapsed], [data-ui-folding]).ui-side--right {
+    align-self: flex-end;
+}
+
+:not(.ui-stack-panel.ui-orientation--vertical) > .ui-collapsible-panel:is([data-ui-collapsed], [data-ui-folding]).ui-side--bottom {
+    align-self: end;
+}

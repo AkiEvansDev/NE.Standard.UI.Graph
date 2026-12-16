@@ -1,0 +1,170 @@
+@import "../core/tokens.less";
+
+// Shared GPU-composited scroll-edge ground fades (`ui-scroll-edge-start` / `ui-scroll-edge-end` in `core/scrollbar.less`),
+// dissolving scrolled content into the host's own opaque ground without `mask-image` (preserving ClearType subpixel AA on 1 dppx
+// displays and keeping fixed popups unclipped). Guarded by `animation-timeline: scroll()` and `forced-colors: none` so unsupported
+// browsers and Windows High Contrast keep plain unmasked padding.
+
+// Common sticky pseudo-element layer tracking `@timeline` along one axis.
+.ui-scroll-fade-layer(@timeline; @z-index: 2) {
+    content: "";
+    position: sticky;
+    z-index: @z-index;
+    pointer-events: none;
+    opacity: 0;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: @timeline;
+}
+
+// Directional gradient and pixel ramp for one edge (`bottom` = top edge fading down, `top` = bottom edge fading up,
+// `right` = start edge fading right, `left` = end edge fading left).
+.ui-scroll-fade-edge(@direction; @ground: var(--ui-ground, var(--ui-color-background)); @ramp: @ui-scroll-edge-ramp) {
+    background: linear-gradient(to @direction, @ground, transparent);
+
+    & when (@direction = bottom), (@direction = right) {
+        animation-name: ui-scroll-edge-start;
+        animation-range: 0px @ramp;
+    }
+
+    & when (@direction = top), (@direction = left) {
+        animation-name: ui-scroll-edge-end;
+        animation-range: ~"calc(100% - @{ramp}) 100%";
+    }
+}
+
+// Vertical top/bottom ground fades on a block or flex-column scroller whose resting block padding (`@pad-block`) is zeroed while
+// sticky `::before`/`::after` pin flush to the inner borders (`0px`) and preserve exact `@pad-block` flow clearance via
+// `height + negative-margin + gap = @pad-block`.
+.ui-scroll-fade-y(
+    @timeline;
+    @ground: var(--ui-ground, var(--ui-color-background));
+    @z-index: 2;
+    @size: @ui-scroll-edge-ramp;
+    @pad-block: 0px;
+    @pad-inline: 0px;
+    @gap: 0px;
+    @guard-before: ~"";
+    @guard-after: ~"";
+    @scroll-room-end: false
+) {
+    @neg-inline: (0 - @pad-inline);
+    @block-offset: (@pad-block - @size);
+
+    @supports (animation-timeline: scroll()) {
+        @media (forced-colors: none) {
+            scroll-timeline: @timeline y;
+
+            & when (@pad-block > 0) {
+                &@{guard-before}:not(:empty) {
+                    padding-top: 0;
+                }
+
+                &@{guard-after}:not(:empty) {
+                    padding-bottom: 0;
+                }
+            }
+
+            &@{guard-before}:not(:empty)::before,
+            &@{guard-after}:not(:empty)::after {
+                .ui-scroll-fade-layer(@timeline; @z-index);
+                display: block;
+                flex: 0 0 auto;
+                grid-column: 1 / -1;
+                height: @size;
+                max-height: 100%;
+
+                & when (@scroll-room-end = false) {
+                    margin-inline: @neg-inline;
+                }
+
+                & when (@scroll-room-end = true) {
+                    --ui-scroll-room-y: inherit;
+                    margin-inline-start: @neg-inline;
+                    margin-inline-end: calc(-1 * max(@pad-inline, var(--ui-scroll-room-y, 0px)));
+                }
+            }
+
+            &@{guard-before}:not(:empty)::before {
+                top: 0;
+                margin-top: 0;
+                margin-bottom: calc(@block-offset - @gap);
+                .ui-scroll-fade-edge(bottom; @ground; @size);
+            }
+
+            &@{guard-after}:not(:empty)::after {
+                bottom: 0;
+                margin-top: calc(@block-offset - @gap);
+                margin-bottom: 0;
+                .ui-scroll-fade-edge(top; @ground; @size);
+            }
+        }
+    }
+}
+
+// Horizontal start/end ground fades on a flex-row content wrapper inside an inline scroller naming `@timeline`.
+.ui-scroll-fade-x(
+    @timeline;
+    @ground: var(--ui-ground, var(--ui-color-background));
+    @z-index: 2;
+    @size: @ui-scroll-edge-ramp;
+    @start-offset: 0
+) {
+    &::before,
+    &::after {
+        .ui-scroll-fade-layer(@timeline; @z-index);
+        flex: 0 0 auto;
+        align-self: stretch;
+        width: @size;
+        max-width: 100%;
+    }
+
+    &::before {
+        left: @start-offset;
+        margin-right: -@size;
+        .ui-scroll-fade-edge(right; @ground; @size);
+    }
+
+    &::after {
+        right: 0;
+        margin-left: -@size;
+        .ui-scroll-fade-edge(left; @ground; @size);
+    }
+}
+
+// Vertical top/bottom ground-fade overlay positioned over a flex-column host wrapper (`ItemsView`, `Tree`) whose inner scroller
+// exports `@timeline` to `timeline-scope` on the root.
+.ui-scroll-fade-overlay(
+    @timeline;
+    @ground: var(--ui-ground, var(--ui-color-background));
+    @z-index: 1;
+    @size: @ui-scroll-edge-ramp
+) {
+    position: absolute;
+    inset: 0;
+    z-index: @z-index;
+    display: block;
+    border-radius: inherit;
+    corner-shape: inherit;
+    overflow: hidden;
+    pointer-events: none;
+
+    &::before,
+    &::after {
+        .ui-scroll-fade-layer(@timeline; @z-index);
+        position: absolute;
+        inset-inline: 0;
+        height: @size;
+        max-height: 50%;
+    }
+
+    &::before {
+        inset-block-start: 0;
+        .ui-scroll-fade-edge(bottom; @ground; @size);
+    }
+
+    &::after {
+        inset-block-end: 0;
+        .ui-scroll-fade-edge(top; @ground; @size);
+    }
+}

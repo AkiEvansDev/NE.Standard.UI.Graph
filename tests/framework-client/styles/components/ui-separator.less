@@ -1,0 +1,93 @@
+@import "../core/tokens.less";
+@import "../mixins/responsive.less";
+
+.ui-separator.ui-orientation--horizontal {
+    align-self: stretch;
+    .ui-responsive-floor(min-width, --ui-min-width, 1rem, --ui-width);
+    .ui-responsive-property(min-height, --ui-min-height, 1px);
+}
+
+.ui-separator.ui-orientation--vertical {
+    align-self: stretch;
+    .ui-responsive-property(min-width, --ui-min-width, 1px);
+    .ui-responsive-floor(min-height, --ui-min-height, 1rem, --ui-height);
+}
+
+// The border's own colour, as a card's edge and a row's rule beside it: a fainter rule read as a second kind of line.
+:where(.ui-separator__line) {
+    color: var(--ui-color-border);
+}
+
+.ui-separator__line.ui-color--muted {
+    color: color-mix(in srgb, var(--ui-color-border) 68%, transparent);
+}
+
+.ui-separator__title {
+    display: none;
+}
+
+.ui-separator__line[data-ui-separator-title] .ui-separator__title {
+    display: inline;
+}
+
+:where(.ui-separator__line[data-ui-separator-title] .ui-separator__title) {
+    color: @ui-text-muted;
+}
+
+.ui-separator__line[class*="ui-color--"] .ui-separator__title {
+    color: inherit;
+}
+
+// The faint ink, as a text's fold: an aside fainter than muted words.
+.ui-separator__line.ui-color--muted[data-ui-separator-title] .ui-separator__title {
+    color: color-mix(in srgb, @ui-text-muted percentage(@ui-text-faint-share), transparent);
+}
+
+.ui-separator__line[style] .ui-separator__title {
+    color: inherit;
+}
+
+.ui-separator__line {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 0;
+    gap: 0.75em;
+    font-size: var(--ui-text-caption-font-size);
+}
+
+.ui-separator__line::before,
+.ui-separator__line::after {
+    content: "";
+    flex: 1 1 auto;
+    align-self: stretch;
+}
+
+.ui-separator.ui-orientation--horizontal .ui-separator__line {
+    flex-direction: row;
+    padding: 0.25rem 0;
+}
+
+    .ui-separator.ui-orientation--horizontal .ui-separator__line::before,
+    .ui-separator.ui-orientation--horizontal .ui-separator__line::after {
+        align-self: center;
+        height: 0;
+        border-top: 1px solid currentColor;
+    }
+
+.ui-separator.ui-orientation--vertical .ui-separator__line {
+    flex-direction: column;
+    padding: 0.25rem;
+    height: 100%;
+}
+
+    .ui-separator.ui-orientation--vertical .ui-separator__line::before,
+    .ui-separator.ui-orientation--vertical .ui-separator__line::after {
+        align-self: center;
+        width: 0;
+        border-left: 1px solid currentColor;
+    }
+
+.ui-separator__line:not([data-ui-separator-title]) {
+    gap: 0;
+}

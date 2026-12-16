@@ -293,7 +293,7 @@ class Canvas {
             chosenChanged: (any: boolean) => this.viewport.toggleAttribute(context.names.ownsKeys, any)
         };
 
-        this.settings = new CanvasSettings(root, context.names.readOnlyClass);
+        this.settings = new CanvasSettings(root, context.names.readOnlyClass, context.store);
         this.drawnReadOnly = this.settings.readOnly;
         this.lastPinChoices = root.getAttribute(PinChoicesAttribute);
         this.lastMaxImageSize = root.getAttribute(MaxImageSizeAttribute);
@@ -341,6 +341,7 @@ class Canvas {
 
     /** A setting the server moved: the sheet drawn again, and the menus' entries brought to it even while one stands open. */
     public draw(): void {
+        this.settings.syncServerSettings();
         this.drawnReadOnly = this.settings.readOnly;
         this.render.invalidateItems();
         this.render.draw();
@@ -379,6 +380,7 @@ class Canvas {
     public wordsChanged(): void {
         this.kind.wordsChanged?.();
         this.view.wordsChanged();
+        this.menus.syncMenus();
         this.drawWords();
     }
 

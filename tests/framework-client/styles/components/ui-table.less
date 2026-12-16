@@ -1,0 +1,803 @@
+@import "../core/tokens.less";
+@import "../mixins/drag-bar.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/focus.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+@import "../mixins/row-grip.less";
+@import "../mixins/scroll-fade.less";
+@import "../mixins/scroll-room.less";
+@import "../mixins/selected.less";
+@import "../mixins/table.less";
+@import "../mixins/text.less";
+
+// A row's wash and its cursor wash, registered as colours so a row fades them (.ui-row-ground()), and a pinned cell or a tile with it.
+// Registered once here for every host with rows.
+@property --ui-row-wash {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+}
+
+@property --ui-row-cursor-wash {
+    syntax: "<color>";
+    inherits: true;
+    initial-value: transparent;
+}
+
+// The shade of what lies past an edge of the box: under the last pinned column once something has scrolled beneath it, and at an
+// edge the box still scrolls toward. The ground the table stands on, so what runs under the edge fades into it. Rejected: the text's
+// colour at 18%, which drew a light strip on a dark page.
+@ui-table-edge-shadow: var(--ui-ground, var(--ui-color-background));
+
+// A column: a package's band above the box and its pager below stand beside the frame, not inside it.
+// The column variables the engine writes on the root inherit, so each table resets them: a nested table (a grid's detail) reads its
+// own. The root's inline values still win for its own.
+.ui-table {
+    .ui-selected-scope();
+
+    --ui-table-outer-wash: var(--ui-row-wash, transparent);
+    --ui-table-outer-cursor-wash: var(--ui-row-cursor-wash, transparent);
+    --ui-table-sized-columns: initial;
+
+    display: flex;
+    flex-direction: column;
+}
+
+// Nested tables (such as inside a detail band) reset inherited column order and pin offsets from an enclosing table without imposing
+// 128 custom-property writes on outer tables.
+:where(.ui-table .ui-table) {
+    .ui-table-column-variables(0);
+}
+
+// One grid for the table: header and host are subgrids, so a caption and its column share a track; resized widths layer over it.
+.ui-table__scroll {
+    display: grid;
+    grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto));
+    // Room for a package's band before the header and a totals row after; placed by number, or an absent one shifts the header.
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    // The box takes the height the root is given, and gives it back to the host rather than to a squeezed track.
+    flex: 1 1 auto;
+    min-height: 0;
+    // Border and fill follow BorderThickness/-Color/-Radius and Surface, which the renderer writes on this box, not the root.
+    // Borderless by default on Background; a filled surface or an explicit BorderThickness frames the box.
+    .ui-authored-border(0; var(--ui-radius-row); var(--ui-color-border));
+    background: var(--ui-surface-color, transparent);
+    // The corners clip the header's ground and the host's scrollbar; the rows carry no overhang of their own.
+    overflow: hidden;
+    // Fenced here, not on the root, which may be a wrapped view's tile painting them: a cell outside any row (a header's, a package's
+    // band or totals) must not paint an outer row's.
+    --ui-row-wash: transparent;
+    --ui-row-cursor-wash: transparent;
+}
+
+    .ui-table__scroll:is(.ui-surface--surface, .ui-surface--tinted, [data-ui-has-surface-color]) {
+        --ui-table-outer-wash: transparent;
+        --ui-table-outer-cursor-wash: transparent;
+        .ui-responsive-property(border-width, --ui-border-thickness, ~"var(--ui-border-width, 1px)");
+    }
+
+    // Track definitions belong to `.ui-table__scroll` alone; fencing them on its direct children stops a resize or visibility pass on
+    // `.ui-table` from cascading style recalculation through thousands of descendant rows and cells.
+    .ui-table__scroll > * {
+        --ui-table-columns: initial;
+        --ui-table-sized-columns: initial;
+    }
+
+    .ui-table__scroll > .ui-table__header {
+        grid-row: 2;
+    }
+
+    .ui-table__scroll > .ui-table__host {
+        grid-row: 3;
+    }
+
+    .ui-table__fade-y {
+        display: none;
+    }
+
+    // While a non-sideways host scrolls on its own, the header and a totals row keep its classic scrollbar's gutter, or the last caption
+    // stands wider than its values. Sideways tables scroll `.ui-table__scroll` as one box, so putting `overflow: hidden` on the header or
+    // footer there would drop their automatic minimum height to 0 px and crush them under a bounded MaxHeight/Height.
+    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > * {
+        scrollbar-gutter: stable;
+    }
+
+    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > :not(.ui-table__host) {
+        overflow: hidden;
+    }
+
+.ui-table > template {
+    display: none !important;
+}
+
+// Sideways, the box scrolls both axes so the header sticks with the rows. Not container-type: it would clip a fixed popup (a select's list).
+.ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll {
+    grid-template-rows: none;
+    grid-auto-rows: max-content;
+    overflow: auto;
+    // A row the keyboard brings into view stops clear of the header and a package's footer sticking over the rows (table-columns-engine.ts).
+    scroll-padding-block: var(--ui-table-sticky-top, 0px) var(--ui-table-sticky-bottom, 0px);
+}
+
+.ui-table.ui-scroll-x--always > .ui-table__scroll {
+    overflow-x: scroll;
+}
+
+    .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > .ui-table__host {
+        overflow: visible;
+        min-height: auto;
+    }
+
+    // Sticky over rows, the header's ground is made opaque in the ground the table stands on (plus any ambient row wash around a
+    // transparent nested table) so scrolled rows never show through without punching a flat hole in a washed parent row.
+    .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > .ui-table__header {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+        background-color: var(--ui-ground, var(--ui-color-background));
+        background-image: linear-gradient(var(--ui-table-outer-cursor-wash, transparent), var(--ui-table-outer-cursor-wash, transparent)), linear-gradient(var(--ui-table-outer-wash, transparent), var(--ui-table-outer-wash, transparent));
+    }
+
+// Sideways-scrolling tables fade both inline edges into the table's own ground along `--ui-table-x` (`1rem`), shifting the start fade
+// past any active pinned columns (`--ui-table-pin-edge`). Vertical `ScrollFade` (enabled by default on tables and data grids) uses a
+// flex-column `.ui-table__fade-y` overlay in row 3 across both sideways and non-sideways (`timeline-scope: --ui-table-y`) tables so
+// sticky top/bottom fades never fall into subgrid track traps or `mask-image`.
+@supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+        .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll {
+            scroll-timeline: --ui-table-x x, --ui-table-y y;
+        }
+
+        .ui-table:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll {
+            timeline-scope: --ui-table-y;
+        }
+
+        .ui-table:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+            scroll-timeline: --ui-table-y y;
+        }
+
+        // Band, header and host rows: three tracks already present; a sticky totals footer (row 4, z-index 4) stands above.
+        .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll::before,
+        .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll::after {
+            .ui-scroll-fade-layer(--ui-table-x; 3);
+            grid-row: 1 / span 3;
+            grid-column: 1 / -1;
+            width: @ui-scroll-edge-ramp;
+        }
+
+        .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll::before {
+            justify-self: start;
+            left: 0;
+            .ui-scroll-fade-edge(right; @ui-table-edge-shadow);
+        }
+
+        .ui-table.ui-table--pinned:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll::before {
+            --ui-table-pin-edge: inherit;
+            left: calc(var(--ui-table-grip-lead, 0px) + var(--ui-table-pin-edge, 0px));
+        }
+
+        .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll::after {
+            justify-self: end;
+            right: 0;
+            .ui-scroll-fade-edge(left; @ui-table-edge-shadow);
+        }
+
+        .ui-table > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y {
+            --ui-table-sticky-top: inherit;
+            --ui-table-sticky-bottom: inherit;
+            grid-row: 3;
+            grid-column: 1 / -1;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+
+        .ui-table > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::before,
+        .ui-table > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::after {
+            .ui-scroll-fade-layer(--ui-table-y; 2);
+            display: block;
+            flex: 0 0 auto;
+            width: 100%;
+            height: @ui-scroll-edge-ramp;
+        }
+
+        .ui-table > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::before {
+            --ui-table-sticky-top: inherit;
+            top: var(--ui-table-sticky-top, 2.25rem);
+            margin-bottom: -@ui-scroll-edge-ramp;
+            .ui-scroll-fade-edge(bottom; @ui-table-edge-shadow);
+        }
+
+        .ui-table.ui-table--no-header > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::before,
+        .ui-table:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::before {
+            top: 0;
+        }
+
+        .ui-table > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::after {
+            --ui-table-sticky-bottom: inherit;
+            bottom: var(--ui-table-sticky-bottom, 0px);
+            margin-top: -@ui-scroll-edge-ramp;
+            .ui-scroll-fade-edge(top; @ui-table-edge-shadow);
+        }
+
+        .ui-table:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > .ui-table__host[data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-table__fade-y::after {
+            bottom: 0;
+        }
+    }
+}
+
+// The header is a quiet row of the same tracks on the table's own ground, separated by a 1px bottom rule; it stays put while the host scrolls.
+.ui-table__header {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: stretch;
+    background: transparent;
+    border-bottom: 1px solid @ui-table-edge-rule;
+}
+
+.ui-table--no-header > .ui-table__scroll > .ui-table__header {
+    display: none;
+}
+
+.ui-table__header-cell {
+    position: relative;
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 2.25rem;
+    padding: @ui-space-2 @ui-space-3;
+    font-size: var(--ui-text-caption-font-size);
+    line-height: var(--ui-text-caption-line-height);
+    font-weight: 500;
+    color: @ui-text-muted;
+}
+
+    // Inset, since the header's edges clip an outer ring: the box's top always, and the bottom while the header keeps a gutter.
+    .ui-table__header-cell:focus-visible {
+        outline-offset: calc(-1 * var(--ui-focus-ring-width, 0px));
+    }
+
+    // The header's keyboard stop (table-header-group.ts) wears the keyboard's wash, as the row cursor does: an inset shadow over the
+    // opaque ground a pinned caption keeps, with the browser ring suppressed.
+    .ui-table > .ui-table__scroll > .ui-table__header > .ui-table__header-cell@{ui-keyboard-focus} {
+        box-shadow: inset 0 0 0 100vmax var(--ui-wash-hover);
+        .ui-keyboard-frame();
+    }
+
+    .ui-table__header-cell--center {
+        justify-content: center;
+    }
+
+    .ui-table__header-cell--end {
+        justify-content: flex-end;
+    }
+
+.ui-table__caption {
+    min-width: 0;
+    .ui-text-nowrap();
+}
+
+// A column's own mark before its caption: it keeps its size while the caption gives way to an ellipsis.
+.ui-table__caption-icon {
+    flex: none;
+    margin-inline-end: @ui-space-1;
+}
+
+// The handle at a column's end, with ResizableColumns: it overlaps the cell's edge, so the column line and the handle are one place.
+.ui-table__resizer {
+    display: none;
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: -0.25rem;
+    width: 0.5rem;
+    cursor: col-resize;
+    touch-action: none;
+    outline: none;
+    z-index: 1;
+}
+
+// Every column's edge but the last, which is the table's own; the engine names that column (data-ui-table-last), else the last cell.
+.ui-table--resizable > .ui-table__scroll > .ui-table__header > .ui-table__header-cell:not(:last-child) > .ui-table__resizer,
+.ui-table--resizable[data-ui-table-last] > .ui-table__scroll > .ui-table__header > .ui-table__header-cell > .ui-table__resizer {
+    display: block;
+}
+
+// The column's edge is the line, invisible until the handle is pointed at, focused from the keyboard or held.
+.ui-table__resizer {
+    .ui-drag-bar-line(vertical; transparent);
+}
+
+@media @{ui-coarse-pointer} {
+    .ui-table__resizer::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        inset-inline: -0.5rem;
+    }
+}
+
+// The host is the third row of the box's grid, under a package's band and the header, and the element that scrolls: a subgrid on
+// the columns, its own rows underneath.
+.ui-table__host {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    // max-content, not auto: Chrome sizes an auto track by a subgrid row's one-line minimum, overflowing a two-line cell.
+    grid-auto-rows: max-content;
+    align-content: start;
+    min-width: 0;
+    min-height: 0;
+    // The engines size the spacers themselves; the browser's own anchoring would fight every pass that changes them.
+    overflow-anchor: none;
+    .ui-scroll-axes();
+}
+
+    // What stands among the rows but is not one spans the row: the empty state, a window's spacers, a bucket's header.
+    .ui-table__host > [data-ui-empty-placeholder],
+    .ui-table__host > [data-ui-window-spacer],
+    .ui-table__host > [data-ui-group-header] {
+        grid-column: 1 / -1;
+    }
+
+    .ui-table__host > [data-ui-empty-placeholder] {
+        min-height: 2.25rem;
+        padding: @ui-space-2 @ui-space-3;
+    }
+
+    // The empty state's box, and none with ShowEmptyTemplate off: every host's one rule. Its row is an auto one, where a max-content
+    // row at the start held the placeholder at its own height; the columns stay the table's.
+    .ui-table {
+        .ui-empty-state-host(~".ui-table__scroll > .ui-table__host"; subgrid);
+    }
+
+    // Sideways tables span every column track on `.ui-table__host` (`subgrid`), which can exceed `.ui-table__scroll`'s visible
+    // viewport. Pin the placeholder to the scroll box's leading edge and cap its inline size to `--ui-table-viewport-width`
+    // (table-columns-engine.ts) so centred empty states stay centred in view across horizontal scroll.
+    .ui-table:is(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > .ui-table__host > [data-ui-empty-placeholder] {
+        position: sticky;
+        inset-inline-start: 0;
+        justify-self: start;
+        width: min(100%, var(--ui-table-viewport-width, 100%));
+    }
+
+    // An unfetched row's bar (ui-items-view.less's skeleton) starts where a cell's words do.
+    .ui-table > .ui-table__scroll > [data-ui-host-mode="windowed"] > [data-ui-window-spacer] {
+        padding-inline: @ui-space-3;
+    }
+
+// A row takes the table's tracks; its cells carry the inset, so a wash and a separator run edge to edge.
+.ui-table__row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+    align-items: center;
+    min-height: 2.25rem;
+    // Fenced per row: a nested table's rows must not paint the outer row's wash on their pinned cells.
+    .ui-row-ground();
+    // Drawn, not a border: a border would take a pixel from the content box and set every cell half a pixel off-centre.
+    box-shadow: inset 0 -1px 0 @ui-table-row-rule;
+}
+
+    .ui-table--no-separators > .ui-table__scroll > [data-ui-items-host] > .ui-table__row,
+    .ui-table__row:last-child {
+        box-shadow: none;
+    }
+
+// :where(), or `:nth-child(of S)` counts S and outranks hover and focus on an even row. The table's own rows only, as every row rule.
+:where(.ui-table--striped > .ui-table__scroll > [data-ui-items-host]) > .ui-table__row:where(:nth-child(even of .ui-table__row)) {
+    background-color: @ui-table-stripe;
+    --ui-row-wash: @ui-table-stripe;
+}
+
+@media @{ui-can-hover} {
+    .ui-table--row-hover > .ui-table__scroll > [data-ui-items-host] > .ui-table__row@{ui-row-live}:where(:not([data-ui-inner-pointer~="hover"])):hover {
+        .ui-row-hover(false);
+    }
+}
+
+// A table's row holds the focus itself (row-cursor.ts); a grid's root holds it and names the cell.
+.ui-row-cursor-on-row(~'.ui-table[role="table"]', ~".ui-table__row", ~".ui-table__scroll > ", @buttons: false);
+
+// A grid's keyboard stands on a cell (row-cursor.ts): its row keeps the keyboard's wash, as a list's row does, and the cell wears the
+// frame.
+.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus]:not([data-ui-selected]) {
+    .ui-row-hover(false);
+}
+
+.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus][data-ui-selected] {
+    .ui-row-cursor-layer();
+}
+
+.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row {
+    transition: @ui-root-transition;
+}
+
+.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus] > [data-ui-cell-focus] {
+    background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+    .ui-keyboard-frame();
+}
+.ui-row-bar(~".ui-table", ~".ui-table__row", ~".ui-table__scroll > ", @buttons: false);
+
+.ui-table__cell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    min-height: 100%;
+    padding: @ui-space-2 @ui-space-3;
+}
+
+    .ui-table__cell--center {
+        justify-content: center;
+    }
+
+    .ui-table__cell--end {
+        justify-content: flex-end;
+    }
+
+    .ui-table__cell > [data-ui-id] {
+        .ui-responsive-property(min-width, --ui-min-width, 0);
+        .ui-responsive-property(max-width, --ui-max-width, 100%);
+    }
+
+// A pinned cell sticks on an opaque ground with the row's washes painted over it, and its own row line, since the row's runs under it.
+// No Background of its own.
+.ui-table__cell--pinned,
+.ui-table__header-cell--pinned {
+    position: sticky;
+    // Past a start grip's track, where one shows (DragHandlePlacement); a later pinned column's own offset adds the same.
+    left: var(--ui-table-grip-lead, 0px);
+    z-index: 1;
+    .ui-table-pinned-ground();
+}
+
+    .ui-table__header-cell--pinned {
+        z-index: 3;
+    }
+
+    // A sticky cell is a stacking context: focus lifts it, or a popup from a field in it paints under the cells below, the header and a
+    // package's sticky footer (4).
+    .ui-table__cell--pinned:focus-within {
+        z-index: 5;
+    }
+
+    // A start grip beside a pinned first column stands on the same ground (below), so it draws the same line.
+    .ui-table:not([data-ui-table-unpinned]) .ui-table__row > .ui-table__cell--pinned,
+    @{ui-table-gripped-start}.ui-table--pinned:not(.ui-table--no-separators) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row:not(:last-child) > .ui-row__grip {
+        box-shadow: inset 0 -1px 0 @ui-table-row-rule;
+    }
+
+    .ui-table--no-separators > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-table__cell--pinned,
+    .ui-table__row:last-child > .ui-table__cell--pinned {
+        box-shadow: none;
+    }
+
+    // The last pinned column ends in a 1 px border; scrolled data columns dissolve beside it through `.ui-table__scroll::before`.
+    .ui-table__cell--pinned-edge::after,
+    .ui-table__header-cell--pinned-edge::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 0;
+        width: 1px;
+        background: var(--ui-color-border);
+        pointer-events: none;
+    }
+
+// On a narrow viewport where the pinned columns exceed 56 % of the scroll box, sticky pinning steps aside so data columns can scroll.
+.ui-table[data-ui-table-unpinned] {
+    .ui-table__cell--pinned,
+    .ui-table__header-cell--pinned {
+        position: relative;
+        left: auto !important;
+        z-index: auto;
+        background: none;
+    }
+
+    .ui-table__cell--pinned-edge::after,
+    .ui-table__header-cell--pinned-edge::after {
+        display: none;
+    }
+}
+
+// Once per column index (up to 64): the root's per-index state (hidden, the viewer's order) reaches a cell only through its index.
+// A table's own cells are children of the box's children (header, band, totals) or of its rows.
+.ui-table-column-rules(@index) {
+    // Important, since a derived table's own inset (a grid's taller rows) would otherwise keep the hidden cell's width.
+    .ui-table[data-ui-table-hidden~="@{index}"] > .ui-table__scroll > * > [data-ui-table-column="@{index}"],
+    .ui-table[data-ui-table-hidden~="@{index}"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > [data-ui-table-column="@{index}"] {
+        visibility: hidden;
+        padding: 0 !important;
+        border: 0 !important;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .ui-table[data-ui-table-hidden~="@{index}"] > .ui-table__scroll > * > [data-ui-table-column="@{index}"]::after,
+    .ui-table[data-ui-table-hidden~="@{index}"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > [data-ui-table-column="@{index}"]::after {
+        display: none;
+    }
+
+    [data-ui-table-column="@{index}"] {
+        order: var(~"--ui-table-order-@{index}", @index);
+    }
+
+    .ui-table--column-lines[data-ui-table-last="@{index}"] > .ui-table__scroll > * > [data-ui-table-column="@{index}"],
+    .ui-table--column-lines[data-ui-table-last="@{index}"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > [data-ui-table-column="@{index}"] {
+        border-right: 0;
+    }
+
+    .ui-table--resizable[data-ui-table-last="@{index}"] > .ui-table__scroll > .ui-table__header > [data-ui-table-column="@{index}"] > .ui-table__resizer {
+        display: none;
+    }
+}
+
+// The per-index variables the columns engine writes on a root, reset on every table so none reaches a nested one.
+.ui-table-column-variables(@index) when (@index < 64) {
+    --ui-table-order-@{index}: initial;
+    --ui-table-pin-@{index}: initial;
+    .ui-table-column-variables(@index + 1);
+}
+
+.ui-table-column-rules-all(@index) when (@index < 64) {
+    .ui-table-column-rules(@index);
+    .ui-table-column-rules-all(@index + 1);
+}
+
+// Column lines on the cells' inner edges; before the per-index rules, which tie with them and take the last column's line away.
+// The last of the cells, not the row's last child: a press's wave stands after them while it plays (press-wave.ts). `:where` keeps
+// the tie, at `:last-child`'s weight.
+.ui-table--column-lines > .ui-table__scroll > * > :is(.ui-table__cell, .ui-table__header-cell):not(:nth-last-child(1 of :where(.ui-table__cell, .ui-table__header-cell))),
+.ui-table--column-lines > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-table__cell:not(:nth-last-child(1 of :where(.ui-table__cell))),
+.ui-table--column-lines[data-ui-table-last] > .ui-table__scroll > * > :is(.ui-table__cell, .ui-table__header-cell),
+.ui-table--column-lines[data-ui-table-last] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-table__cell {
+    border-right: 1px solid var(--ui-color-border);
+}
+
+// A column past the generated 64 stays after them, not at order 0, until the engine writes its order; before the rules it ties with.
+[data-ui-table-column] {
+    order: 999;
+}
+
+.ui-table-column-rules-all(0);
+
+// A column past the generated 64: the engine marks its cells hidden or last; the rules above stay, as the boot patch paints them early.
+.ui-table [data-ui-table-cell-hidden] {
+    visibility: hidden;
+    padding: 0 !important;
+    border: 0 !important;
+    min-width: 0;
+    overflow: hidden;
+}
+
+.ui-table [data-ui-table-cell-hidden]::after {
+    display: none;
+}
+
+// Spelled along the same paths as the rules they take back, which they tie with and follow.
+.ui-table--column-lines > .ui-table__scroll > * > :is(.ui-table__cell, .ui-table__header-cell)[data-ui-table-cell-last],
+.ui-table--column-lines > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-table__cell[data-ui-table-cell-last] {
+    border-right: 0;
+}
+
+.ui-table--resizable > .ui-table__scroll > .ui-table__header > .ui-table__header-cell[data-ui-table-cell-last] > .ui-table__resizer {
+    display: none;
+}
+
+// Anything else a row holds (a package's detail band) goes after the ordered cells, or auto-placement puts it in the row's line.
+.ui-table__row > :not(.ui-table__cell) {
+    order: 1000;
+}
+
+// A draggable caption: a grab cursor, dimmed while dragged, the drop line drawn over the cell so it reads against the header's ground.
+.ui-table--reorderable > .ui-table__scroll > .ui-table__header > .ui-table__header-cell:not(.ui-table__header-cell--pinned, [data-ui-table-fixed]) {
+    cursor: grab;
+}
+
+.ui-table--reorderable > .ui-table__scroll > .ui-table__header > .ui-table__header-cell[data-ui-table-dragging] {
+    cursor: grabbing;
+    opacity: @ui-drag-ghost-opacity;
+}
+
+.ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    background: @ui-drop-mark;
+    pointer-events: none;
+    z-index: 2;
+}
+
+.ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop="before"]::before {
+    left: 0;
+}
+
+.ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop="after"]::before {
+    right: 0;
+}
+
+// Choosing a row, as an items view's; a host whose rows are chosen by its own control (a grid's checkboxes) promises no press.
+.ui-table[data-ui-selection="one"]:not([data-ui-no-row-select]) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row@{ui-row-live},
+.ui-table[data-ui-selection="many"]:not([data-ui-no-row-select]) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row@{ui-row-live},
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-click]@{ui-row-live} {
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected] {
+    .ui-selected-row();
+}
+
+// Without an authored SelectionMark, a chosen row keeps its bottom 1px separator between rows.
+.ui-table:not(.ui-table--no-separators, .ui-table--pinned) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected]:not(:last-child) {
+    box-shadow: var(--ui-selected-mark, inset 0 -1px 0 @ui-table-row-rule);
+}
+
+// A chosen row's mark (the author's SelectionMark) is its box-shadow, which pinned cells' opaque ground covers: with pinned cells (the
+// root's `ui-table--pinned`) the row keeps its bottom separator and draws the mark once on a layer above them.
+.ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected] {
+    position: relative;
+    box-shadow: inset 0 -1px 0 @ui-table-row-rule;
+}
+
+    .ui-table.ui-table--pinned.ui-table--no-separators > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected],
+    .ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected]:last-child {
+        box-shadow: none;
+    }
+
+    .ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected]::after {
+        .ui-table-row-layer({ .ui-selected-mark(); });
+    }
+
+// The keyboard's edge runs under pinned cells too: such a row draws it again on the same layer above them. A grid's cell frames itself.
+.ui-table.ui-table--pinned[role="table"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus]@{ui-row-cursor-focus} {
+    position: relative;
+}
+
+    .ui-table.ui-table--pinned[role="table"] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus]@{ui-row-cursor-focus}::after {
+        .ui-table-row-layer({
+            outline: inherit;
+            outline-offset: inherit;
+            border-radius: inherit;
+            corner-shape: inherit;
+        });
+    }
+
+// The checkbox column (`SelectionMode.Many`), as narrow as the box: the row's air is cut here, or it would sit around the box twice
+// and misalign the header's.
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-table__cell--select,
+.ui-table > .ui-table__scroll > .ui-table__header > .ui-table__header-cell[data-ui-table-select-all] {
+    padding-inline: @ui-space-1;
+}
+
+    // The box takes its own width so the cell's centring places it, not the start of whatever the padding left.
+    .ui-table__cell--select > [data-ui-id],
+    .ui-table__header-cell[data-ui-table-select-all] > [data-ui-id] {
+        flex: 0 0 auto;
+    }
+
+    // A box that takes nothing is marked on its input, not on the checkbox's root: a disabled root makes the input inert, which
+    // drops a focus it holds, and would read as a disabled row to the row keyboard.
+    .ui-table__cell--select .ui-checkbox__input.ui-disabled ~ .ui-checkbox__box,
+    .ui-table__header-cell[data-ui-table-select-all] .ui-checkbox__input.ui-disabled ~ .ui-checkbox__box {
+        .ui-disabled-state();
+    }
+
+    // Nor a hand beside it: the root, the box and its gap, keeps the checkbox's pointer, which only a disabled root takes back; the
+    // selection engine marks the root of a box it turned off.
+    .ui-checkbox[data-ui-table-box-off] {
+        cursor: default;
+    }
+
+// A row the reader drags to another place (Draggable): faint where it stands, and a line on the edge of the row it would land beside —
+// drawn by the cells, since a pinned cell's opaque ground would cover the row's own.
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row.ui-row--dragging {
+    opacity: @ui-drag-ghost-opacity;
+}
+
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="before"] > .ui-table__cell {
+    box-shadow: inset 0 2px 0 @ui-drop-mark;
+}
+
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="after"] > .ui-table__cell {
+    box-shadow: inset 0 -2px 0 @ui-drop-mark;
+}
+
+// A table dragged by grips (DragHandle): a track of its own past the columns' or before them holds each row's grip, the whole row's
+// height and the track's width, so the drop line runs across it as across a cell. No column: the columns engine never counts it
+// (`leadsWithGrip` in table-columns-engine.ts for the start's), and every other row of the box leaves it empty.
+@ui-table-grip-track: calc(@ui-row-grip-size + 2 * @ui-space-1);
+@ui-table-gripped: ~".ui-table:where([data-ui-rows-drag-handle]:is([data-ui-rows-draggable], [data-ui-drag-kind]))";
+@ui-table-gripped-start: ~".ui-table:where([data-ui-rows-drag-handle]:is([data-ui-rows-draggable], [data-ui-drag-kind])).ui-drag-handle--start";
+
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+    display: none;
+}
+
+@{ui-table-gripped} > .ui-table__scroll {
+    grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) @ui-table-grip-track;
+}
+
+    @{ui-table-gripped} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+        .ui-row-grip();
+        position: relative;
+        grid-row: 1;
+        grid-column: -2;
+        align-self: stretch;
+        justify-self: stretch;
+        width: auto;
+        height: auto;
+        min-height: @ui-row-grip-size;
+        border-radius: 0;
+    }
+
+    // A row that may not move, and a host that takes no press, keep the grip's room but not the grip; a line still runs across it.
+    .ui-table:is(.ui-disabled, .ui-loading) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip,
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-undraggable] > .ui-row__grip {
+        visibility: hidden;
+    }
+
+    // The cells' own line, drawn on a layer of the grip's since the grip itself may be hidden.
+    // `inset: auto 0` resets `.ui-hit-area()`'s `inset` on `::after` so `"after"` sits at the bottom instead of staying pinned to the top.
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop] > .ui-row__grip::after {
+        content: "";
+        position: absolute;
+        inset: auto 0;
+        height: 2px;
+        background: @ui-drop-mark;
+        visibility: visible;
+        pointer-events: none;
+    }
+
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="before"] > .ui-row__grip::after {
+        top: 0;
+    }
+
+    .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="after"] > .ui-row__grip::after {
+        bottom: 0;
+    }
+
+// At the start the track leads, the grip takes it, every other row of the box leaves it empty, and a pinned cell stands past it.
+@{ui-table-gripped-start} {
+    --ui-table-grip-lead: @ui-table-grip-track;
+}
+
+    @{ui-table-gripped-start} > .ui-table__scroll {
+        grid-template-columns: @ui-table-grip-track var(--ui-table-sized-columns, var(--ui-table-columns, auto));
+    }
+
+    @{ui-table-gripped-start} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+        grid-column: 1;
+    }
+
+    @{ui-table-gripped-start} > .ui-table__scroll > :not([data-ui-items-host], .ui-table__fade-y)::before {
+        content: "";
+        grid-row: 1;
+        grid-column: 1;
+    }
+
+    // Beside a pinned first column the grips stay with it, on the ground a pinned cell stands on and with its row line (above), and so
+    // does the header's empty cell.
+    @{ui-table-gripped-start}.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        .ui-table-pinned-ground();
+    }
+
+    @{ui-table-gripped-start}.ui-table--pinned > .ui-table__scroll > :not([data-ui-items-host], .ui-table__fade-y)::before {
+        position: sticky;
+        left: 0;
+        z-index: 3;
+        align-self: stretch;
+        background: var(--ui-ground, var(--ui-color-background));
+        background-image: linear-gradient(var(--ui-row-wash, transparent), var(--ui-row-wash, transparent));
+    }

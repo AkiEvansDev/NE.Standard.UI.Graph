@@ -116,6 +116,11 @@ public sealed partial class GraphStrings : IUIStringsSource
     public const string PerHour = "ui.graph.per-hour";
     public const string Sheet = UIGraphWords.Sheet;
     public const string Arrange = UIGraphWords.Arrange;
+    public const string EdgeShape = UIGraphWords.EdgeShape;
+    public const string EdgeShapeOrthogonal = UIGraphWords.EdgeShapeOrthogonal;
+    public const string EdgeShapeBezier = UIGraphWords.EdgeShapeBezier;
+    public const string EdgeShapeStraight = UIGraphWords.EdgeShapeStraight;
+    public const string SnapToGrid = UIGraphWords.SnapToGrid;
     public const string Save = UIGraphWords.Save;
     public const string AddGroup = UIGraphWords.AddGroup;
     public const string GroupSelection = UIGraphWords.GroupSelection;
@@ -261,6 +266,11 @@ public sealed partial class GraphStrings : IUIStringsSource
         [PerHour] = "/h",
         [Sheet] = "Sheet",
         [Arrange] = "Arrange",
+        [EdgeShape] = "Lines",
+        [EdgeShapeOrthogonal] = "Stepped",
+        [EdgeShapeBezier] = "Curved",
+        [EdgeShapeStraight] = "Straight",
+        [SnapToGrid] = "Snap to grid",
         [Save] = "Save",
         [AddGroup] = "Add group",
         [GroupSelection] = "Group selection",

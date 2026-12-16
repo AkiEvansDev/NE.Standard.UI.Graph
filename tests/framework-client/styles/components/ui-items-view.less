@@ -1,0 +1,502 @@
+@import "../core/tokens.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/loading-ring.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/row-grip.less";
+@import "../mixins/scroll-fade.less";
+@import "../mixins/scroll-room.less";
+@import "../mixins/selected.less";
+
+// Flex column: a block parent's definite height doesn't constrain a self-sizing child, so the scroller couldn't be bounded.
+.ui-items-view {
+    .ui-responsive-reset(--ui-items-view-spacing);
+    .ui-responsive-reset(--ui-items-view-content-max-width);
+    .ui-selected-scope();
+
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+
+.ui-items-view__fade-y {
+    display: none;
+}
+
+.ui-items-view > .ui-items-view__host,
+.ui-items-view > [data-ui-items-host] {
+    flex: 1 1 auto;
+    min-height: 0;
+}
+
+.ui-items-view > template {
+    display: none !important;
+}
+
+.ui-items-view__host,
+.ui-items-view > [data-ui-items-host] {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    // The view's Padding, written on the scroll box the host is: the rows scroll through it. The overlay bar's room stands past it, and
+    // a capped column (ContentMaxWidth) is centred by the sides growing, so the bar stays at the scroller's edge (core/scrollbar.less).
+    .ui-responsive-reset(--ui-items-view-padding);
+    .ui-responsive-property(padding, --ui-items-view-padding, @ui-scroll-room-padding);
+    @cap: .ui-responsive-chain(--ui-items-view-content-max-width; 100%)[@value];
+    --ui-scroll-cap: calc((100% - @{cap}) / 2);
+}
+
+.ui-items-view--stack > .ui-items-view__host,
+.ui-items-view--stack > [data-ui-items-host] {
+    display: flex;
+    .ui-responsive-property(gap, --ui-items-view-spacing, 0);
+}
+
+// Across, rows stand apart and keep their own height at the top, level with their group's caption: at no spacing a row with no
+// padding ran into the next ("BillingPanel"), and stretched to the host's height each centred its words far under the caption.
+.ui-items-view--stack.ui-orientation--horizontal > .ui-items-view__host,
+.ui-items-view--stack.ui-orientation--horizontal > [data-ui-items-host] {
+    flex-direction: row;
+    align-items: flex-start;
+    .ui-responsive-property(gap, --ui-items-view-spacing, @ui-space-4);
+}
+
+.ui-items-view--stack.ui-orientation--vertical > .ui-items-view__host,
+.ui-items-view--stack.ui-orientation--vertical > [data-ui-items-host] {
+    flex-direction: column;
+}
+
+.ui-items-view--accordion > .ui-items-view__host,
+.ui-items-view--accordion > [data-ui-items-host] {
+    display: flex;
+    flex-direction: column;
+}
+
+// The wrap panel's flow, not a grid, which stretches an unplaced item across the row: a spanless item takes its content's width.
+.ui-items-view--wrap > .ui-items-view__host,
+.ui-items-view--wrap > [data-ui-items-host] {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    .ui-responsive-property(--ui-items-view-gap, --ui-items-view-spacing, 0px);
+    gap: var(--ui-items-view-gap);
+}
+
+// display: contents drops the wrapper from layout so the template root is the line's item, which resets its own span's tiers.
+.ui-items-view--wrap > .ui-items-view__host > .ui-items-view__item,
+.ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item {
+    display: contents;
+    // The tile's wash lays the tile's own picture and dim back under itself; a tile with none must not find an ancestor's here.
+    --ui-surface-image: none;
+    --ui-surface-image-veil: initial;
+}
+
+@ui-wrap-items: ~".ui-items-view--wrap > .ui-items-view__host > .ui-items-view__item > [data-ui-id], .ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item > [data-ui-id], .ui-items-view--wrap > .ui-items-view__host > [data-ui-id], .ui-items-view--wrap > [data-ui-items-host] > [data-ui-id]";
+
+// With no span the calc is invalid and the basis falls back to auto, the content's width.
+:is(@{ui-wrap-items}) {
+    .ui-placement-span(--ui-items-view-span);
+
+    flex-grow: 0;
+    flex-shrink: 0;
+    .ui-placement-span-basis(--ui-items-view-span, --ui-items-view-gap);
+}
+
+// What stands among the items but is not one spans the row: the empty state, a window's spacers, a bucket's header.
+.ui-items-view--wrap > .ui-items-view__host > [data-ui-empty-placeholder],
+.ui-items-view--wrap > [data-ui-items-host] > [data-ui-empty-placeholder],
+.ui-items-view--wrap > .ui-items-view__host > [data-ui-window-spacer],
+.ui-items-view--wrap > [data-ui-items-host] > [data-ui-window-spacer],
+.ui-items-view--wrap > .ui-items-view__host > [data-ui-group-header],
+.ui-items-view--wrap > [data-ui-items-host] > [data-ui-group-header] {
+    flex-basis: 100%;
+}
+
+// The empty state stands off the list's edge, as a tree's and a table's do, so a drop's dashed edge around an empty list does not
+// touch its words; the room under it also holds the empty state's clipped description, or a scroller ending there counts a pixel
+// as scrollable.
+.ui-items-view > .ui-items-view__host > [data-ui-empty-placeholder],
+.ui-items-view > [data-ui-items-host] > [data-ui-empty-placeholder] {
+    min-height: @ui-list-row-height;
+    padding: @ui-space-1 @ui-space-2;
+}
+
+// The empty state's box, and none with ShowEmptyTemplate off: every host's one rule.
+.ui-items-view {
+    .ui-empty-state-host(~"[data-ui-items-host]");
+}
+
+// A list held at its end ends a step past its newest row: the scroller clips at its edge, so a raised row's shadow and the fraction of
+// a pixel a row's height rounds away would otherwise read as the list stopping short. A Padding of the view's own says its end instead.
+.ui-items-view > [data-ui-scroll-anchor="End"]:not([data-ui-has-items-padding]) {
+    padding-block-end: @ui-space-1;
+}
+
+// The engines size the spacers themselves; the browser's own anchoring would fight every pass that changes them.
+.ui-items-view > [data-ui-host-mode] {
+    overflow-anchor: none;
+}
+
+// A windowed list draws the rows it has not fetched as grey bars in their shape, never a spinner: a spacer stands for them, and the
+// window engine writes on it the row's measured height (`--ui-window-row`) and, in a wrapping list, a tile's step (`--ui-window-tile`)
+// for the masks that cut the bars — on the spacer, not the host, whose every row an inherited property written there would restyle. It reads `--ui-window-look` to put a few such rows after a list that cannot count while its next
+// rows come. A shimmer runs while a window is read; reduced motion stops it (core/preferences.less) and the bars stay. A table's rows
+// are alike, so its windowed host draws them the same way.
+@ui-skeleton-host: ~":is(.ui-items-view:not(.ui-items-view--indicator), .ui-table > .ui-table__scroll) > [data-ui-host-mode='windowed']";
+
+@{ui-skeleton-host} {
+    --ui-window-look: skeleton;
+}
+
+@{ui-skeleton-host} > [data-ui-window-spacer] {
+    --ui-skeleton-row: var(--ui-window-row, 2.5rem);
+    --ui-skeleton-inset: clamp(0.25rem, calc(var(--ui-skeleton-row) * 0.2), 0.75rem);
+
+    padding-inline: @ui-space-2;
+    background-color: var(--ui-wash-hover);
+    background-repeat: no-repeat;
+    mask-image: linear-gradient(to bottom, transparent var(--ui-skeleton-inset), #000 var(--ui-skeleton-inset), #000 calc(var(--ui-skeleton-row) - var(--ui-skeleton-inset)), transparent calc(var(--ui-skeleton-row) - var(--ui-skeleton-inset)));
+    mask-size: 100% var(--ui-skeleton-row);
+    mask-repeat: repeat-y;
+    mask-clip: content-box;
+}
+
+    // The rows before the window end where its first row starts.
+    @{ui-skeleton-host} > [data-ui-window-spacer="top"] {
+        mask-position: bottom;
+    }
+
+    // A wrapping list's rows are tiles: a second mask cuts each bar at a tile's step, the gap left between them.
+    .ui-items-view--wrap:not(.ui-items-view--indicator) > [data-ui-host-mode="windowed"] > [data-ui-window-spacer] {
+        mask-image:
+            linear-gradient(to bottom, transparent var(--ui-skeleton-inset), #000 var(--ui-skeleton-inset), #000 calc(var(--ui-skeleton-row) - var(--ui-skeleton-inset)), transparent calc(var(--ui-skeleton-row) - var(--ui-skeleton-inset))),
+            linear-gradient(to right, #000 calc(var(--ui-window-tile, 100%) - var(--ui-items-view-gap, 0px)), transparent 0);
+        mask-size: 100% var(--ui-skeleton-row), var(--ui-window-tile, 100%) 100%;
+        mask-repeat: repeat-y, repeat-x;
+        mask-composite: intersect;
+        padding-inline: 0;
+    }
+
+    @{ui-skeleton-host}[data-ui-window-pending] > [data-ui-window-spacer],
+    @{ui-page-turn}::after {
+        background-image: linear-gradient(90deg, transparent, var(--ui-wash-hover), transparent);
+        background-size: 40% 100%;
+        animation: ui-skeleton-shimmer 1.4s linear infinite;
+    }
+
+// A paged host turning its page keeps the old page until the next lands, the shimmer sweeping over it on the view's root, which
+// stays in view however far the rows scrolled (items-window-engine.ts marks it `page`); reduced motion stops the sweep in the middle
+// of the rows. Positioned only meanwhile, so a layer inside the view keeps its own frame.
+@ui-page-turn: ~":is(.ui-items-view:not(.ui-items-view--indicator), .ui-table)[data-ui-window-pending='page']:not(.ui-loading)";
+
+@{ui-page-turn} {
+    position: relative;
+}
+
+    @{ui-page-turn}::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 2;
+        border-radius: inherit;
+        corner-shape: inherit;
+        background-position: 50% 0;
+        background-repeat: no-repeat;
+        pointer-events: none;
+    }
+
+@keyframes ui-skeleton-shimmer {
+    from {
+        background-position: -67% 0;
+    }
+
+    to {
+        background-position: 167% 0;
+    }
+}
+
+// Read off the view's root, which items-window-engine.ts marks with its host's edge.
+@ui-window-indicator: ~".ui-items-view--indicator[data-ui-window-pending]:not(.ui-loading)::after";
+
+// `LoadingLook = Indicator` (a conversation): no rows stand in, the spacers stay blank, and a small ring stands over the rows in view
+// at the edge the next ones come in at — the top for older rows, the bottom for newer — positioned on the view, so nothing moves as
+// it comes and goes. A loading ring like the others, named in `@ui-loading-rings` (core/preferences.less): it keeps turning.
+.ui-items-view--indicator {
+    position: relative;
+
+    > [data-ui-host-mode="windowed"] {
+        --ui-window-look: indicator;
+    }
+}
+
+@{ui-window-indicator} {
+    .ui-loading-ring();
+
+    content: "";
+    position: absolute;
+    top: @ui-space-2;
+    left: 50%;
+    z-index: 2;
+    // A disc of the raised ground around the ring, so it reads over a message or a picture behind the list as well as over its ground.
+    background-color: var(--ui-color-surface);
+    box-shadow: 0 0 0 0.375rem var(--ui-color-surface);
+    color: var(--ui-color-on-surface);
+    font-size: 1.25rem;
+    translate: -50% 0;
+    pointer-events: none;
+}
+
+    .ui-items-view--indicator[data-ui-window-pending="after"]:not(.ui-loading)::after {
+        top: auto;
+        bottom: @ui-space-2;
+    }
+
+// flex-shrink: 0 — the host is a scroller and its content is meant to be bigger than it, not squeezed to fit.
+.ui-items-view--stack > .ui-items-view__host > *,
+.ui-items-view--stack > [data-ui-items-host] > *,
+.ui-items-view--accordion > .ui-items-view__host > *,
+.ui-items-view--accordion > [data-ui-items-host] > * {
+    flex-shrink: 0;
+}
+
+// A group header in a column reads its own HorizontalAlignment, as a row does: its wrapper lays the template's root out in a grid, as a
+// row's wrapper is.
+.ui-items-view--stack.ui-orientation--vertical > .ui-items-view__host > [data-ui-group-header],
+.ui-items-view--stack.ui-orientation--vertical > [data-ui-items-host] > [data-ui-group-header] {
+    display: grid;
+}
+
+.ui-items-view__host {
+    .ui-scroll-axes();
+}
+
+.ui-items-view__host.ui-scroll-snap--disabled {
+    scroll-snap-type: none;
+}
+
+.ui-items-view:not(.ui-orientation--horizontal) > .ui-items-view__host.ui-scroll-snap--proximity,
+.ui-items-view.ui-orientation--vertical > .ui-items-view__host.ui-scroll-snap--proximity {
+    scroll-snap-type: y proximity;
+}
+
+.ui-items-view:not(.ui-orientation--horizontal) > .ui-items-view__host.ui-scroll-snap--mandatory,
+.ui-items-view.ui-orientation--vertical > .ui-items-view__host.ui-scroll-snap--mandatory {
+    scroll-snap-type: y mandatory;
+}
+
+.ui-items-view.ui-orientation--horizontal > .ui-items-view__host.ui-scroll-snap--proximity {
+    scroll-snap-type: x proximity;
+}
+
+.ui-items-view.ui-orientation--horizontal > .ui-items-view__host.ui-scroll-snap--mandatory {
+    scroll-snap-type: x mandatory;
+}
+
+.ui-items-view__item {
+    display: grid;
+    min-width: 0;
+    min-height: 0;
+    scroll-snap-align: start;
+    .ui-row-ground();
+}
+
+.ui-items-view--stack.ui-orientation--vertical > .ui-items-view__host > .ui-items-view__item,
+.ui-items-view--stack.ui-orientation--vertical > [data-ui-items-host] > .ui-items-view__item,
+.ui-items-view--accordion > .ui-items-view__host > .ui-items-view__item,
+.ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item {
+    width: 100%;
+    contain: style;
+}
+
+// A row's inset for the selected wash and the hover, only where a row takes either, or a list of fields stands indented.
+.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection="one"], [data-ui-selection="many"], .ui-items-view--row-hover) > .ui-items-view__host > .ui-items-view__item,
+.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection="one"], [data-ui-selection="many"], .ui-items-view--row-hover) > [data-ui-items-host] > .ui-items-view__item {
+    padding: @ui-space-1 @ui-space-2;
+}
+
+// RowBleed: row content lines up with the view's inline edges and the row pills bleed 8px into the parent's padding on each side;
+// the overlay thumb sits inside that right bleed (or the container's ScrollbarAir past it) without indenting the rows.
+@ui-row-bleed: ~".ui-items-view--row-bleed.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection='one'], [data-ui-selection='many'], .ui-items-view--row-hover)";
+
+.ui-items-view@{ui-row-bleed} > .ui-items-view__host,
+.ui-items-view@{ui-row-bleed} > [data-ui-items-host] {
+    --ui-scroll-room-bleed: var(--ui-scrollbar-room);
+    margin-inline-start: -@ui-space-2;
+    margin-inline-end: calc(-1 * (@ui-space-2 + var(--ui-scroll-hung)));
+}
+
+.ui-items-view@{ui-row-bleed} > .ui-items-view__host > [data-ui-group-header],
+.ui-items-view@{ui-row-bleed} > [data-ui-items-host] > [data-ui-group-header] {
+    padding-inline: @ui-space-2;
+}
+
+@supports (animation-timeline: scroll()) {
+    @media (forced-colors: none) {
+        .ui-items-view {
+            timeline-scope: --ui-items-y;
+        }
+
+        .ui-items-view > [data-ui-items-host][data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+            scroll-timeline: --ui-items-y y;
+        }
+
+        .ui-items-view > [data-ui-items-host][data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-items-view__fade-y {
+            .ui-scroll-fade-overlay(--ui-items-y);
+        }
+
+        .ui-items-view@{ui-row-bleed} > [data-ui-items-host][data-ui-scroll-fade]:is(.ui-scroll-y--auto, .ui-scroll-y--always):not(:empty) + .ui-items-view__fade-y {
+            inset-inline: -@ui-space-2;
+        }
+    }
+}
+
+.ui-items-view__item > [data-ui-id] {
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+}
+
+// The row wrapper wears the selected look (a wrap's template root, the wrapper being display: contents); not with no-row-select.
+.ui-items-view[data-ui-selection="one"]:not([data-ui-no-row-select]) > [data-ui-items-host] > .ui-items-view__item@{ui-row-live},
+.ui-items-view[data-ui-selection="many"]:not([data-ui-no-row-select]) > [data-ui-items-host] > .ui-items-view__item@{ui-row-live},
+.ui-items-view > [data-ui-items-host] > .ui-items-view__item[data-ui-row-click]@{ui-row-live} {
+    touch-action: manipulation;
+    cursor: pointer;
+}
+
+// The pointer's and the keyboard's wash: a stack's row paints it, a wrap's tile as a layer over its own ground (below).
+@media @{ui-can-hover} {
+    .ui-items-view--row-hover > [data-ui-items-host] > .ui-items-view__item@{ui-row-live}:hover {
+        .ui-row-hover(false);
+    }
+}
+
+// A list's row holds the focus itself, a wrap list's tile (row-cursor.ts); a listbox holds it on the root.
+.ui-row-cursor(~'.ui-items-view:not([role="list"])', ~".ui-items-view__item", @buttons: false);
+.ui-row-cursor-on-row(~'.ui-items-view[role="list"]:not(.ui-items-view--wrap)', ~".ui-items-view__item", @buttons: false);
+
+// A wrap's row is display: contents and draws no outline: its tile wears the keyboard's wash.
+.ui-items-view--wrap:not([role="list"])@{ui-row-cursor-focus} > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus] > [data-ui-id] {
+    --ui-row-wash: var(--ui-wash-hover);
+    --ui-row-cursor-wash: var(--ui-wash-hover);
+    .ui-keyboard-frame();
+}
+
+// A wrap list's tile holds the focus itself: it takes the washes its row hands down where the root holds the focus (the row cannot
+// hand down what it does not wear), and no ring of its own over it. At once: no wash fades on the tile.
+.ui-items-view--wrap[role="list"] > [data-ui-items-host] > .ui-items-view__item[data-ui-row-focus] > [data-ui-id]@{ui-row-cursor-focus} {
+    --ui-row-wash: var(--ui-wash-hover);
+    --ui-row-cursor-wash: var(--ui-wash-hover);
+    .ui-keyboard-frame();
+}
+
+.ui-items-view--wrap[role="list"] > [data-ui-items-host] > .ui-items-view__item > [data-ui-id]:focus {
+    outline: none;
+}
+.ui-row-bar(~".ui-items-view", ~".ui-items-view__item", @buttons: false);
+
+.ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item > [data-ui-id] {
+    .ui-tile-wash();
+}
+
+// After the tile's wash, which it ties with: the chosen ground takes the wash's place, so a chosen tile does not brighten.
+.ui-items-view:not(.ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item[data-ui-selected] {
+    .ui-selected-row();
+}
+
+.ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item[data-ui-selected] > [data-ui-id] {
+    .ui-selected-tile();
+}
+
+// A stack's rows are a list's: rounded as a menu's entries; a wrap's tile keeps its own corner.
+.ui-list-row-corners(~".ui-items-view--stack", ~".ui-items-view__item");
+
+// A row the reader drags to another place (Draggable): faint where it stands, and a line on the side of the row it would land beside.
+.ui-items-view .ui-row--dragging {
+    opacity: @ui-drag-ghost-opacity;
+}
+
+// The line between two rows has one place, whichever of them the pointer is over: in the middle of the gap a spacing leaves, on the
+// edge with none, and a pixel inside a row with none beyond it. `--ui-row-drop-offset` (items-reorder-engine.ts) is how far out
+// from the row's edge the line's middle stands. The host's own rows' boxes only — a row, or a wrapped tile's root — so a table in a
+// row keeps its own line; positioned at no weight, so a template root placed its own way keeps its place.
+@ui-row-drop: ~".ui-items-view > [data-ui-items-host] > [data-ui-row-drop], .ui-items-view > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]";
+@ui-row-drop-across: ~".ui-items-view:is(.ui-orientation--horizontal, .ui-items-view--wrap) > [data-ui-items-host] > [data-ui-row-drop], .ui-items-view:is(.ui-orientation--horizontal, .ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]";
+
+:where(@{ui-row-drop}) {
+    position: relative;
+}
+
+:is(@{ui-row-drop})::after {
+    --ui-row-drop-at: calc(-1px - var(--ui-row-drop-offset, -1px));
+
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    z-index: 1;
+    background: @ui-drop-mark;
+    pointer-events: none;
+}
+
+:is(@{ui-row-drop})[data-ui-row-drop="before"]::after {
+    top: var(--ui-row-drop-at);
+}
+
+:is(@{ui-row-drop})[data-ui-row-drop="after"]::after {
+    bottom: var(--ui-row-drop-at);
+}
+
+    // Rows that run across: the line stands at the left or the right of the tile.
+    :is(@{ui-row-drop-across})::after {
+        top: 0;
+        bottom: 0;
+        left: auto;
+        right: auto;
+        width: 2px;
+        height: auto;
+    }
+
+    :is(@{ui-row-drop-across})[data-ui-row-drop="before"]::after {
+        left: var(--ui-row-drop-at);
+    }
+
+    :is(@{ui-row-drop-across})[data-ui-row-drop="after"]::after {
+        right: var(--ui-row-drop-at);
+    }
+
+// A host dragged by grips (DragHandle): each row's grip in a track of its own at the row's end or its start, so the content keeps its
+// width. A wrapped tile's row has no box to hold one (display: contents): it draws none and drags whole.
+.ui-items-view > [data-ui-items-host] > .ui-items-view__item > .ui-row__grip {
+    display: none;
+}
+
+@ui-items-view-gripped: ~".ui-items-view:not(.ui-items-view--wrap)[data-ui-rows-drag-handle]:is([data-ui-rows-draggable], [data-ui-drag-kind])";
+
+@{ui-items-view-gripped} > [data-ui-items-host] > .ui-items-view__item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: @ui-space-1;
+}
+
+    @{ui-items-view-gripped} > [data-ui-items-host] > .ui-items-view__item > .ui-row__grip {
+        .ui-row-grip();
+        grid-row: 1;
+        grid-column: 2;
+        align-self: center;
+    }
+
+    // At the start the grip takes the first track and the content, placed by the grid, the one after it.
+    @{ui-items-view-gripped}.ui-drag-handle--start > [data-ui-items-host] > .ui-items-view__item {
+        grid-template-columns: auto minmax(0, 1fr);
+    }
+
+    @{ui-items-view-gripped}.ui-drag-handle--start > [data-ui-items-host] > .ui-items-view__item > .ui-row__grip {
+        grid-column: 1;
+    }
+
+    // A row that may not move, and a host that takes no press, keep the grip's room, so the rows' ends stay in line, but not the grip.
+    .ui-items-view:is(.ui-disabled, .ui-loading) > [data-ui-items-host] > .ui-items-view__item > .ui-row__grip,
+    .ui-items-view > [data-ui-items-host] > .ui-items-view__item[data-ui-undraggable] > .ui-row__grip {
+        visibility: hidden;
+    }

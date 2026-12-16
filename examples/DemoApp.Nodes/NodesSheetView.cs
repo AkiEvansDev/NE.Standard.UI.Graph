@@ -8,6 +8,7 @@ internal abstract class NodesSheetView : NodesDemoView
 {
     /// <summary>The entries a page appends to the canvas's own menus.</summary>
     public const string RunEntryKey = "run";
+    public const string StampLogEntryKey = "stamp-log";
 
     // The canvas's least height, in rem; its row holds the same floor in pixels.
     private const double CanvasHeight = 24;
@@ -127,7 +128,11 @@ internal abstract class NodesSheetView : NodesDemoView
             .BindSnapToGrid<NodesSheetController>(static c => c.SnapToGrid)
             .BindIsReadOnly<NodesSheetController>(static c => c.ReadOnly)
             .BindNodeCornerRadius<NodesSheetController>(static c => c.NodeCornerRadius)
-            .AddMenuEntries(new MenuItem { Id = RunEntryKey, Title = "nodes.run-sheet", Icon = NodesIcons.Run })
+            .BindPinChoices<NodesSheetController>(static c => c.PinChoices)
+            .AddMenuEntries(
+                new MenuItem { Id = RunEntryKey, Title = "nodes.run-sheet", Icon = NodesIcons.Run },
+                new MenuItem { Id = StampLogEntryKey, Title = "nodes.stamp-log", Icon = NodesIcons.Run }
+            )
             .OnMenuEntry(nameof(NodesSheetController.MenuEntry), UIGraphArguments.Entry("key"))
             .OnSave(nameof(NodesSheetController.SaveAsync), UIGraphArguments.Reason("reason"))
             .OnImageUpload(nameof(NodesSheetController.ImageUploadedAsync))

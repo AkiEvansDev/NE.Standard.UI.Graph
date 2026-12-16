@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NE.Standard.UI.Graph\NE.Standard.UI.Graph.csproj" />
+    <ProjectReference Include="..\..\src\NE.Standard.UI.Graph.Calculator\NE.Standard.UI.Graph.Calculator.csproj" />
+    <ProjectReference Include="..\..\src\NE.Standard.UI.Graph.Image\NE.Standard.UI.Graph.Image.csproj" />
+    <ProjectReference Include="..\..\src\NE.Standard.UI.Web.Graph\NE.Standard.UI.Web.Graph.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(InMonorepo)' == 'true'">
+    <ProjectReference Include="..\..\..\..\src\Platforms\Web\NE.Standard.UI.Web.Renderers\NE.Standard.UI.Web.Renderers.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Platforms\Web\NE.Standard.UI.Web\NE.Standard.UI.Web.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Packages\NE.Standard.UI.Testing\NE.Standard.UI.Testing.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Generators\NE.Standard.UI.Generators\NE.Standard.UI.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(InMonorepo)' != 'true'">
+    <PackageReference Include="NE.Standard.UI.Web.Renderers" Version="$(CoreVersion)" />
+    <PackageReference Include="NE.Standard.UI.Web" Version="$(CoreVersion)" />
+    <PackageReference Include="NE.Standard.UI.Testing" Version="$(CoreVersion)" />
+    <PackageReference Include="NE.Standard.UI.Generators" Version="$(CoreVersion)" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(NEStandardUITestShared)RepositoryPaths.cs" Link="RepositoryPaths.cs" />
+    <Compile Include="$(NEStandardUITestShared)RenderedView.cs" Link="RenderedView.cs" />
+    <Using Include="NE.Test.Standard.UI.Shared" />
+  </ItemGroup>
+
+</Project>

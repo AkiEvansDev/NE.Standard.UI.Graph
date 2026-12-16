@@ -1,0 +1,117 @@
+@import "./tokens.less";
+@import "../mixins/color.less";
+@import "../mixins/focus.less";
+@import "../mixins/interactive.less";
+
+// Unified pointer hover and keyboard focus: when focused via keyboard (`@ui-keyboard-focus`), pressable controls take the exact same
+// surface wash and text step-up as pointer hover, with no separate outline frame under `forced-colors: none`.
+
+.ui-button:is(.ui-button--ghost, .ui-button--outline):not(.ui-tab-caption, .ui-tab-item__label, .ui-menu-item, .ui-split-button, [aria-pressed="true"], [aria-current="page"])@{ui-button-live}@{ui-keyboard-focus},
+.ui-split-button[data-ui-split-mode="menu"]:is(.ui-button--ghost, .ui-button--outline)@{ui-button-live}@{ui-keyboard-within},
+:is(.ui-action, .ui-language-switcher__trigger, .ui-collapsible__toggle, .ui-collapsible__pin, .ui-shell__drawer-toggle)@{ui-button-live}@{ui-keyboard-focus} {
+    background-color: var(--ui-wash-hover);
+    color: @ui-text-ink;
+}
+
+.ui-button.ui-button--link:not(.ui-tab-caption, .ui-tab-item__label, .ui-menu-item, .ui-split-button, [aria-pressed="true"], [aria-current="page"])@{ui-button-live}@{ui-keyboard-focus},
+.ui-split-button[data-ui-split-mode="menu"].ui-button--link@{ui-button-live}@{ui-keyboard-within} {
+    background-color: var(--ui-wash-hover);
+
+    > :not([role="menu"], [role="listbox"], .ui-split-button__menu) {
+        .ui-brighten-hover();
+    }
+}
+
+.ui-button:is([aria-pressed="true"], [aria-current="page"])@{ui-button-live}@{ui-keyboard-focus},
+.ui-button-group__item[data-ui-selected] > .ui-button@{ui-button-live}@{ui-keyboard-focus},
+.ui-color-input__tab[data-ui-color-tab-selected]@{ui-keyboard-focus} {
+    background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+}
+
+.ui-button--outline:not(.ui-split-button)@{ui-button-live}@{ui-keyboard-focus},
+.ui-split-button.ui-button--outline@{ui-button-live}@{ui-keyboard-within} {
+    border-color: @ui-outline-edge-hover;
+}
+
+.ui-button--surface:not(.ui-split-button)@{ui-button-live}@{ui-keyboard-focus},
+.ui-split-button[data-ui-split-mode="menu"].ui-button--surface@{ui-button-live}@{ui-keyboard-within} {
+    background-color: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-wash-hover-share), var(--ui-surface-color, @ui-button-surface-ground));
+    color: @ui-text-ink;
+}
+
+:is(.ui-button--primary, .ui-button--accent, .ui-button--danger):not(.ui-split-button)@{ui-button-live}@{ui-keyboard-focus},
+.ui-split-button[data-ui-split-mode="menu"]:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live}@{ui-keyboard-within} {
+    box-shadow: inset 0 0 0 999px @ui-filled-hover-shade;
+}
+
+.ui-tab-caption@{ui-button-live}@{ui-keyboard-focus}:not(.ui-tab-caption--selected) {
+    color: @ui-text-ink;
+
+    &::after {
+        background: var(--ui-mark-hover);
+    }
+}
+
+.ui-tab-item@{ui-button-live}:not(.ui-tab-item--selected) > .ui-tab-item__caption@{ui-keyboard-within} {
+    .ui-tab-item__label {
+        color: @ui-text-ink;
+    }
+
+    &::after {
+        background: var(--ui-mark-hover);
+    }
+}
+
+@{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle)@{ui-keyboard-focus} {
+    background-color: var(--ui-wash-hover);
+    color: @ui-text-ink;
+}
+
+@{ui-split-parts}.ui-button--link@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle)@{ui-keyboard-focus} {
+    background-color: var(--ui-wash-hover);
+    .ui-brighten-hover();
+}
+
+@{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle)@{ui-keyboard-focus} {
+    background-color: @ui-filled-hover-shade;
+}
+
+.ui-surface--clickable:not(.ui-surface--quiet-hover)@{ui-button-live}@{ui-keyboard-focus} {
+    background-color: color-mix(in srgb, @ui-text-ink var(--ui-wash-hover-share), var(--ui-surface-fill));
+}
+
+.ui-surface--clickable.ui-surface--quiet-hover@{ui-button-live}@{ui-keyboard-focus} {
+    background-color: color-mix(in srgb, @ui-text-ink calc(var(--ui-wash-hover-share) / 2), var(--ui-surface-fill));
+}
+
+.ui-image.ui-surface--clickable@{ui-button-live}:not(.ui-loading, [data-ui-pending])@{ui-keyboard-focus}::after {
+    background-color: var(--ui-wash-hover);
+}
+
+.ui-expander:not(.ui-expander--quiet)@{ui-button-live} > .ui-expander__header@{ui-keyboard-focus} {
+    background-color: var(--ui-wash-hover);
+
+    .ui-expander__chevron {
+        color: @ui-text-ink;
+    }
+}
+
+.ui-expander--quiet@{ui-button-live} > .ui-expander__header@{ui-keyboard-focus} {
+    color: @ui-text-ink;
+}
+
+.ui-link@{ui-button-live}@{ui-keyboard-focus} {
+    filter: brightness(1.15);
+
+    .ui-text__title {
+        text-decoration-color: currentColor;
+    }
+}
+
+.ui-text__link@{ui-keyboard-focus} {
+    filter: brightness(1.15);
+}
+
+:is(.ui-link, .ui-text__link) {
+    scroll-margin: @ui-keyboard-frame-reach;
+}

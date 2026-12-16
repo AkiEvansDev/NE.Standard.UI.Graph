@@ -1,0 +1,271 @@
+@import "../core/tokens.less";
+@import "../mixins/color.less";
+@import "../mixins/responsive.less";
+@import "../mixins/text.less";
+
+// About 1.5em of its own text, so an Overline badge stays small, held to the parity of its capitals' height, the height at which the
+// whole-pixel baseline below lands on their true centre (15 around 7 px capitals, not 16). Whole pixels, or a half pixel softens
+// the edge.
+@ui-badge-height: ~"calc(round(nearest, 1cap, 1px) + 2 * round(nearest, (1.5em - 1cap) / 2, 1px))";
+// The capitals' baseline, from the badge's top: the whole pixel nearest the centre of capitals between its edges.
+@ui-badge-baseline: ~"round(nearest, (@{ui-badge-height} + 1cap) / 2, 1px)";
+
+.ui-badge {
+    // .ui-badge is worn by both a component root and a nested __badge part; a --ui-* custom property must be gated on [data-ui-id].
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25em;
+    max-width: 100%;
+    min-height: @ui-badge-height;
+    // No block padding: the height above sets it, and a default icon (14 px) plus a padding would make it even again.
+    padding: 0 0.5em;
+    border-radius: @ui-space-1;
+    corner-shape: @ui-corner-shape;
+    overflow: hidden;
+    vertical-align: middle;
+    white-space: nowrap;
+}
+
+.ui-badge[data-ui-id] {
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-badge-height);
+}
+
+.ui-badge__icon,
+.ui-badge__title {
+    min-width: 0;
+}
+
+.ui-badge__icon {
+    display: none;
+}
+
+// Icon matches the text size, floored at ~14px: below that a masked line drawing reads grey and ragged. An explicit BadgeIconSize wins.
+.ui-badge__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
+    font-size: max(1em, @ui-glyph-sm);
+}
+
+.ui-badge__title {
+    display: none;
+    // Inherits the badge's own font-size where a host shrinks it (a corner badge, a compact filter count), over .ui-text-type--*.
+    font-size: inherit;
+    // line-height: 1 keeps the text tight to its glyphs so the badge's flex centring splits the leading evenly around it.
+    line-height: 1;
+    // Trimmed to the capitals and baseline so the figures centre: Chrome rounds a face's ascent and descent, setting them low.
+    text-box: trim-both cap alphabetic;
+    // A spaced type carries its step after the last glyph too, which reads as a wider end padding.
+    margin-inline-end: calc(-1 * var(--ui-letter-spacing, 0px));
+    .ui-text-nowrap();
+    // A round figure overshoots the trimmed box: clipped across only, so the ellipsis stays and a 6 or a 0 keeps its top.
+    overflow: visible;
+    overflow-x: clip;
+}
+
+// The browser rounds the baseline and the badge's edges to device pixels each on its own, so a centred baseline a fraction of a pixel
+// below the top fell a whole pixel lower or not by where the badge stood. Held a whole pixel below it, the words stand alike everywhere;
+// a CSS pixel is a device one only at an integer ratio, so another ratio keeps the centring.
+@media (resolution: 1dppx), (resolution: 2dppx), (resolution: 3dppx), (resolution: 4dppx) {
+    .ui-badge__title {
+        margin-block: ~"calc(@{ui-badge-baseline} - 1cap) calc(@{ui-badge-height} - @{ui-badge-baseline})";
+    }
+}
+
+.ui-badge[data-ui-badge-icon] > .ui-badge__icon {
+    display: inline-flex;
+}
+
+    .ui-badge[data-ui-badge-icon] > .ui-badge__icon::before {
+        display: block;
+    }
+
+.ui-badge[data-ui-badge-title] > .ui-badge__title {
+    display: block;
+}
+
+// A leading glyph needs less start padding than a word — its own box already carries air the letterforms don't. A plain badge has no
+// pill to pad, nor to round, below.
+.ui-badge[data-ui-badge-icon][data-ui-badge-title]:not(.ui-badge-variant--plain) {
+    padding-inline-start: 0.375em;
+}
+
+.ui-badge[data-ui-badge-icon]:not([data-ui-badge-title], .ui-badge-variant--plain) {
+    padding: ~"round(nearest, 0.375em, 1px)";
+    aspect-ratio: 1;
+}
+
+// An empty badge is an 8 px circular dot indicator; a one- or two-character one (`compact`) floors its width at the badge's height and
+// keeps a 0.375em side inset so two characters (`P1`, `P2`, `9+`) stand clear of the 4 px corner arcs (`overflow: hidden` gave `aspect-ratio: 1` a 0 floor).
+.ui-badge:not([data-ui-badge-icon], [data-ui-badge-title], .ui-badge-variant--plain) {
+    width: @ui-space-2;
+    min-height: @ui-space-2;
+    height: @ui-space-2;
+    padding-inline: 0;
+    border-radius: 50%;
+    corner-shape: round;
+    aspect-ratio: 1;
+}
+
+.ui-badge[data-ui-id]:not([data-ui-badge-icon], [data-ui-badge-title], .ui-badge-variant--plain) {
+    .ui-responsive-property(width, --ui-width, @ui-space-2);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-space-2);
+    .ui-responsive-property(height, --ui-height, @ui-space-2);
+}
+
+.ui-badge[data-ui-badge-title="compact"]:not([data-ui-badge-icon], .ui-badge-variant--plain) {
+    min-width: @ui-badge-height;
+    padding-inline: 0.375em;
+}
+
+.ui-badge[data-ui-id][data-ui-badge-title="compact"]:not([data-ui-badge-icon], .ui-badge-variant--plain) {
+    .ui-responsive-property(min-width, --ui-min-width, @ui-badge-height);
+}
+
+// An ink reads on the page but not on every card, with a tint under it or none,
+// so a tinted or outlined badge takes the one lifted for it (the theme's -ink-on-tint, resolved on the theme element, so no cycle
+// here); the page's own inks stay.
+.ui-badge-lifted-inks() {
+    --ui-color-primary-ink: var(--ui-color-primary-ink-on-tint);
+    --ui-color-accent-ink: var(--ui-color-accent-ink-on-tint);
+    --ui-color-info-ink: var(--ui-color-info-ink-on-tint);
+    --ui-color-warning-ink: var(--ui-color-warning-ink-on-tint);
+    --ui-color-success-ink: var(--ui-color-success-ink-on-tint);
+    --ui-color-danger-ink: var(--ui-color-danger-ink-on-tint);
+}
+
+// A colour style names its colour, the words that read on it and its ink; a raw colour names the same three inline (BadgeRenderer).
+// The fill decides which of them the badge wears: unset, a style fills and a colour tints.
+.ui-badge-variant--primary {
+    --ui-badge-color: var(--ui-color-primary);
+    --ui-badge-on: var(--ui-color-on-primary);
+    --ui-badge-ink: var(--ui-color-primary-ink);
+}
+
+.ui-badge-variant--accent {
+    --ui-badge-color: var(--ui-color-accent);
+    --ui-badge-on: var(--ui-color-on-accent);
+    --ui-badge-ink: var(--ui-color-accent-ink);
+}
+
+.ui-badge-variant--info {
+    --ui-badge-color: var(--ui-color-info);
+    --ui-badge-on: var(--ui-color-on-info);
+    --ui-badge-ink: var(--ui-color-info-ink);
+}
+
+.ui-badge-variant--warning {
+    --ui-badge-color: var(--ui-color-warning);
+    --ui-badge-on: var(--ui-color-on-warning);
+    --ui-badge-ink: var(--ui-color-warning-ink);
+}
+
+.ui-badge-variant--success {
+    --ui-badge-color: var(--ui-color-success);
+    --ui-badge-on: var(--ui-color-on-success);
+    --ui-badge-ink: var(--ui-color-success-ink);
+}
+
+.ui-badge-variant--danger {
+    --ui-badge-color: var(--ui-color-danger);
+    --ui-badge-on: var(--ui-color-on-danger);
+    --ui-badge-ink: var(--ui-color-danger-ink);
+}
+
+// A raw colour names no ink (BadgeRenderer): its words are shaded from it, so they read on its tint or with none under it whatever
+// the colour and the theme. Over a style's class, as the raw colour itself is; a theme colour's ink, written inline, still wins.
+.ui-badge.ui-badge--colored {
+    .ui-raw-ink(--ui-badge-ink; var(--ui-badge-color));
+}
+
+// Filled: the colour as the ground, the words that read on it.
+.ui-badge-variant--primary,
+.ui-badge-variant--accent,
+.ui-badge-variant--info,
+.ui-badge-variant--warning,
+.ui-badge-variant--success,
+.ui-badge-variant--danger,
+.ui-badge--colored.ui-badge-fill--filled {
+    .ui-filled-ground(var(--ui-badge-color); var(--ui-badge-on));
+    box-shadow: none;
+}
+
+// The one style that can sit on a surface ground, so it steps off the ground with the neutral tint and a visible mark edge.
+.ui-badge-variant--surface {
+    background: @ui-neutral-tint;
+    color: @ui-text-muted;
+    box-shadow: inset 0 0 0 1px var(--ui-color-border);
+}
+
+// Tinted: the ground mixed from the colour, with a subtle 1px inset border and the words in its ink.
+.ui-badge--colored:not(.ui-badge-fill--filled, .ui-badge-fill--outline, .ui-badge-fill--dot),
+.ui-badge-fill--tinted {
+    background: color-mix(in srgb, var(--ui-badge-color, currentColor) @ui-own-tint-share, transparent);
+    color: var(--ui-badge-ink);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-badge-color, currentColor) 28%, transparent);
+    --ui-faint-base: inherit;
+    --ui-ground: inherit;
+    .ui-badge-lifted-inks();
+}
+
+// Outline: no ground, an edge drawn inside so the size does not change, the words in the ink.
+.ui-badge-fill--outline {
+    background: none;
+    color: var(--ui-badge-ink);
+    box-shadow: inset 0 0 0 1px var(--ui-badge-color);
+    --ui-faint-base: inherit;
+    --ui-ground: inherit;
+    .ui-badge-lifted-inks();
+}
+
+// Surface names no colour: tinted or outlined it takes the words around it, its edge drawn in --ui-color-mark.
+.ui-badge-variant--surface:not(.ui-badge--colored) {
+    &.ui-badge-fill--tinted {
+        background: @ui-neutral-tint;
+        color: @ui-text-muted;
+        box-shadow: inset 0 0 0 1px var(--ui-color-border);
+    }
+
+    &.ui-badge-fill--outline {
+        color: @ui-text-muted;
+        box-shadow: inset 0 0 0 1px var(--ui-color-border);
+    }
+}
+
+// Dot: a calm neutral surface frame with a leading dot in the badge's semantic or custom colour before the label.
+.ui-badge-fill--dot:not(.ui-badge-variant--plain) {
+    gap: 0.375em;
+    background: @ui-neutral-tint;
+    color: var(--ui-color-on-surface);
+    box-shadow: inset 0 0 0 1px var(--ui-color-border);
+    --ui-faint-base: inherit;
+    --ui-ground: inherit;
+
+    &:is([data-ui-badge-title], [data-ui-badge-icon])::before {
+        content: "";
+        flex: 0 0 auto;
+        width: ~"round(nearest, max(6px, 0.45em), 2px)";
+        height: ~"round(nearest, max(6px, 0.45em), 2px)";
+        border-radius: 50%;
+        background: var(--ui-badge-color, @ui-text-muted);
+    }
+}
+
+// Its content alone, as tall as its glyph or its capitals, in the muted ink a caption's icon wears, whatever the fill; a colour writes
+// the words in its ink and draws no ground. The radius stays, to round the focus ring of a reachable one.
+.ui-badge.ui-badge-variant--plain {
+    min-height: 0;
+    padding: 0;
+    background: none;
+    color: var(--ui-badge-ink, @ui-text-muted);
+    box-shadow: none;
+    --ui-faint-base: inherit;
+    --ui-ground: inherit;
+}
+
+.ui-badge-variant--plain[data-ui-id] {
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+}
+
+    .ui-badge.ui-badge-variant--plain > .ui-badge__title {
+        margin-block: 0;
+    }

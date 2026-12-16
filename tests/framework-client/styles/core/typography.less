@@ -1,0 +1,65 @@
+@import "./tokens.less";
+
+// Each type states `text-transform`, even `none`, so Overline's can't inherit into a nested type, republishes its spacing as a
+// length in `--ui-letter-spacing`, so code centring text can subtract it, and sets `--ui-text-glyph` to the whole-pixel icon step
+// matching its cap height so a `.ui-text__icon` or `.ui-input__affix-icon` never lands on a fractional `1em` pixel.
+
+.ui-text-type--display {
+    text-transform: none;
+    font-size: var(--ui-text-display-font-size);
+    line-height: var(--ui-text-display-line-height);
+    font-weight: var(--ui-text-display-font-weight);
+    letter-spacing: var(--ui-text-display-letter-spacing, normal);
+    --ui-letter-spacing: var(--ui-text-display-letter-spacing, 0px);
+    --ui-text-glyph: @ui-glyph-xxl;
+}
+
+.ui-text-type--title {
+    text-transform: none;
+    font-size: var(--ui-text-title-font-size);
+    line-height: var(--ui-text-title-line-height);
+    font-weight: var(--ui-text-title-font-weight);
+    letter-spacing: var(--ui-text-title-letter-spacing, normal);
+    --ui-letter-spacing: var(--ui-text-title-letter-spacing, 0px);
+    --ui-text-glyph: @ui-glyph-lg;
+}
+
+.ui-text-type--subtitle {
+    text-transform: none;
+    font-size: var(--ui-text-subtitle-font-size);
+    line-height: var(--ui-text-subtitle-line-height);
+    font-weight: var(--ui-text-subtitle-font-weight);
+    letter-spacing: var(--ui-text-subtitle-letter-spacing, normal);
+    --ui-letter-spacing: var(--ui-text-subtitle-letter-spacing, 0px);
+    --ui-text-glyph: @ui-glyph-md-lg;
+}
+
+.ui-text-type--body {
+    text-transform: none;
+    font-size: var(--ui-text-body-font-size);
+    line-height: var(--ui-text-body-line-height);
+    font-weight: var(--ui-text-body-font-weight);
+    letter-spacing: var(--ui-text-body-letter-spacing, normal);
+    --ui-letter-spacing: var(--ui-text-body-letter-spacing, 0px);
+    --ui-text-glyph: @ui-glyph-md;
+}
+
+.ui-text-type--caption {
+    text-transform: none;
+    font-size: var(--ui-text-caption-font-size);
+    line-height: var(--ui-text-caption-line-height);
+    font-weight: var(--ui-text-caption-font-weight);
+    letter-spacing: var(--ui-text-caption-letter-spacing, normal);
+    --ui-letter-spacing: var(--ui-text-caption-letter-spacing, 0px);
+    --ui-text-glyph: @ui-glyph-sm;
+}
+
+.ui-text-type--overline {
+    font-size: var(--ui-text-overline-font-size);
+    line-height: var(--ui-text-overline-line-height);
+    font-weight: var(--ui-text-overline-font-weight);
+    letter-spacing: var(--ui-text-overline-letter-spacing, normal);
+    --ui-letter-spacing: var(--ui-text-overline-letter-spacing, 0px);
+    --ui-text-glyph: @ui-glyph-sm;
+    text-transform: uppercase;
+}

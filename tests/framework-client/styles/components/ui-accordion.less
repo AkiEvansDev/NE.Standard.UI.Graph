@@ -1,0 +1,63 @@
+@import "../core/tokens.less";
+@import "../mixins/responsive.less";
+
+.ui-accordion {
+    // Always a column: one section open at a time only means something down an axis where it can grow.
+    display: flex;
+    flex-direction: column;
+    .ui-authored-border();
+}
+
+.ui-accordion > [data-ui-id] {
+    flex-shrink: 0;
+}
+
+// Not through :where(), for the same reason .ui-stack-panel's column rule doesn't either.
+.ui-accordion > [data-ui-id] {
+    align-self: var(--ui-align-h, normal);
+}
+
+// One block, not a stack of cards: sections share the edge between them, only the outermost corners are rounded. Whole shorthands,
+// each through the chain, so a section's authored BorderThickness or BorderRadius still wins. A quiet section is a line with no edge
+// of its own (ui-expander.less), and stays one.
+.ui-accordion > .ui-expander:not(.ui-expander--quiet) {
+    .ui-responsive-property(border-radius, --ui-border-radius, 0);
+}
+
+.ui-accordion > .ui-expander:not(.ui-hidden, [hidden]) ~ .ui-expander:not(.ui-hidden, [hidden]):not(.ui-expander--quiet) {
+    .ui-responsive-property(border-width, --ui-border-thickness, ~"0 var(--ui-border-width, 1px) var(--ui-border-width, 1px)");
+}
+
+.ui-accordion > .ui-expander:not(.ui-expander--quiet):nth-child(1 of .ui-expander:not(.ui-hidden, [hidden])) {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"var(--ui-radius-card) var(--ui-radius-card) 0 0");
+}
+
+.ui-accordion > .ui-expander:not(.ui-expander--quiet):nth-last-child(1 of .ui-expander:not(.ui-hidden, [hidden])) {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"0 0 var(--ui-radius-card) var(--ui-radius-card)");
+}
+
+.ui-accordion > .ui-expander:not(.ui-expander--quiet):nth-child(1 of .ui-expander:not(.ui-hidden, [hidden])):nth-last-child(1 of .ui-expander:not(.ui-hidden, [hidden])) {
+    .ui-responsive-property(border-radius, --ui-border-radius, var(--ui-radius-card));
+}
+
+// The same block over an ItemsView in Accordion layout: each row wrapper sits between the host and its expander, filtered rows stay
+// in the DOM with .ui-hidden, and grouped hosts mark the first and last visible rows around each group header.
+.ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item > .ui-expander:not(.ui-expander--quiet) {
+    .ui-responsive-property(border-radius, --ui-border-radius, 0);
+}
+
+.ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item:not(.ui-hidden, [hidden]) ~ .ui-items-view__item:not(.ui-hidden, [hidden], [data-ui-group-start]) > .ui-expander:not(.ui-expander--quiet) {
+    .ui-responsive-property(border-width, --ui-border-thickness, ~"0 var(--ui-border-width, 1px) var(--ui-border-width, 1px)");
+}
+
+.ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item:is(:nth-child(1 of .ui-items-view__item:not(.ui-hidden, [hidden])), [data-ui-group-start]) > .ui-expander:not(.ui-expander--quiet) {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"var(--ui-radius-card) var(--ui-radius-card) 0 0");
+}
+
+.ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item:is(:nth-last-child(1 of .ui-items-view__item:not(.ui-hidden, [hidden])), [data-ui-group-end]) > .ui-expander:not(.ui-expander--quiet) {
+    .ui-responsive-property(border-radius, --ui-border-radius, ~"0 0 var(--ui-radius-card) var(--ui-radius-card)");
+}
+
+.ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item:is(:nth-child(1 of .ui-items-view__item:not(.ui-hidden, [hidden])), [data-ui-group-start]):is(:nth-last-child(1 of .ui-items-view__item:not(.ui-hidden, [hidden])), [data-ui-group-end]) > .ui-expander:not(.ui-expander--quiet) {
+    .ui-responsive-property(border-radius, --ui-border-radius, var(--ui-radius-card));
+}

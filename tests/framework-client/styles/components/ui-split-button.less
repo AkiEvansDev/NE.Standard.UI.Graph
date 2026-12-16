@@ -1,0 +1,209 @@
+@import "../core/tokens.less";
+@import "../mixins/color.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/popup.less";
+@import "../mixins/pressable.less";
+@import "../mixins/responsive.less";
+
+// One pill wearing .ui-button's look; the two parts are plain presses, so the padding lands on them and the root keeps none.
+.ui-split-button {
+    // Zero here, and re-read on the parts through the same chain, so an authored Padding still reaches the label.
+    .ui-responsive-property(padding, --ui-padding, 0);
+    align-items: stretch;
+}
+
+// An icon-only split button is two parts wide and one row tall: the square an icon-only button keeps would stretch it to its width,
+// and the padding it keeps (ui-button.less, at a higher specificity than the root's zero above) would pad the parts' own twice.
+.ui-split-button.ui-button[data-ui-text-icon]:not([data-ui-text-title]),
+.ui-split-button.ui-button@{ui-button-inline-badge} {
+    aspect-ratio: auto;
+    .ui-responsive-property(padding, --ui-padding, 0);
+}
+
+    .ui-split-button__main,
+    .ui-split-button__toggle {
+        .ui-bare-button();
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 0;
+        .ui-interactive-base();
+        transition: background-color @ui-motion-fast @ui-motion-ease;
+    }
+
+    .ui-split-button__main {
+        flex: 1 1 auto;
+        min-width: 0;
+        border-radius: inherit;
+        border-top-right-radius: 0;
+        border-bottom-right-radius: 0;
+        corner-shape: inherit;
+    }
+
+    // Shared across a split button and a button-variant multi-select, both delegating their press body to `.ui-split-button__main`.
+    @ui-main-part-button: ~":is(.ui-split-button, .ui-multi-select--button)";
+
+    .ui-pressable-body(~".ui-split-button__main"; ~"@{ui-main-part-button} > .ui-split-button__main");
+
+    // An icon alone in the main part pads as an icon button does, and without an inline badge keeps a square of its own.
+    @{ui-main-part-button}[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem);
+    }
+
+    .ui-button--small@{ui-main-part-button}[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem);
+    }
+
+    @{ui-main-part-button}@{ui-button-inline-badge} > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem 0.625rem);
+    }
+
+    .ui-button--small@{ui-main-part-button}@{ui-button-inline-badge} > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-1);
+    }
+
+    .ui-button--large@{ui-main-part-button}@{ui-button-inline-badge} > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, 0.375rem @ui-space-3);
+    }
+
+    @{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
+        min-width: calc(@ui-control-height - 2 * var(--ui-border-width, 1px));
+    }
+
+    .ui-button--small@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
+        min-width: calc(@ui-button-height-sm - 2 * var(--ui-border-width, 1px));
+    }
+
+    .ui-button--large@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
+        min-width: calc(@ui-button-height-lg - 2 * var(--ui-border-width, 1px));
+    }
+
+    .ui-split-button__toggle {
+        flex: 0 0 auto;
+        padding: 0 @ui-space-2;
+        border-radius: inherit;
+        border-top-left-radius: 0;
+        border-bottom-left-radius: 0;
+        corner-shape: inherit;
+        // The rule between the parts is the label's own colour at a quarter: one hue whatever the variant is filled with.
+        border-left: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+    }
+
+    .ui-split-button__chevron {
+        .ui-glyph-host();
+    }
+
+        .ui-split-button__chevron::before {
+            .ui-chevron(@ui-glyph-sm);
+            .ui-chevron-down();
+        }
+
+        .ui-split-button--open .ui-split-button__chevron::before {
+            .ui-chevron-up();
+        }
+
+    // Two presses, two washes: the hovered part reacts, not the root. A menu button is one press and answers on its root as the button
+    // it looks like (ui-button.less), its wash the whole box and not the parts inside its border — so a field's ink-only take-back and
+    // a row's quiet one reach it too.
+    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--link) {
+        .ui-reveal-hover-off();
+    }
+
+    // Surface keeps its fill, unlike the transparent variants, but not the root's mixed hover and press under the part's wash.
+    @{ui-split-parts}.ui-button--surface@{ui-button-live} {
+        @media @{ui-can-hover} {
+            &:hover {
+                background-color: var(--ui-surface-color, @ui-button-surface-ground);
+            }
+        }
+
+        &:active {
+            background-color: var(--ui-surface-color, @ui-button-surface-ground);
+        }
+    }
+
+    @{ui-split-parts}.ui-button--outline {
+        .ui-reveal-hover-off({ border-color: @ui-outline-edge-hover; });
+    }
+
+    // A link's brighter ink on the hovered part alone, as ui-button.less brightens a link's parts rather than its root.
+    @media @{ui-can-hover} {
+        @{ui-split-parts}.ui-button--link@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+            .ui-brighten-hover();
+        }
+    }
+
+    @media @{ui-can-hover} {
+        @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live}:hover {
+            box-shadow: none;
+        }
+    }
+
+    @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live}:active {
+        box-shadow: none;
+    }
+
+    @media @{ui-can-hover} {
+        @{ui-split-parts}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+            background-color: var(--ui-wash-hover);
+        }
+    }
+
+    @{ui-split-parts}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+        background-color: var(--ui-wash-active);
+    }
+
+    // A menu button is one press: no rule between the parts.
+    .ui-split-button[data-ui-split-mode="menu"] > .ui-split-button__toggle {
+        border-left: 0;
+        padding-left: 0;
+        padding-right: @ui-space-3;
+    }
+
+    // A filled split button's parts darken as a filled button does, not by the wash, which lightens them on a dark palette.
+    @media @{ui-can-hover} {
+        @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+            background-color: @ui-filled-hover-shade;
+        }
+    }
+
+    @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+        background-color: @ui-filled-active-shade;
+    }
+
+    .ui-split-button[data-ui-split-mode="menu"]:not(.ui-split-button--no-chevron) > .ui-split-button__main {
+        padding-right: @ui-space-2;
+    }
+
+    // A menu button with its chevron off is its main part alone, padded and rounded as a plain button, square with an icon alone.
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"] > .ui-split-button__toggle {
+        display: none;
+    }
+
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"] > .ui-split-button__main {
+        border-radius: inherit;
+    }
+
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+        aspect-ratio: 1;
+    }
+
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-2);
+    }
+
+    .ui-button--small.ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+        .ui-responsive-property(padding, --ui-padding, @ui-space-1);
+    }
+
+// The list: the context menu's surface, shown while the button is open and placed by split-button-engine.ts.
+.ui-split-button__menu {
+    .ui-popup-list();
+    text-align: start;
+    cursor: default;
+}
+
+.ui-split-button--open > .ui-split-button__menu {
+    .ui-popup-open();
+}

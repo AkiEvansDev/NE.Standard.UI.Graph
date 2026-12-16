@@ -1,0 +1,40 @@
+@import "../mixins/responsive.less";
+@import "../mixins/scroll-room.less";
+@import "../mixins/surface-image.less";
+
+.ui-scroll {
+    display: block;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    // The Padding, at least the overlay bar's room on the side the bar stands (core/scrollbar.less).
+    .ui-responsive-property(padding, --ui-padding, @ui-scroll-room-padding);
+    .ui-authored-border();
+    background-color: var(--ui-surface-color, transparent);
+    // `::before`, so the blur's layer comes ahead of the content it stays under while that scrolls.
+    .ui-surface-image(before; true);
+    .ui-scroll-axes();
+}
+
+// Sideways, the content is its own width and never narrower than the box; an authored width or floor still holds.
+.ui-scroll.ui-scroll-x--auto > [data-ui-id],
+.ui-scroll.ui-scroll-x--always > [data-ui-id] {
+    .ui-responsive-property(width, --ui-width, max-content);
+    min-width: ~"max(100%, var(--ui-min-width-xxl, var(--ui-min-width-xl, var(--ui-min-width-md, var(--ui-min-width-sm, var(--ui-min-width, 0px))))))";
+}
+
+// `both` rather than a class per axis pair: an axis that doesn't overflow has nothing to snap to anyway.
+.ui-scroll.ui-scroll-snap--disabled {
+    scroll-snap-type: none;
+}
+
+.ui-scroll.ui-scroll-snap--proximity {
+    scroll-snap-type: both proximity;
+}
+
+.ui-scroll.ui-scroll-snap--mandatory {
+    scroll-snap-type: both mandatory;
+}
+
+.ui-scroll:not(.ui-scroll-snap--disabled) > [data-ui-id] {
+    scroll-snap-align: start;
+}

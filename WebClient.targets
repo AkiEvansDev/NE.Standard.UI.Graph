@@ -9,11 +9,11 @@
     <None Remove="Client\node_modules\**" />
   </ItemGroup>
 
-  <!-- What the client's tests and build read: its own files but the installed packages and its outputs, the parity corpora under
-       eng/ its tests read, and this file. A build after none of them changed - a change to the C# alone - runs neither again. -->
+  <!-- What the client's tests and build read: its own files (including any parity corpora under Client/tests/), excluding
+       installed packages and build outputs, plus this file. A build after none of them changed — a change to the C# alone —
+       runs neither again. -->
   <ItemGroup Condition="'$(BuildsWebClient)' == 'true'">
     <WebClientInput Include="Client\**\*" Exclude="Client\node_modules\**;Client\dist\**" />
-    <WebClientInput Include="$(MSBuildThisFileDirectory)eng\Tests\Shared\*.json" Condition="'$(InMonorepo)' == 'true' and '$(WebClientTests)' != 'false'" />
     <WebClientInput Include="$(MSBuildThisFileFullPath)" />
   </ItemGroup>
 
@@ -29,13 +29,12 @@
   </Target>
 
   <Target Name="BuildWebClientAssets" BeforeTargets="PrepareResources" DependsOnTargets="RestoreWebClientPackages" Condition="'$(BuildsWebClient)' == 'true' and '$(SkipWebClientBuild)' != 'true'" Inputs="@(WebClientInput)" Outputs="$(WebClientStamp);@(WebClientOutput)">
-    <!-- The client's tests read the parity corpora under eng/, which is never mirrored, so they run here and not from
-         `npm run build` - the same rule the .NET tests follow: a mirror builds, it does not test. A client with no tests says
-         so with `WebClientTests`. -->
+    <!-- Every client carries its parity corpora under Client/tests/, so `npm test` runs in the monorepo and in each mirror alike
+         unless disabled with `WebClientTests=false` (a client with no tests, or a release build after tests already ran). -->
     <Exec
       WorkingDirectory="$(MSBuildProjectDirectory)\Client"
       Command="npm test"
-      Condition="'$(InMonorepo)' == 'true' and '$(WebClientTests)' != 'false'" />
+      Condition="'$(WebClientTests)' != 'false'" />
 
     <Exec
       WorkingDirectory="$(MSBuildProjectDirectory)\Client"

@@ -1,0 +1,28 @@
+@import "./tokens.less";
+@import "../mixins/ripple.less";
+
+// The wave press-ripple-engine.ts puts in the thing it presses, its last child while it plays (press-wave.ts). Imported after every
+// component, so the wave's own placement wins the ties with a component's rules for its children (a grid's `> *`).
+.ui-pressing > .ui-press-wave {
+    .ui-press-wave();
+}
+
+// The wave stands on the element's frame, so an element not positioned of its own is while it plays.
+:is(.ui-split-button__main, .ui-split-button__toggle, .ui-language-switcher__choice, .ui-theme-switcher__choice, .ui-pager__size-choice, .ui-select__option, .ui-items-view__item, .ui-items-view__item > [data-ui-id], .ui-table__row, .ui-tree__row, .ui-key-value-action__row).ui-pressing {
+    position: relative;
+}
+
+// A context menu's part held by a finger, not positioned of its own, which the engine read off it as the hold showed.
+.ui-press-placed {
+    position: relative;
+}
+
+// Not while loading: the ring says the press was taken, and a wave still fading would play behind it.
+.ui-loading > .ui-press-wave {
+    display: none;
+}
+
+// A pinned cell's opaque ground (a layer at 1) would cover it: the wave lies over the row's cells instead.
+.ui-table__row > .ui-press-wave {
+    z-index: 2;
+}

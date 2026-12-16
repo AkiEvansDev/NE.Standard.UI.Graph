@@ -1,0 +1,17 @@
+// A quiet icon button, switcher or quiet select: a ghost or link icon button, the theme switcher, the language switcher or an uncaptioned
+// (or inside-captioned) quiet select shows at rest only its glyph or its words, which a glyph edge (`StackPanel.GlyphEdge` and the core's
+// own bands, fitted pre-paint and kept live by `glyph-edge.ts`) stands on the content's edge (`ui-button.less`).
+@ui-quiet-select-hung: ~".ui-select.ui-select--quiet:is(.ui-input--title-inside, :not([data-ui-text-title], [data-ui-text-icon], [data-ui-text-badge-icon], [data-ui-text-badge-title]))";
+@ui-glyph-hung: ~":is(:is(.ui-button[data-ui-text-icon]:not([data-ui-text-title]), .ui-theme-switcher, .ui-language-switcher):is(.ui-button--ghost, .ui-button--link), @{ui-quiet-select-hung})";
+
+// The edges a band names: a panel's own (`GlyphEdge`), which a preset sets on the panels it builds since only it knows the panel is a
+// band's end; and the core's own bands, which take it by default where they end in a quiet control: a card header's far end, an input's
+// header action, a tab strip's actions (`ui-tabs.less`), and a toast's close (`ui-notification.less`, by `.ui-glyph-hang-end()`).
+@ui-glyph-start-edge: ~".ui-stack-panel--glyph-start";
+@ui-glyph-end-edge: ~":is(.ui-stack-panel--glyph-end, .ui-card__header--content > .ui-card__header-action, .ui-input__header-action, .ui-tabs__actions)";
+
+// A quiet control's box hung past the end it stands at by what stands between its box and what it shows (`--ui-glyph-inset`, set by
+// `ui-button.less` on every quiet button, or by the control itself), so its glyph stands on the end; `--ui-glyph-hang-end` at 0 puts it off.
+.ui-glyph-hang-end() {
+    margin-inline-end: calc(-1 * var(--ui-glyph-inset) * var(--ui-glyph-hang-end, 1));
+}

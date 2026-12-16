@@ -1,0 +1,590 @@
+@import "./tokens.less";
+@import "../mixins/loading-ring.less";
+@import "../mixins/responsive.less";
+@import "../mixins/interactive.less";
+@import "../mixins/focus.less";
+@import "../mixins/elevation.less";
+@import "../mixins/scroll-room.less";
+
+// The page's own ground, plain, which a band standing over the page (the sticky header, the phone's bottom bar) repeats.
+.ui-root-ground() {
+    background: var(--ui-color-background);
+}
+
+[data-ui-root] {
+    position: relative;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    width: 100%;
+    min-height: 100dvh;
+    min-width: 0;
+    // A phone on its side runs the page under its camera's cut-out (viewport-fit=cover): the page keeps clear of it, its ground running under.
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+    background: var(--ui-color-background);
+    color: var(--ui-color-on-background);
+    z-index: 1;
+}
+// The page is the viewport: the header and the sides stand, and each scrolling band scrolls by itself. The dynamic height (`100dvh`),
+// since on a phone `100vh` reaches behind the browser's own toolbar, and the footer or a bottom bar would stand under it.
+[data-ui-root][data-ui-scroll-content] {
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+}
+
+    // The gutter is reserved, or a sidebar whose section unfolds past the fold shifts sideways as its scrollbar comes and goes.
+    [data-ui-root][data-ui-scroll-content] > :is([data-ui-region="content"], [data-ui-region="left-side"], [data-ui-region="right-side"]) {
+        overflow: auto;
+        scrollbar-gutter: stable;
+    }
+
+    // The region is a flex column and its child would shrink to it and clip; kept at its own height, it is what the region scrolls.
+    [data-ui-root][data-ui-scroll-content] > [data-ui-region] > [data-ui-id] {
+        flex-shrink: 0;
+    }
+
+// Below the medium breakpoint the document scrolls rather than the content region: the sticky header and the bottom bar stay where
+// they are, and the phone's browser folds its own toolbar away as the reader scrolls, which it does for the document alone. Never
+// shorter than the window as it stands, so a short page does not scroll by the toolbar's height. A screen whose content fills the
+// height — its root's `Fill`, which the shell marks and its Height's patch keeps: a messenger whose panes scroll inside themselves — keeps the regions'
+// own scroll, since a filled height needs a page as tall as the window and no taller.
+@media (max-width: (@ui-breakpoint-md - 0.02px)) {
+    [data-ui-root][data-ui-scroll-content]:not([data-ui-content-fills]) {
+        height: auto;
+        min-height: 100dvh;
+        overflow: visible;
+
+        > [data-ui-region="content"] {
+            overflow: visible;
+            scrollbar-gutter: auto;
+        }
+    }
+}
+
+[data-ui-region] {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    color: inherit;
+    align-self: stretch;
+    justify-self: stretch;
+}
+
+[data-ui-region="header"] {
+    grid-column: 1 / 4;
+    grid-row: 1;
+}
+
+// A sticky header is a sticky grid row, so it needs its own background — the region itself is transparent and the page slides under it.
+[data-ui-region="header"][data-ui-sticky] {
+    position: sticky;
+    top: 0;
+    z-index: @ui-z-band;
+    padding-top: env(safe-area-inset-top, 0px);
+    .ui-root-ground();
+}
+
+[data-ui-region="left-side"] {
+    grid-column: 1;
+    grid-row: 2;
+}
+
+[data-ui-region="content"] {
+    grid-column: 2;
+    grid-row: 2;
+}
+
+[data-ui-region="right-side"] {
+    grid-column: 3;
+    grid-row: 2;
+}
+
+[data-ui-region="footer"] {
+    grid-column: 1 / 4;
+    grid-row: 3;
+}
+
+// UIShellLayout.FullHeightSides: the sides run from the top of the page to its bottom, the header and footer between them.
+[data-ui-root][data-ui-full-height-sides] > :is([data-ui-region="left-side"], [data-ui-region="right-side"]) {
+    grid-row: 1 / 4;
+}
+
+[data-ui-root][data-ui-full-height-sides] > :is([data-ui-region="header"], [data-ui-region="footer"]) {
+    grid-column: 2;
+}
+
+// A border's tiers stand on the element that draws it, which is often a part inside the component (a field's row, a table's frame):
+// fenced there too, or the widest tier written would win at every width. The component's root resets them below.
+[data-ui-has-border] {
+    .ui-responsive-fence(--ui-border-thickness);
+}
+
+[data-ui-has-radius] {
+    .ui-responsive-fence(--ui-border-radius);
+}
+
+[data-ui-id] {
+    --ui-align-h: initial;
+    --ui-align-v: initial;
+    --ui-corner-shape: initial;
+    --ui-surface-color: initial;
+    .ui-responsive-layout-initial();
+    --ui-padding: initial;
+    --ui-border-thickness: initial;
+    --ui-border-radius: initial;
+
+    // Fill (WebCssValues.FillSize) is the parent's room less the element's own margins on that axis, so a filled box with a margin
+    // fits its parent in any layout rather than overflowing it by the margin; plain roots resolve 1-level `var()` without 5-tier chains.
+    --ui-fill-margin-x: var(--ui-margin-x, 0px);
+    --ui-fill-margin-y: var(--ui-margin-y, 0px);
+    --ui-fill-width: calc(100% - var(--ui-fill-margin-x));
+    --ui-fill-height: calc(100% - var(--ui-fill-margin-y));
+
+    // Auto, not 100%: an element as wide as its track has nowhere for HorizontalAlignment to move it to.
+    width: var(--ui-width, auto);
+    min-width: var(--ui-min-width, 0);
+    max-width: var(--ui-max-width, none);
+    height: var(--ui-height, auto);
+    min-height: var(--ui-min-height, 0);
+    max-height: var(--ui-max-height, none);
+    margin: var(--ui-margin, 0);
+    // None, but the overlay bar's room where the box keeps it — a region's root (core/scrollbar.less).
+    padding: var(--ui-padding, @ui-scroll-room-padding);
+
+    justify-self: var(--ui-align-h, normal);
+    align-self: var(--ui-align-v, normal);
+    transition: @ui-root-transition;
+}
+
+// Component roots inside a responsive ancestor reset inherited tier variables without imposing 48 custom-property writes on flat subtrees.
+:where([data-ui-r] [data-ui-id]) {
+    --ui-align-h-sm: initial;
+    --ui-align-h-md: initial;
+    --ui-align-h-xl: initial;
+    --ui-align-h-xxl: initial;
+    --ui-align-v-sm: initial;
+    --ui-align-v-md: initial;
+    --ui-align-v-xl: initial;
+    --ui-align-v-xxl: initial;
+    .ui-responsive-root-tier-initial();
+}
+
+// Component roots carrying responsive tier overrides fence their tiers and evaluate the 5-tier responsive `var()` chains at (0,1,0).
+[data-ui-id]:where([data-ui-r]) {
+    --ui-align-h-sm: initial;
+    --ui-align-h-md: initial;
+    --ui-align-h-xl: initial;
+    --ui-align-h-xxl: initial;
+    --ui-align-v-sm: initial;
+    --ui-align-v-md: initial;
+    --ui-align-v-xl: initial;
+    --ui-align-v-xxl: initial;
+    .ui-responsive-root-tier-initial();
+    .ui-responsive-root-fences();
+
+    .ui-responsive-property(--ui-fill-margin-x, --ui-margin-x, 0px);
+    .ui-responsive-property(--ui-fill-margin-y, --ui-margin-y, 0px);
+    .ui-responsive-property(width, --ui-width, auto);
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+    .ui-responsive-property(max-width, --ui-max-width, none);
+    .ui-responsive-property(height, --ui-height, auto);
+    .ui-responsive-property(min-height, --ui-min-height, 0);
+    .ui-responsive-property(max-height, --ui-max-height, none);
+    .ui-responsive-property(margin, --ui-margin, 0);
+    .ui-responsive-property(padding, --ui-padding, @ui-scroll-room-padding);
+}
+
+// A capsule radius (UICornerRadius.Pill, 999px) is a semicircular shape rather than a squircle, placed after [data-ui-id]'s reset.
+[data-ui-radius-shape~="pill"] {
+    --ui-corner-shape: round;
+}
+
+.ui-pill-corner-tier(@tier; @breakpoint) {
+    @media (min-width: @breakpoint) {
+        [data-ui-radius-shape~="@{tier}-box"] {
+            --ui-corner-shape: @ui-corner-shape;
+        }
+
+        [data-ui-radius-shape~="@{tier}-pill"] {
+            --ui-corner-shape: round;
+        }
+    }
+}
+
+.ui-pill-corner-tier(sm; @ui-breakpoint-sm);
+.ui-pill-corner-tier(md; @ui-breakpoint-md);
+.ui-pill-corner-tier(xl; @ui-breakpoint-xl);
+.ui-pill-corner-tier(xxl; @ui-breakpoint-xxl);
+
+// A control with no caption over it beside a captioned field (AlignWithFieldBoxes, which the compiler decides where the author did
+// not) stands level with its box, in the tiers written: the renderer writes each tier's line, 0 or 1, and the box it centres on. A
+// panel draws it as its padding and least height (ui-stack-panel.less); anything else is set down by a caption's line and the input
+// root's gap under it as its top margin's default (the compiler implies none over an authored Margin), and its middle onto the
+// band's by `translate`, never up: a thing taller than the box stands with its top on the box's. The translate only in the tiers it
+// stands level in, so elsewhere it is no containing block or stacking context; it stays inside its line, which a captioned neighbour
+// on the same line (never a wrapping panel's) makes caption and box tall. Rejected: a cell around it (a hidden thing left its cell's
+// gap, and every arrangement wrapped its children by hand).
+.ui-field-aligned[data-ui-id] {
+    .ui-responsive-local-reset(--ui-field-aligned);
+    .ui-responsive-local-reset(--ui-field-aligned-box);
+    // A field's box by its Size (ui-input.less).
+    --ui-field-box-small: @ui-control-height-sm;
+    --ui-field-box-medium: @ui-control-height;
+    --ui-field-box-large: @ui-control-height-lg;
+}
+
+.ui-field-aligned[data-ui-id]:not(.ui-stack-panel) {
+    @lines: .ui-responsive-chain(--ui-field-aligned; 0)[@value];
+    .ui-responsive-property(margin, --ui-margin, ~"calc(@{lines} * (var(--ui-text-caption-line-height) + @{ui-field-caption-gap})) 0 0");
+}
+
+// Held by its top where it stands level, as a form row holds its fields: centred or stretched, a field growing its message would
+// drop it off the box. Its own alignment is no custom property, so per band by the tiers named, above the rule a field-aligned row
+// holds its children by (ui-stack-panel.less, 0,4,0); not inside a vertical stack, where align-self is the horizontal axis.
+.ui-responsive-bands(base sm md xl xxl; {
+    :not(.ui-stack-panel.ui-orientation--vertical) > [data-ui-id].ui-field-aligned.ui-field-aligned.ui-field-aligned[data-ui-field-aligned~="@{tier}"] {
+        align-self: start;
+    }
+
+    [data-ui-id].ui-field-aligned.ui-field-aligned.ui-field-aligned[data-ui-field-aligned~="@{tier}"]:not(.ui-stack-panel) {
+        @box: .ui-responsive-chain(--ui-field-aligned-box; 0px)[@value];
+        translate: 0 ~"max(0px, calc(@{box} / 2 - 50%))";
+    }
+});
+
+// A centred item is centred safely (`safe center`): one taller or wider than its room keeps its start in view and overflows at its end
+// alone, where a plain centre cut it at both (an empty state in a short pane). The plain centre first, for an engine without `safe`;
+// a custom property takes any value, so the safe one waits on @supports rather than following it. Rejected: centring by hand in
+// each preset (UIPage.Empty's rows), which every other centre missed.
+:root {
+    --ui-center: center;
+}
+
+@supports (align-self: safe center) {
+    :root {
+        --ui-center: safe center;
+    }
+}
+
+// An authored centre (HorizontalAlignment, VerticalAlignment Center, mirrored onto `data-ui-align-h|v`) is that centre in every rule
+// that reads the alignment, whichever property it lands in; important, since an inline value outranks any rule that is not.
+[data-ui-id][data-ui-align-h~="center"] {
+    --ui-align-h: var(--ui-center) !important;
+}
+
+[data-ui-id][data-ui-align-v~="center"] {
+    --ui-align-v: var(--ui-center) !important;
+}
+
+// A stretch has a fallback where there is no height to stretch into (a collapsed expander): start, read from the tier in force.
+[data-ui-id][data-ui-align-v~="stretch"] {
+    --ui-align-v-stretch-fallback: start;
+}
+
+// An alignment per breakpoint (HorizontalAlignment, VerticalAlignment) is written inline a custom property per tier, the base under
+// the one name every rule reads; from its breakpoint up a wider tier is lifted into that name, its centre the safe one and its
+// stretch's fallback its own. Important, over the inline base; the widest tier written wins, being last.
+.ui-align-tier(@tier; @breakpoint) {
+    @media (min-width: @breakpoint) {
+        [data-ui-id][data-ui-align-h~="@{tier}"] {
+            --ui-align-h: var(~"--ui-align-h-@{tier}") !important;
+        }
+
+        [data-ui-id][data-ui-align-h~="@{tier}-center"] {
+            --ui-align-h: var(--ui-center) !important;
+        }
+
+        [data-ui-id][data-ui-align-v~="@{tier}"] {
+            --ui-align-v: var(~"--ui-align-v-@{tier}") !important;
+            --ui-align-v-stretch-fallback: initial !important;
+        }
+
+        [data-ui-id][data-ui-align-v~="@{tier}-center"] {
+            --ui-align-v: var(--ui-center) !important;
+        }
+
+        [data-ui-id][data-ui-align-v~="@{tier}-stretch"] {
+            --ui-align-v-stretch-fallback: start !important;
+        }
+    }
+}
+
+.ui-align-tier(sm; @ui-breakpoint-sm);
+.ui-align-tier(md; @ui-breakpoint-md);
+.ui-align-tier(xl; @ui-breakpoint-xl);
+.ui-align-tier(xxl; @ui-breakpoint-xxl);
+
+:where([data-ui-id]) {
+    color: inherit;
+}
+
+// Every IOverflowComponent defaults to Hidden (`overflow: clip`, IOverflowComponent.OverflowProperty); written here too so a bound
+// null matches an unbound component without an inline style.
+:where(.ui-container, .ui-pane-container, .ui-stack-panel, .ui-wrap-panel, .ui-surface, .ui-card, .ui-expander, .ui-accordion, .ui-key-value-action, .ui-button:not(.ui-tab-caption))[data-ui-id] {
+    overflow: clip;
+}
+
+// Unframed layout panels whose unframed descendants protrude a hover contour, thumb or underline (`LayoutClipReachRenderer`), and
+// forced-colours outside focus outlines, keep @ui-keyboard-frame-reach; framed/filled surfaces and ordinary panels clip at 0 px.
+[data-ui-id][data-ui-clip-reach="contour"]:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]) {
+    overflow-clip-margin: @ui-keyboard-frame-reach;
+}
+
+@media (forced-colors: active) {
+    :is(.ui-container, .ui-stack-panel, .ui-wrap-panel, .ui-accordion)[data-ui-id]:not([data-ui-has-border], [data-ui-has-surface-color], [data-ui-surface-image]) {
+        overflow-clip-margin: @ui-keyboard-frame-reach;
+    }
+}
+
+// A lifted popup is a manual popover whose default box (centred, bordered, padded) would fill in what its rules leave unset;
+// reset at zero specificity, so every class rule still wins.
+:where([data-ui-popup-lifted]) {
+    inset: auto;
+    width: auto;
+    height: auto;
+    margin: 0;
+    border: none;
+    padding: 0;
+    overflow: visible;
+    color: inherit;
+    background: none;
+}
+
+// A popup placed against a stand-in (anchored-popup.ts) opens from a part put out of sight — a command in a bar's "…" list — and
+// would inherit its `visibility: hidden`. A closed popup is `display: none`, so the mark left on after a close shows nothing.
+[data-ui-popup-stood-in] {
+    visibility: visible;
+}
+
+// A region holding a part only a package's engine draws, marked by the boot script and let go by the runtime (region-hold.ts): out
+// of sight meanwhile, so a page load never paints that part empty. An animation, so a script that never runs leaves the region as it
+// was; `!important` outranks the reduced-motion rule, since a hold is no movement. Opacity, as a part's own `visibility: visible`
+// would show through a hidden region.
+[data-ui-region][data-ui-awaits-draw] {
+    animation: ui-region-awaits-draw 1.5s !important;
+}
+
+@keyframes ui-region-awaits-draw {
+    from,
+    to {
+        opacity: 0;
+    }
+}
+
+// The client's own way of taking something out of a list, distinct from the author-facing Visibility property.
+.ui-hidden {
+    display: none !important;
+    opacity: 0;
+    pointer-events: none;
+}
+
+// What Visibility writes, one attribute per tier; each tier's rules live in its own band, since no CSS rule undoes display: none.
+.ui-visibility-rules(@attribute) {
+    [@{attribute}="collapsed"] {
+        display: none !important;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    // The room is kept and nothing around it moves, for a row revealed on hover where collapsing would resize the thing the pointer is on.
+    [@{attribute}="hidden"] {
+        visibility: hidden;
+        opacity: 0;
+        pointer-events: none;
+    }
+}
+
+.ui-responsive-bands(data-ui-visibility data-ui-visibility-sm data-ui-visibility-md data-ui-visibility-xl data-ui-visibility-xxl; {
+    .ui-visibility-rules(@name);
+});
+
+.ui-disabled {
+    opacity: var(--ui-disabled-opacity);
+}
+
+// A disabled or loading root stays hit-testable, so its tooltip shows; its children are out of the pointer's way even before the
+// script makes them inert, and the state's cursor outranks any component's hand.
+:is(.ui-disabled, .ui-loading) > * {
+    pointer-events: none;
+}
+
+.ui-disabled {
+    cursor: default !important;
+}
+
+.ui-loading {
+    cursor: progress !important;
+}
+
+// A component a file or image input takes files on (its DropTarget) while a file is over it, or one taking a dragged item of its
+// kind (`OnDrop`, item-drag-engine.ts) while one is over it: the drop edge, as a drop area's, in the refusal's ink for a file it will
+// not take. A field draws it on its box instead (ui-input.less), which would paint over the root's inset outline. A list or a table
+// marks the place among its rows, its whole edge when there is no place to mark; a tree its folder.
+[data-ui-file-drop-over],
+[data-ui-item-drop-over] {
+    .ui-drop-edge();
+}
+
+[data-ui-file-drop-over="refused"] {
+    .ui-drop-edge(var(--ui-color-danger-ink));
+}
+
+// Rows a Ctrl+X took, until they are pasted or let go of: faint, as a dragged row is.
+.ui-row--cut {
+    opacity: @ui-drag-ghost-opacity;
+}
+
+// A dragged element's picture (drag-picture.ts), in the top layer at the pointer: lifted off the page as a carried pane is, on the
+// surface ground, its corners a list entry's. The popover's own box taken off; the copy inside wears its look inline.
+.ui-drag-picture {
+    position: fixed;
+    inset: 0 auto auto 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    border-radius: @ui-list-entry-radius;
+    corner-shape: @ui-corner-shape;
+    background: var(--ui-color-surface);
+    color: inherit;
+    pointer-events: none;
+    contain: layout style;
+    will-change: transform;
+    .ui-elevation-3();
+}
+
+// Text selection, the one rule set (STYLING.md): the page is pressed, not read, so nothing selects but reading words — a Text's or a
+// Paragraph's body, a validation message, a package's rendered document (`.ui-content-text`, WebClassNames.ContentText) — and a field's
+// value. A component's TextSelectable (`data-ui-text-select`) sets the custom property its subtree reads, so the nearest one that says
+// wins; unset, the place decides. `.ui-user-select()` (mixins/interactive.less) writes the property.
+body {
+    .ui-user-select(none);
+}
+
+[data-ui-text-select="true"] {
+    --ui-text-select: text;
+}
+
+[data-ui-text-select="false"] {
+    --ui-text-select: none;
+}
+
+[data-ui-text-select] {
+    .ui-user-select(var(--ui-text-select));
+}
+
+.ui-content-text {
+    .ui-user-select(var(--ui-text-select, text));
+}
+
+// Reading words standing in a row or a pressable surface are its caption: a press there chooses or opens, and a highlight would be
+// left behind. TextSelectable reaches them (a table whose cells are copied, a chat bubble).
+@ui-pressed-rows: ~".ui-items-view__item, .ui-table__row, .ui-surface--clickable, .ui-key-value-action";
+
+:is(@{ui-pressed-rows}) .ui-content-text {
+    .ui-user-select(var(--ui-text-select, none));
+}
+
+// A control's words are never selected, whatever a TextSelectable says around or inside it: a press is the control's, a drag its
+// drag (a caption's, a tab's), and a double press must not light a word of a label.
+@ui-control-hosts: ~".ui-button, .ui-action, .ui-tabs__strip, .ui-tabs-view__host, .ui-tab-item, .ui-steps, .ui-menu, .ui-context-menu, .ui-action-bar, .ui-tree__row, .ui-table__header, .ui-select__trigger, .ui-select__popup, .ui-command-bar, .ui-button-group, .ui-split-button, .ui-breadcrumbs, .ui-collapsible__toggle, .ui-expander__header, .ui-key-value-action__action";
+
+:is(@{ui-control-hosts}) {
+    touch-action: manipulation;
+}
+
+:is(@{ui-control-hosts}),
+:is(@{ui-control-hosts}) :is(.ui-content-text, [data-ui-text-select]) {
+    .ui-user-select(none);
+}
+
+// A row dragged by itself (Draggable with no grip) never selects either: selectable words in a draggable box take the press for a
+// selection, in place of the drag. A row that may not move keeps the place's rule, as does a part a press never drags it by (a grid's
+// open detail); a host dragged by grips leaves its rows to the place, but for a wrapped tile, which draws no grip and drags whole.
+@ui-dragged-rows: ~".ui-items-view:is([data-ui-rows-draggable], [data-ui-drag-kind]):is(:not([data-ui-rows-drag-handle]), .ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item:not([data-ui-undraggable]), .ui-table:is([data-ui-rows-draggable], [data-ui-drag-kind]):not([data-ui-rows-drag-handle]) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row:not([data-ui-undraggable])";
+
+:is(@{ui-dragged-rows}),
+:is(@{ui-dragged-rows}) :is(.ui-content-text, [data-ui-text-select]):not([data-ui-no-row-drag] *) {
+    .ui-user-select(none);
+}
+
+:is(@{ui-dragged-rows}) [data-ui-no-row-drag] {
+    .ui-user-select(var(--ui-text-select, none));
+}
+
+// A long press on a menu's owner is the menu's (long-press.ts): no callout, and where there is no hover no selection starting under
+// the finger, reading words and a TextSelectable inside included. A pointer with hover keeps selecting what the place lets it.
+[data-ui-context-menu-owner] {
+    -webkit-touch-callout: none;
+}
+
+@media (hover: none) and (pointer: coarse) {
+    [data-ui-context-menu-owner],
+    [data-ui-context-menu-owner] :is(.ui-content-text, [data-ui-text-select]) {
+        .ui-user-select(none);
+    }
+}
+
+// Last, to win every tie above: a field's value is always the reader's to select, and inside a menu's owner keeps its callout.
+:is(input, textarea, [contenteditable=""], [contenteditable="true"]) {
+    -webkit-touch-callout: default;
+    .ui-user-select(text);
+}
+
+// Loading fades the ground and turns the ring. A button without an icon dims its label instead (Chrome paints its label box over the
+// veil); a tab item's root is display: contents, so its caption carries the look; a file tile turns its ring in its glyph's place
+// (ui-file-tile.less).
+@ui-loading-ringed: ~".ui-loading:not(.ui-button[data-ui-text-icon]):not([data-ui-input-prefix-icon]):not(.ui-icon):not(.ui-tab-item):not(.ui-file-tile)";
+@ui-loading-veiled: ~".ui-loading:not(.ui-button):not([data-ui-input-prefix-icon]):not(.ui-icon):not(.ui-tab-item):not(.ui-file-tile)";
+
+@{ui-loading-ringed},
+@{ui-pending-veiled} {
+    position: relative;
+}
+
+    @{ui-loading-veiled}::after,
+    @{ui-pending-veiled}::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        z-index: 1;
+        border-radius: inherit;
+        corner-shape: inherit;
+        background: color-mix(in srgb, var(--ui-color-background) 65%, transparent);
+        pointer-events: none;
+    }
+
+    @{ui-loading-ringed}::before,
+    @{ui-pending-ringed}::before,
+    @{ui-pending-veiled}::before {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        z-index: 2;
+        // Its own font size, so the ring keeps its size whatever the component's text does; the margins are in em and stay centred.
+        margin: -0.5em 0 0 -0.5em;
+        font-size: 1.5rem;
+        pointer-events: none;
+        .ui-loading-ring();
+    }
+
+    @{ui-loading-ringed}@{ui-dots-wearer}::before,
+    @{ui-pending-ringed}@{ui-dots-wearer}::before,
+    @{ui-pending-veiled}@{ui-dots-wearer}::before {
+        .ui-loading-dots();
+    }
+
+// A press whose answer is late (data-ui-pending, events/pending-mark.ts) wears the loading look: a button, a tab item, the ring in its
+// icon's place (ui-button.less) or this one over a label that fades; anything else, a row or a card, the veil and the ring, its own
+// ::before and ::after (a row's bar, a drop line) given up while it waits, as under an author's loading — a fade alone read as
+// nothing happening. An author's loading says it already; a disabled element cannot be pressed.
+@ui-pending-ringed: ~".ui-button[data-ui-pending]:not([data-ui-text-icon])";
+@ui-pending-veiled: ~"[data-ui-pending]:not(.ui-loading, .ui-disabled, .ui-button, .ui-tab-item, .ui-icon, .ui-file-tile, [data-ui-input-prefix-icon])";
+
+[data-ui-pending]:not(.ui-loading) {
+    cursor: progress !important;
+}
+

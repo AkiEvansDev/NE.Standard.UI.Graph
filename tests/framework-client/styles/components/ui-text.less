@@ -1,0 +1,497 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/color.less";
+@import "../mixins/responsive.less";
+@import "../mixins/text.less";
+
+// The shared text body - icon, title, badge, description - behind Text, headers and labels; always grid, or its display transition snaps.
+.ui-text {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    // Base align-items is the title-line placement (Title mode); Content overrides it below.
+    align-items: start;
+    // Gap is the glyph's own `em`, not a fixed step off the page scale — the same rule the icon size follows.
+    gap: 0.375em;
+    .ui-responsive-property(max-width, --ui-max-width, 100%);
+}
+
+// data-ui-text-* sits on the component root: `.ui-text` itself, its parent part, or an inside-captioned field's `.ui-input__header-row`,
+// never past another component's root (`:where(...)` keeps the 0-3-0 specificity). A tree node with `[data-ui-tree-folder]` always draws an icon (ui-tree.less).
+@ui-text-inside-header: ~":where(.ui-input__header-row:not([data-ui-id])) > :where(.ui-input__header:not([data-ui-id])).ui-text";
+@ui-text-with-icon: ~":is([data-ui-text-icon] > .ui-text, [data-ui-text-icon] > :not([data-ui-id]) > .ui-text, [data-ui-text-icon] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-icon].ui-text, [data-ui-tree-folder] > .ui-text)";
+@ui-text-with-title: ~":is([data-ui-text-title] > .ui-text, [data-ui-text-title] > :not([data-ui-id]) > .ui-text, [data-ui-text-title] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-title].ui-text)";
+@ui-text-with-description: ~":is([data-ui-text-description] > .ui-text, [data-ui-text-description] > :not([data-ui-id]) > .ui-text, [data-ui-text-description] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-description].ui-text)";
+@ui-text-with-both: ~":is([data-ui-text-title][data-ui-text-description] > .ui-text, [data-ui-text-title][data-ui-text-description] > :not([data-ui-id]) > .ui-text, [data-ui-text-title][data-ui-text-description] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-title][data-ui-text-description].ui-text)";
+// Whether the badge shows sits on the component root beside the marks above (BadgeRenderer), so a host lays out by one element; where
+// it stands (ui-text--badge-trailing) and the description's role (ui-text--description-<role>) are written on the body itself. No
+// rule reads a part below the body.
+@ui-text-with-badge: ~":is([data-ui-text-badge-icon] > .ui-text, [data-ui-text-badge-icon] > :not([data-ui-id]) > .ui-text, [data-ui-text-badge-icon] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-badge-icon].ui-text, [data-ui-text-badge-title] > .ui-text, [data-ui-text-badge-title] > :not([data-ui-id]) > .ui-text, [data-ui-text-badge-title] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-badge-title].ui-text)";
+
+.ui-text:is(.ui-content-text, .ui-expander__header-region, .ui-card__header-text, .ui-tab__caption, .ui-input__header, [data-ui-text-renamable], [data-ui-text-renaming]) {
+    position: relative;
+}
+
+.ui-text[data-ui-text-renamable] {
+    border-radius: @ui-space-1;
+    corner-shape: @ui-corner-shape;
+}
+
+.ui-text__rename {
+    .ui-inline-rename-field();
+    color: inherit;
+    z-index: 1;
+}
+
+// A standalone Text or Paragraph that carries none of its five parts (such as a ValidationInto target before any message is written)
+// leaves the flow, so a stack's gap does not count an empty line.
+.ui-text.ui-content-text:not([data-ui-text-icon], [data-ui-text-title], [data-ui-text-description], [data-ui-text-badge-icon], [data-ui-text-badge-title]) {
+    display: none;
+}
+
+// IconAlignment.Title: the icon sits on the title's own line; `1lh` matches a Match-sized icon's line-height exactly.
+.ui-text__icon {
+    display: none;
+    flex: 0 0 auto;
+    align-self: start;
+    height: 1lh;
+    line-height: inherit;
+}
+
+// Match-sized text icons take the whole-pixel step of their text role (`--ui-text-glyph`, typography.less) rather than the
+// fractional `1em` of `WholeCapitalsFontSize`, where the icon font rounds its ascent and stands the glyph 1px high.
+:where(.ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large, .ui-icon--image, [data-ui-icon-failed])) {
+    font-size: var(--ui-text-glyph, @ui-glyph-md);
+}
+
+// IconAlignment.Content centres the glyph across title and description together, unlike Title above.
+.ui-text--icon-content {
+    align-items: center;
+}
+
+    .ui-text--icon-content > .ui-text__icon {
+        align-self: center;
+        height: 1em;
+        line-height: 0;
+    }
+
+// An unsized image icon, or a round one standing in for its picture, is a tile like an avatar, not 1em like a glyph; Title layout is
+// excluded, its icon being the title's. Square and as tall as the title's line and one description line, centred on a block that
+// runs on: as tall as the whole block it was circular — its width narrowed the words, their wrapping set its height — and at a
+// narrow width the words spilled under the next block. `1lh` is the title's, whose role the root carries.
+@ui-text-picture-tile: ~".ui-text__icon:is(.ui-icon--image, [data-ui-icon-failed]):not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large)";
+
+.ui-text--icon-content > @{ui-text-picture-tile} {
+    align-self: center;
+    width: auto;
+    height: 1lh;
+    line-height: inherit;
+    aspect-ratio: 1;
+    border-radius: var(--ui-radius-card);
+    corner-shape: @ui-corner-shape;
+    overflow: hidden;
+}
+
+// One description line's height as the description draws it: a line of its own type alone; under a title, tight against it — one
+// em and its 0.2em foot (.ui-text-description-line()), or, run on, its line less the half-leading taken back above it.
+.ui-text-picture-tile(@role) {
+    @line: var(~"--ui-text-@{role}-line-height");
+    @size: var(~"--ui-text-@{role}-font-size");
+
+    @{ui-text-with-description}:not(@{ui-text-with-title}).ui-text--icon-content.ui-text--description-@{role} > @{ui-text-picture-tile} {
+        height: @line;
+    }
+
+    @{ui-text-with-both}:not(.ui-text--wrap).ui-text--icon-content.ui-text--description-@{role} > @{ui-text-picture-tile} {
+        height: calc(1lh + 1.2 * @size);
+    }
+
+    @{ui-text-with-both}.ui-text--wrap.ui-text--icon-content.ui-text--description-@{role} > @{ui-text-picture-tile} {
+        height: calc(1lh + (@line + @size) / 2);
+    }
+}
+
+.ui-text-picture-tile(display);
+.ui-text-picture-tile(title);
+.ui-text-picture-tile(subtitle);
+.ui-text-picture-tile(body);
+.ui-text-picture-tile(caption);
+.ui-text-picture-tile(overline);
+
+    // `cover`, not `contain` like a glyph-image: this is a framed, clipping photo, not a glyph's slot.
+    .ui-text--icon-content > .ui-text__icon:is(.ui-icon--image, [data-ui-icon-failed]):not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large)::before {
+        width: 100%;
+        height: 100%;
+        background-size: cover;
+        // The tile's own radius, not the picture's — otherwise the same corner is rounded twice.
+        border-radius: inherit;
+        corner-shape: inherit;
+    }
+
+// A round picture's tile is the circle itself, which the picture above inherits; later and as specific, so it wins.
+.ui-text--icon-content > .ui-text__icon:is(.ui-icon--image, [data-ui-icon-failed]).ui-icon--circle {
+    border-radius: 50%;
+    corner-shape: round;
+}
+
+// The icon's column exists in both modes; gated on an icon actually being drawn, else the single-track layout above applies.
+@{ui-text-with-icon} {
+    grid-template-columns: auto minmax(0, 1fr);
+}
+
+    @{ui-text-with-icon} > .ui-text__icon {
+        grid-row: 1;
+        grid-column: 1;
+    }
+
+    // Content spans both lines, so the body simply stands in the second column beside the glyph.
+    @{ui-text-with-icon}.ui-text--icon-content > .ui-text__body {
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    // Title mode: the description spans under the glyph via subgrid; gated on a title, since without one there is no line for the icon.
+    @{ui-text-with-icon}@{ui-text-with-title}:not(.ui-text--icon-content) > .ui-text__body {
+        grid-row: 1;
+        grid-column: 1 / -1;
+        grid-template-columns: subgrid;
+    }
+
+        @{ui-text-with-icon}@{ui-text-with-title}:not(.ui-text--icon-content) > .ui-text__body > .ui-text__header {
+            grid-column: 2;
+        }
+
+        @{ui-text-with-icon}@{ui-text-with-title}:not(.ui-text--icon-content) > .ui-text__body > .ui-text__description {
+            grid-column: 1 / -1;
+        }
+
+// Title mode with no title: the icon stands on the description's first line, as tall as that line; its own 1lh is the absent
+// title's (the root carries the title's role), which set it below the words it belongs to. Never shorter than its glyph, which keeps
+// the title's size, nor drawing past it: a spill past the text's own box makes a scroller around the text scroll by the spill.
+.ui-text-icon-on-description(@role) {
+    @{ui-text-with-icon}:not(@{ui-text-with-title}):not(.ui-text--icon-content).ui-text--description-@{role} > .ui-text__icon {
+        height: max(var(~"--ui-text-@{role}-line-height"), 1em);
+
+        // The glyph's line runs a pixel or two past its em by the font's metrics; here that would be past the text itself.
+        &::before {
+            overflow: clip;
+        }
+    }
+}
+
+.ui-text-icon-on-description(display);
+.ui-text-icon-on-description(title);
+.ui-text-icon-on-description(subtitle);
+.ui-text-icon-on-description(body);
+.ui-text-icon-on-description(caption);
+.ui-text-icon-on-description(overline);
+
+@{ui-text-with-icon} > .ui-text__icon {
+    display: inline-flex;
+}
+
+    @{ui-text-with-icon} > .ui-text__icon::before {
+        display: block;
+    }
+
+.ui-text__body {
+    display: grid;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+}
+
+.ui-text__header {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: @ui-space-1 @ui-space-2;
+    min-width: 0;
+    max-width: 100%;
+}
+
+// A badge never wraps to its own line: a title's max-content width would claim the row first and only then ellipsise, wasting a second row;
+// at least the title role's line tall, so a badge with no title beside it still centres on the icon's 1lh line.
+@{ui-text-with-badge} > .ui-text__body > .ui-text__header {
+    flex-wrap: nowrap;
+    min-height: 1lh;
+}
+
+.ui-text__title {
+    display: none;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    margin: 0;
+    font: inherit;
+    letter-spacing: inherit;
+    .ui-text-nowrap();
+}
+
+// A renamable title in a summary fits its words so a press on the band beside them still folds the section.
+.ui-expander__header > .ui-expander__header-text > .ui-text[data-ui-text-renamable] > .ui-text__body > .ui-text__header > .ui-text__title {
+    flex: 0 1 auto;
+}
+
+.ui-expander__header > .ui-expander__header-text > .ui-text[data-ui-text-renamable]:not(.ui-text--align-center, .ui-text--align-end, .ui-text--align-justify) > .ui-text__body > .ui-text__header > .ui-text__title {
+    justify-self: start;
+}
+
+@{ui-text-with-title} > .ui-text__body > .ui-text__header > .ui-text__title {
+    display: block;
+}
+
+// The badge is centred on the title's line and sized to its content, so one with an oversized icon grows instead of being cropped.
+.ui-text__badge {
+    display: none;
+    flex: 0 0 auto;
+    align-self: center;
+}
+
+.ui-text__badge:is([data-ui-badge-icon], [data-ui-badge-title]) {
+    display: inline-flex;
+}
+
+// Short of room on the title's line, the title gives way first, down to its own width or half the line, whichever is less; only then
+// do a badge's words ellipsise.
+@ui-text-with-badge-words: ~":is([data-ui-text-badge-title] > .ui-text, [data-ui-text-badge-title] > :not([data-ui-id]) > .ui-text, [data-ui-text-badge-title] > :not([data-ui-id]) > @{ui-text-inside-header}, [data-ui-text-badge-title].ui-text)";
+
+@supports (flex-basis: calc-size(max-content, size)) {
+    @{ui-text-with-badge-words} > .ui-text__body > .ui-text__header > .ui-text__title {
+        flex-shrink: 1;
+        flex-basis: ~"calc-size(max-content, min(size, 50%))";
+    }
+
+    @{ui-text-with-badge-words} > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-title]:not([data-ui-badge-title="compact"]) {
+        flex-shrink: 10000;
+        min-width: 0;
+    }
+}
+
+// A trailing badge reaches the far edge only when there is a title to trail and the block fills its row; centred or end-aligned, it simply follows the title.
+.ui-text.ui-text--badge-trailing@{ui-text-with-title}:not(.ui-text--align-center, .ui-text--align-end) > .ui-text__body > .ui-text__header > .ui-text__badge {
+    margin-left: auto;
+}
+
+// A trailing badge is only at the far edge if the row it sits in fills the body.
+.ui-text.ui-text--badge-trailing@{ui-text-with-title}@{ui-text-with-badge}:not(.ui-text--align-center, .ui-text--align-end) > .ui-text__body > .ui-text__header {
+    width: 100%;
+    min-width: 0;
+}
+
+// BadgeAlignment.Content centres the trailing badge across the block via display: contents on the header, so it can span the body's grid.
+.ui-text--badge-content.ui-text--badge-trailing@{ui-text-with-title}@{ui-text-with-badge}@{ui-text-with-description} {
+    > .ui-text__body {
+        grid-template-columns: minmax(0, 1fr) auto;
+        // Rows are named explicitly: `-1` counts explicit grid lines, and left implicit it resolved back to the first row.
+        grid-template-rows: auto auto;
+        column-gap: @ui-space-2;
+
+        > .ui-text__header {
+            display: contents;
+        }
+
+        > .ui-text__header > .ui-text__title {
+            grid-row: 1;
+            grid-column: 1;
+        }
+
+        > .ui-text__header > .ui-text__badge {
+            grid-row: 1 / -1;
+            grid-column: 2;
+            align-self: center;
+            // The flex `margin-left: auto` doesn't apply in this grid; the track holds the badge at the far edge instead.
+            margin-left: 0;
+        }
+
+        > .ui-text__description {
+            grid-row: 2;
+            grid-column: 1;
+        }
+    }
+}
+
+// One line, ellipsised, by default: a text's, a button's, a row's, a tab's. A description that is prose (a card's and an expander's
+// header, a paragraph, a text told to wrap) says so with .ui-text--wrap below.
+.ui-text__description {
+    display: none;
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    .ui-text-nowrap();
+}
+
+@{ui-text-with-description} > .ui-text__body > .ui-text__description {
+    display: block;
+}
+
+// A one-line description under a title sits tight against it (.ui-text-description-line()); one holding a fold is marked by the markup
+// written into it (data-ui-folds, InlineMarkupRenderer and inline-markup.ts).
+@{ui-text-with-both}:not(.ui-text--wrap) > .ui-text__body > .ui-text__description:not([data-ui-folds]) {
+    .ui-text-description-line();
+}
+
+// A description that runs on keeps its leading between its lines but not above the first: under a title it stands as close as a
+// one-line description does (a card's and an expander's header, a paragraph, a fold).
+@{ui-text-with-both}.ui-text--wrap > .ui-text__body > .ui-text__description,
+@{ui-text-with-both} > .ui-text__body > .ui-text__description[data-ui-folds] {
+    .ui-text-leading-trim-start();
+}
+
+// A description with a fold wraps: a caption behind the ellipsis could never be pressed, and its text needs its own lines.
+@{ui-text-with-description} > .ui-text__body > .ui-text__description[data-ui-folds] {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+}
+
+.ui-text--align-start {
+    text-align: start;
+}
+
+.ui-text--align-center {
+    text-align: center;
+}
+
+.ui-text--align-end {
+    text-align: end;
+}
+
+.ui-text--align-justify {
+    text-align: justify;
+}
+
+// Alignment moves the whole block (icon, title, badge, description) together via `justify-content` on the root, not each line separately.
+.ui-text--align-center {
+    justify-content: center;
+}
+
+.ui-text--align-end {
+    justify-content: end;
+}
+
+    :is(.ui-text--align-center, .ui-text--align-end) > .ui-text__body {
+        flex: 0 1 auto;
+    }
+
+// Tracks must be content-sized here too: a `1fr` column fills the element and leaves `justify-content` no free space to move into.
+:is(.ui-text--align-center, .ui-text--align-end) {
+    grid-template-columns: minmax(0, max-content);
+}
+
+@{ui-text-with-icon}:is(.ui-text--align-center, .ui-text--align-end) {
+    grid-template-columns: auto minmax(0, max-content);
+}
+
+.ui-text--align-start > .ui-text__body {
+    justify-items: start;
+}
+
+.ui-text--align-center > .ui-text__body {
+    justify-items: center;
+}
+
+.ui-text--align-end > .ui-text__body {
+    justify-items: end;
+}
+
+.ui-text--align-justify > .ui-text__body {
+    justify-items: stretch;
+}
+
+// WrapMode.Wrap, the default of a card's and an expander's header and a paragraph: the description runs on to further lines rather
+// than losing its end. No tooltip carries a cut line: what must be read whole wraps.
+.ui-text--wrap@{ui-text-with-description} > .ui-text__body > .ui-text__description {
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+}
+
+// TitleWrap: a heading in prose (an article's headline, a dialog's question, a card's flavour line) runs on rather than losing its end;
+// an interface heading keeps its one line. Balanced, so a headline does not leave one word on its last line. It breaks only between
+// words — "Serv / ers" read as two words — and a single word longer than its line ends in an ellipsis.
+.ui-text--title-wrap@{ui-text-with-title} > .ui-text__body > .ui-text__header > .ui-text__title {
+    overflow: hidden;
+    white-space: normal;
+    text-overflow: ellipsis;
+    overflow-wrap: normal;
+    text-wrap-style: balance;
+}
+
+// The [label](url) inline markup link, not .ui-link: a clickable word inheriting its surroundings but for the accent and the underline.
+.ui-text__link {
+    .ui-inline-link();
+    // A link is a target even where the text around it is not selectable, so it takes its pointer events back.
+    pointer-events: auto;
+    cursor: pointer;
+}
+
+// Inline code chip: steps up to 2nd-degree ink (`@ui-text-ink`) even inside muted descriptions, with a subtle surface chip and 1px mark border.
+.ui-text__code {
+    padding: 0.1em 0.35em;
+    border-radius: @ui-space-1;
+    corner-shape: @ui-corner-shape;
+    background: color-mix(in srgb, @ui-text-ink 10%, var(--ui-color-surface));
+    box-shadow: inset 0 0 0 1px var(--ui-color-mark);
+    color: @ui-text-ink;
+    font-family: @ui-font-mono;
+    font-size: 0.9em;
+    vertical-align: 0.05em;
+}
+
+// Inline icon mark in prose, sized by the line via .ui-icon's 1em; the baseline fix corrects inline-flex baselining on the margin edge.
+.ui-text__icon-inline {
+    vertical-align: -0.15em;
+    // Side margin in em so it scales with text size; without it the glyph reads as fused to the adjacent word.
+    margin-inline: 0.15em;
+}
+
+// The [caption]{text} fold: a word of the sentence at its own weight, greyer, with a chevron, and a button with no box of its own.
+// Greyer by the faint share of its words, so it follows their ink on any ground.
+.ui-text__fold-toggle {
+    .ui-bare-button();
+    appearance: none;
+    color: color-mix(in srgb, currentColor percentage(@ui-text-faint-share), transparent);
+    // A target even where the text around it is not selectable, like the link.
+    pointer-events: auto;
+    transition: color @ui-motion-fast @ui-motion-ease;
+}
+
+    @media @{ui-can-hover} {
+        .ui-text__fold-toggle:hover {
+            color: inherit;
+        }
+    }
+
+    // The words' own size, on their small letters' middle as an inline icon is, a narrow space off: a fixed 12px mark stood small and high.
+    .ui-text__fold-toggle::after {
+        .ui-chevron(1em);
+        .ui-chevron-right();
+        display: inline-block;
+        margin-inline-start: 0.15em;
+        vertical-align: -0.15em;
+    }
+
+    .ui-text__fold-toggle[aria-expanded="true"]::after {
+        .ui-chevron-up();
+    }
+
+.ui-text__fold-content {
+    display: none;
+}
+
+.ui-text__fold-toggle[aria-expanded="true"] + .ui-text__fold-content {
+    display: block;
+}
+
+// Where nothing can be pressed (a tooltip), the fold is written open in the line: the caption keeps its weight and loses its chevron.
+.ui-text__fold--static > .ui-text__fold-toggle {
+    cursor: inherit;
+}
+
+    .ui-text__fold--static > .ui-text__fold-toggle::after {
+        content: none;
+    }
+
+.ui-text__fold--static > .ui-text__fold-content {
+    display: inline;
+}

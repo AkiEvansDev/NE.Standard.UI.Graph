@@ -1,0 +1,99 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/responsive.less";
+
+.ui-breadcrumbs {
+    // Reset on the root, which carries the authored value; the gap itself is on the host, same split as .ui-menu.
+    .ui-responsive-reset(--ui-breadcrumbs-spacing);
+
+    display: flex;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+// A trail wraps rather than scrolls or collapses: nothing is hidden, and a long path takes a second line.
+.ui-breadcrumbs__host {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-items: center;
+    .ui-responsive-property(gap, --ui-breadcrumbs-spacing, 2px);
+    min-width: 0;
+    // Each line's first step stands its words, not its box, on the trail's edge: hung out by the padding a step keeps by default,
+    // into the holder's room, the keyboard's frame inside the step with it. By the default alone: a step's authored padding is its
+    // own, which the host cannot read without a :has() (STYLING), so such a trail stands in by what it adds.
+    margin-inline-start: -@ui-space-2;
+}
+
+.ui-breadcrumbs__item {
+    display: flex;
+    align-items: center;
+    gap: inherit;
+    min-width: 0;
+}
+
+    // Beside the step, not in its anchor (the link would answer its clicks); after it, so a wrapped line ends with the mark. Every step
+    // draws one but where no shown step follows it (below).
+    .ui-breadcrumbs__item::after {
+        .ui-chevron(@ui-glyph-xs);
+        .ui-chevron-right();
+        color: @ui-text-muted;
+    }
+
+    // The author's own separator is text in the glyph's place, silent as the chevron it replaces, set in the trail's font: the
+    // glyph face has no letters, and a "/" in it falls back to the browser's default face.
+    .ui-breadcrumbs--text-separator .ui-breadcrumbs__item::after {
+        content: var(--ui-breadcrumbs-separator) / "";
+        width: auto;
+        height: auto;
+        font: inherit;
+        font-variation-settings: inherit;
+        transform: none;
+    }
+
+    // Hides the wrapper, so its separator goes too; only for "collapsed" — merely hidden keeps its place. The last step shown, and
+    // the one before a collapsed tail, draw no mark, the text separator's included. Both read off the tiers on the wrapper, which the
+    // render writes and breadcrumbs-engine.ts keeps.
+    .ui-breadcrumbs-hide-step(@tier) {
+        .ui-breadcrumbs__item[data-ui-step-collapsed~="@{tier}"] {
+            display: none;
+        }
+
+        .ui-breadcrumbs__item[data-ui-step-end~="@{tier}"]::after {
+            content: none;
+        }
+    }
+
+    // Banded as runtime.less bands Visibility: each tier's mark means "collapsed" or "last shown" only inside its own width.
+    .ui-responsive-bands(data-ui-visibility data-ui-visibility-sm data-ui-visibility-md data-ui-visibility-xl data-ui-visibility-xxl; {
+        .ui-breadcrumbs-hide-step(@tier);
+    });
+
+    // The filter's own way of taking an item out, which lands on the wrapper rather than on the step.
+    .ui-breadcrumbs__item.ui-hidden {
+        display: none;
+    }
+
+.ui-breadcrumb {
+    // Through the mixin, never flat — see the note on .ui-button.
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
+    // Tight padding: the step's own padding is most of the rhythm between steps, so a roomy value reads as a wider trail.
+    .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-2);
+    .ui-responsive-property(border-radius, --ui-border-radius, @ui-list-entry-radius);
+    corner-shape: @ui-corner-shape;
+    color: @ui-text-muted;
+    text-decoration: none;
+}
+
+// The page you are on: plain text that keeps the trail's rhythm, no longer a link.
+.ui-breadcrumb--current {
+    color: @ui-text-ink;
+    font-weight: @ui-chosen-weight;
+    pointer-events: none;
+}
+
+    // The step's text body wears TitleType and would re-declare the weight over the line above.
+    .ui-breadcrumb--current .ui-text {
+        font-weight: @ui-chosen-weight;
+    }

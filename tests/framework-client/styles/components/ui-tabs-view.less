@@ -1,0 +1,267 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/empty-state.less";
+@import "../mixins/interactive.less";
+@import "../mixins/placement.less";
+@import "../mixins/responsive.less";
+@import "../mixins/selected.less";
+@import "../mixins/tabs.less";
+@import "../mixins/text.less";
+
+// display: contents hands caption and page to the host's flex line; order groups captions first, so a switch only shows, never re-renders.
+.ui-tabs-view {
+    .ui-selected-scope();
+
+    display: flex;
+    // Positioned, so the "…" control below can stand at the strip's end without being a child of the items host.
+    position: relative;
+    flex-direction: column;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
+}
+
+// At the strip's end and no taller than a caption; the engine keeps the room for it, so no caption sits under it.
+.ui-tabs-view > .ui-tab-overflow {
+    position: absolute;
+    top: 0;
+    right: 0;
+}
+
+// A caption past the strip's room is hidden, not wrapped; the "…" control lists it.
+.ui-tabs-view .ui-tab-item__caption--overflowed {
+    display: none;
+}
+
+// Flex, not grid: a grid can't span a row across a column count nobody knows, since `1 / -1` counts against the explicit grid.
+.ui-tabs-view__host {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    min-height: 0;
+}
+
+// The empty state's box, so UIPage.Empty stands in the pages' middle, not under the strip, and none with ShowEmptyTemplate off:
+// every host's one rule.
+.ui-tabs-view {
+    .ui-empty-state-host(~".ui-tabs-view__host");
+}
+
+.ui-tabs-view__host > [data-ui-empty-placeholder] > @{ui-empty-bare-text} {
+    padding: @ui-space-2 @ui-space-3;
+}
+
+// Both __item and .ui-tab-item stay contents, or either would trap the caption and page out of the host's flex line.
+.ui-tabs-view__item,
+.ui-tab-item {
+    display: contents;
+}
+
+// The whole caption block is the hover target, not just the label, since it also carries the close control.
+.ui-tab-item__caption {
+    display: flex;
+    position: relative;
+    flex: 0 0 auto;
+    order: 0;
+    align-items: center;
+    gap: @ui-space-2;
+    padding: 0 @ui-space-2;
+    transition: background-color @ui-motion-fast @ui-motion-ease;
+}
+
+// The same height as .ui-tab-caption; the horizontal inset is the caption's, which also holds the close control.
+.ui-tab-item__label {
+    position: relative;
+    border-radius: 0;
+    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    // Borders on both sides here, unlike .ui-tab-caption, so the air is even: four pixels of chrome above and below.
+    padding: calc(@ui-space-1 - 1px) 0;
+    .ui-tab-caption-rest-ink();
+}
+
+    // Drawn on the element, not as a border, so it overlays the page's rule instead of stacking a second line, as in .ui-tab-caption.
+    .ui-tab-item__caption::after {
+        .ui-tab-caption-mark();
+    }
+
+// A disabled tab's root is display: contents, which opacity does not reach, so its caption carries the disabled look.
+.ui-tab-item.ui-disabled > .ui-tab-item__caption {
+    opacity: var(--ui-disabled-opacity);
+}
+
+// A loading tab's label fades under the ring, as a button with no icon does; the ring is ::before, as ::after is the caption's line.
+// A press waiting on a late answer (data-ui-pending) looks the same.
+.ui-tab-item.ui-loading > .ui-tab-item__caption > .ui-tab-item__label,
+.ui-tab-item[data-ui-pending] > .ui-tab-item__caption > .ui-tab-item__label {
+    opacity: @ui-loading-label-opacity;
+}
+
+.ui-tab-item.ui-loading > .ui-tab-item__caption::before,
+.ui-tab-item[data-ui-pending] > .ui-tab-item__caption::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    margin: -0.5em 0 0 -0.5em;
+    font-size: 1rem;
+    pointer-events: none;
+    .ui-loading-ring();
+}
+
+// The label wears .ui-button--ghost for its focus and takes the fill back off: a tab caption answers with its ink and mark alone.
+.ui-tab-item__label {
+    background: none;
+    .ui-reveal-hover-off();
+}
+
+    // Excluded rather than out-ranked, which would beat the selected rules below.
+    @media @{ui-can-hover} {
+        .ui-tab-item:not(.ui-disabled):not(.ui-loading):not(.ui-tab-item--selected) > .ui-tab-item__caption:not([data-ui-inner-pointer~="hover"]):hover .ui-tab-item__label {
+            .ui-tab-caption-hover-ink();
+        }
+    }
+
+    @media @{ui-can-hover} {
+        .ui-tab-item:not(.ui-disabled):not(.ui-loading):not(.ui-tab-item--selected) > .ui-tab-item__caption:not([data-ui-inner-pointer~="hover"]):hover::after {
+            .ui-tab-caption-hover-mark();
+        }
+    }
+
+// Same selected vocabulary as .ui-tab-caption: no ground, surface ink, primary line unless the author overrides it.
+.ui-tab-item--selected .ui-tab-item__caption {
+    .ui-selected-ground(transparent);
+}
+
+.ui-tab-item--selected .ui-tab-item__label {
+    .ui-tab-caption-selected-ink();
+}
+
+    // As in a tab strip: the label's text body wears TitleType and would re-declare the weight over the one set just above.
+    .ui-tab-item--selected .ui-tab-item__label .ui-text {
+        font-weight: var(--ui-selected-font-weight, @ui-chosen-weight);
+    }
+
+    .ui-tab-item__label .ui-text__title[data-ui-caption-text]::after {
+        .ui-tab-caption-reserve();
+    }
+
+    .ui-tab-item--selected .ui-tab-item__caption::after {
+        .ui-tab-caption-selected-mark();
+    }
+
+// A pinned tab's mark, the library's own glyph, in the close control's place: a pinned tab has no close, so the caption keeps its width.
+.ui-tab-item__pin {
+    .ui-glyph-host();
+    display: none;
+    width: 0.875rem;
+    height: 0.875rem;
+    margin: 0 0.1875rem;
+    color: @ui-text-muted;
+    transform: rotate(45deg);
+}
+
+    .ui-tab-item__pin::before {
+        .ui-pin-glyph(@ui-glyph-sm);
+    }
+
+    .ui-tab-item[data-ui-tab-pinned] .ui-tab-item__pin {
+        display: inline-flex;
+    }
+
+    .ui-tab-item[data-ui-tab-pinned] .ui-tab-item__close {
+        display: none;
+    }
+
+// A field clear's cross; it keeps its space when hidden, so no caption shifts on hover and fixed tabs align. A target's press round it,
+// reaching the caption's end and no further (its `::after`).
+.ui-tab-item__close {
+    .ui-bare-button();
+    .ui-interactive-base();
+    .ui-cross-glyph(@ui-glyph-sm);
+    .ui-hit-area();
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    // The cross's ink is half its box: drawn into the gap and end padding, the air past it matches the air before the label.
+    margin-inline: -0.25rem -0.375rem;
+    border-radius: var(--ui-radius-button);
+    corner-shape: @ui-corner-shape;
+    color: @ui-text-muted;
+    opacity: 0;
+    // Not pressable while it cannot be seen: on a touch screen the tap that brings the hover is also the click.
+    pointer-events: none;
+    transition: opacity @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;
+}
+
+    @media @{ui-can-hover} {
+        .ui-tab-item:not(.ui-disabled):not(.ui-loading) > .ui-tab-item__caption:hover .ui-tab-item__close {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+
+    .ui-tab-item--selected .ui-tab-item__close,
+    .ui-tab-item__caption@{ui-keyboard-within} .ui-tab-item__close,
+    .ui-tab-item__close@{ui-keyboard-focus} {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    // Ink alone, matching the caption's own hover and keyboard response.
+    .ui-tab-item__close@{ui-keyboard-focus} {
+        color: @ui-text-ink;
+    }
+    @media @{ui-can-hover} {
+        .ui-tab-item__close:hover {
+            color: @ui-text-ink;
+        }
+    }
+
+    // A tab that cannot be removed keeps the close's slot but not the control, so it aligns with neighbours that can.
+    [data-ui-unremovable] .ui-tab-item__close {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .ui-tab-item:is(.ui-disabled, .ui-loading) .ui-tab-item__close,
+    .ui-tabs-view:is(.ui-disabled, .ui-loading) .ui-tab-item__close {
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    // A strip where nothing can be removed keeps no room for a close at all: refused whole, or every tab refusing (the render and
+    // tabs-view-engine.ts mark it).
+    .ui-tabs-view:is([data-ui-tabs-unremovable], [data-ui-tabs-none-removable]) .ui-tab-item__close {
+        display: none;
+    }
+
+// Ordered after every caption and forced to a full line, so it lands under the strip regardless of its item's position.
+.ui-tab-item__page {
+    // A placement host (@ui-placement-hosts in ui-container.less), like a tab's page in Tabs.
+    .ui-placement-host();
+    flex: 1 1 100%;
+    order: 1;
+    min-width: 100%;
+    // What the strip leaves of the host: a wrapping flex line is only as tall as its content, so a filling page would have nothing to fill.
+    min-height: calc(100% - var(--ui-tabs-view-strip, 0px));
+    // The strip's rule width, so the caption mark lies over it exactly as in Tabs.
+    border-top: @ui-tab-rule-width solid var(--ui-color-border);
+    padding-top: @ui-space-3;
+}
+
+    .ui-tab-item__page[hidden] {
+        display: none;
+    }
+
+// Renaming edits the caption in place: the field overlays the title, same position and type, no border or box.
+.ui-tab-item__rename {
+    .ui-inline-rename-field();
+}
+
+// The tab being dragged stays in place visually as a ghost, so the gap it will leave is what moves.
+.ui-tab-item--dragging .ui-tab-item__caption {
+    opacity: @ui-drag-ghost-opacity;
+}

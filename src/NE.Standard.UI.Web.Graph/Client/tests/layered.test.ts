@@ -497,3 +497,36 @@ test("with lineStep set, a fan-out column keeps uniform grid-aligned spacing wit
         assert.ok(ys.includes(result.positions.get("root")!.y), "root stays level with one of its targets");
     }
 });
+
+test("with layerStep set, every inter-layer gap quantizes up so varying node depths never squeeze below layerGap", () => {
+    const all: LayeredNode[] = [
+        { id: "a", width: 162, height: 50 },
+        { id: "b", width: 246, height: 50 },
+        { id: "c", width: 148, height: 50 },
+        { id: "d", width: 156, height: 50 }
+    ];
+    const links = edges("a>b", "a>c", "b>d", "c>d");
+
+    const right = layered(all, links, { direction: "right", layerGap: 48, layerStep: 32 });
+    assert.equal(right.positions.get("b")!.x - (right.positions.get("a")!.x + 162) >= 48, true);
+    assert.equal(right.positions.get("d")!.x - (right.positions.get("b")!.x + 246) >= 48, true);
+    assert.equal(right.positions.get("b")!.x % 32, 0);
+    assert.equal(right.positions.get("d")!.x % 32, 0);
+
+    const left = layered(all, links, { direction: "left", layerGap: 48, layerStep: 32 });
+    assert.equal(left.positions.get("a")!.x - (left.positions.get("b")!.x + 246) >= 48, true);
+    assert.equal(left.positions.get("b")!.x - (left.positions.get("d")!.x + 156) >= 48, true);
+
+    const vertical: LayeredNode[] = [
+        { id: "a", width: 140, height: 54 },
+        { id: "b", width: 140, height: 86 },
+        { id: "c", width: 140, height: 48 }
+    ];
+    const down = layered(vertical, edges("a>b", "b>c"), { direction: "down", layerGap: 48, layerStep: 32 });
+    assert.equal(down.positions.get("b")!.y - (down.positions.get("a")!.y + 54) >= 48, true);
+    assert.equal(down.positions.get("c")!.y - (down.positions.get("b")!.y + 86) >= 48, true);
+
+    const up = layered(vertical, edges("a>b", "b>c"), { direction: "up", layerGap: 48, layerStep: 32 });
+    assert.equal(up.positions.get("a")!.y - (up.positions.get("b")!.y + 86) >= 48, true);
+    assert.equal(up.positions.get("b")!.y - (up.positions.get("c")!.y + 48) >= 48, true);
+});

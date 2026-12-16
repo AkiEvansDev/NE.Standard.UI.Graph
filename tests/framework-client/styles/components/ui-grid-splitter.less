@@ -1,0 +1,69 @@
+@import "../core/tokens.less";
+@import "../mixins/responsive.less";
+@import "../mixins/drag-bar.less";
+@import "../mixins/interactive.less";
+
+// A bar dragged between two runs of tracks: a border that thickens under the pointer, the keyboard or a drag, not a lit control.
+.ui-grid-splitter {
+    position: relative;
+    display: block;
+    .ui-interactive-base();
+    touch-action: none;
+    outline: none;
+}
+
+// The line is drawn in currentColor, so a Color property recolours it the way a separator's does.
+:where(.ui-grid-splitter) {
+    color: var(--ui-color-border);
+}
+
+// The hit area is the track it sizes: wide enough to catch, and the line sits in the middle of it.
+.ui-grid-splitter.ui-orientation--vertical {
+    cursor: col-resize;
+    .ui-responsive-property(width, --ui-width, 0.5rem);
+    .ui-drag-bar-line(vertical; currentColor; @ui-button-live);
+}
+
+.ui-grid-splitter.ui-orientation--horizontal {
+    cursor: row-resize;
+    .ui-responsive-property(height, --ui-height, 0.5rem);
+    .ui-drag-bar-line(horizontal; currentColor; @ui-button-live);
+}
+
+@media @{ui-coarse-pointer} {
+    .ui-grid-splitter.ui-orientation--vertical::after {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        inset-inline: -0.5rem;
+        z-index: 2;
+    }
+
+    .ui-grid-splitter.ui-orientation--horizontal::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        inset-block: -0.5rem;
+        z-index: 2;
+    }
+}
+
+// A bar with nothing left on one side (grid-splitter-engine.ts marks which): its line stands at that edge rather than mid-track, where
+// it met a crossing bar's end four pixels short.
+.ui-grid-splitter[data-ui-split-edge="before"]::before {
+    --ui-drag-bar-offset: 0px;
+}
+
+.ui-grid-splitter[data-ui-split-edge="after"]::before {
+    --ui-drag-bar-offset: calc(100% - var(--ui-drag-bar-line));
+}
+
+// Along a folded edge the line read as a stray border: where the pointer can hover it shows only under it, a key's focus or a
+// drag. A grip there stood over the grip of the pane beside it.
+@media @{ui-can-hover} {
+    .ui-grid-splitter[data-ui-split-edge]:not(:hover, [data-ui-splitting], @{ui-keyboard-focus})::before {
+        opacity: 0;
+    }
+}

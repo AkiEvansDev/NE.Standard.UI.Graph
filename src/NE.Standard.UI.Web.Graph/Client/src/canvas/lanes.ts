@@ -13,11 +13,20 @@ export type LaneLeg = {
     readonly target: string;
 };
 
+export type LaneBox = {
+    readonly alongStart: number;
+    readonly alongEnd: number;
+    readonly acrossStart: number;
+    readonly acrossEnd: number;
+};
+
 export type LaneOptions = {
     /** How far apart two lanes stand, where the gap has the room. */
     readonly spacing?: number;
     /** How far a lane keeps from the nodes either side of the gap. */
     readonly margin?: number;
+    /** Node boxes in `along`/`across` coordinates so vertical trunks clear wider siblings in either layer. */
+    readonly boxes?: readonly LaneBox[];
 };
 
 /** The least run along the layers a leg needs to turn inside it; a shorter one is the drawing's own business. */
@@ -44,13 +53,15 @@ type Bundle = {
 export function assignLanes(legs: readonly LaneLeg[], options: LaneOptions = {}): Map<string, number> {
     const spacing = options.spacing ?? LaneSpacing;
     const margin = options.margin ?? LaneMargin;
+    const boxes = options.boxes ?? [];
     const bent = legs
         .filter(leg => Math.abs(leg.from.across - leg.to.across) > 0.5 && leg.to.along - leg.from.along >= LeastRun)
         .sort((left, right) => left.from.along - right.from.along || left.from.across - right.from.across);
+    const leaving = leavingCounts(bent);
     const lanes = new Map<string, number>();
 
-    for (const gap of gapsOf(bent, spacing, margin)) {
-        const bundles = order(bundlesOf(gap.legs));
+    for (const gap of gapsOf(bent, boxes, leaving, spacing, margin)) {
+        const bundles = order(bundlesOf(gap.legs, leaving));
         const { middle, step } = placement(gap, bundles.length, spacing, margin);
 
         bundles.forEach((bundle, index) => {
@@ -62,21 +73,34 @@ export function assignLanes(legs: readonly LaneLeg[], options: LaneOptions = {})
     return lanes;
 }
 
-/** Legs set apart together: the run they all share, how far across they reach, where they would turn on their own, and their lanes' reach. */
-type Gap = { legs: LaneLeg[]; low: number; high: number; top: number; bottom: number; turns: number; from: number; to: number };
+/** Legs set apart together: their shared bundle keys, raw and obstacle-trimmed corridor bounds, across span, and lane reach. */
+type Gap = {
+    legs: LaneLeg[];
+    keys: Set<string>;
+    rawLow: number;
+    rawHigh: number;
+    low: number;
+    high: number;
+    top: number;
+    bottom: number;
+    from: number;
+    to: number;
+};
 
-/** Every leg on its own, then joined with any whose uprights would come within a lane of its own, until none would. */
-function gapsOf(bent: readonly LaneLeg[], spacing: number, margin: number): Gap[] {
+/** Every leg on its own, then joined with any sharing a bundle or coming within a lane of its uprights, until none would. */
+function gapsOf(bent: readonly LaneLeg[], boxes: readonly LaneBox[], leaving: ReadonlyMap<string, number>, spacing: number, margin: number): Gap[] {
     const gaps = bent.map(leg => reach({
         legs: [leg],
+        keys: new Set([bundleKey(leg, leaving)]),
+        rawLow: leg.from.along,
+        rawHigh: leg.to.along,
         low: leg.from.along,
         high: leg.to.along,
         top: Math.min(leg.from.across, leg.to.across),
         bottom: Math.max(leg.from.across, leg.to.across),
-        turns: (leg.from.along + leg.to.along) / 2,
         from: 0,
         to: 0
-    }, spacing, margin));
+    }, boxes, spacing, margin));
 
     // Each set takes in every other its uprights would meet, looking again after each, since a joined set reaches further; one it
     // has done with meets none, and a later set that grows into it takes it in on its own turn. No scan starts over from the first.
@@ -85,7 +109,7 @@ function gapsOf(bent: readonly LaneLeg[], spacing: number, margin: number): Gap[
             if (second === first || !meet(gaps[first], gaps[second], spacing))
                 continue;
 
-            join(gaps[first], gaps[second], spacing, margin);
+            join(gaps[first], gaps[second], boxes, spacing, margin);
             gaps.splice(second, 1);
 
             if (second < first)
@@ -99,14 +123,30 @@ function gapsOf(bent: readonly LaneLeg[], spacing: number, margin: number): Gap[
 }
 
 /**
- * Whether two sets' uprights would come within a lane of each other: they stand level somewhere (unless one only leaves that level
- * and the other only arrives at it from the other side), they share a run to be set apart in, and their lanes would turn that close.
+ * Whether two sets share one gap: legs of the same fork or merge bundle always join across differing node widths when their corridors
+ * overlap; distinct bundles join when their uprights stand level and would turn within a lane of each other.
  */
 function meet(one: Gap, other: Gap, spacing: number): boolean {
+    if (Math.max(one.low, other.low) >= Math.min(one.high, other.high))
+        return false;
+
+    if (sharesBundle(one, other))
+        return true;
+
     return one.top <= other.bottom + spacing && other.top <= one.bottom + spacing
         && !passesBy(one, other)
-        && Math.max(one.low, other.low) < Math.min(one.high, other.high)
         && one.from < other.to + spacing && other.from < one.to + spacing;
+}
+
+function sharesBundle(one: Gap, other: Gap): boolean {
+    const [smaller, larger] = one.keys.size <= other.keys.size ? [one.keys, other.keys] : [other.keys, one.keys];
+
+    for (const key of smaller) {
+        if (larger.has(key))
+            return true;
+    }
+
+    return false;
 }
 
 /**
@@ -129,19 +169,45 @@ function passesBy(one: Gap, other: Gap): boolean {
         || (Math.abs(first.to.across - seam) < 0.5 && Math.abs(second.from.across - seam) < 0.5);
 }
 
-function join(into: Gap, other: Gap, spacing: number, margin: number): void {
+function join(into: Gap, other: Gap, boxes: readonly LaneBox[], spacing: number, margin: number): void {
     into.legs.push(...other.legs);
-    into.low = Math.max(into.low, other.low);
-    into.high = Math.min(into.high, other.high);
+
+    for (const key of other.keys)
+        into.keys.add(key);
+
+    into.rawLow = Math.max(into.rawLow, other.rawLow);
+    into.rawHigh = Math.min(into.rawHigh, other.rawHigh);
     into.top = Math.min(into.top, other.top);
     into.bottom = Math.max(into.bottom, other.bottom);
-    into.turns += other.turns;
-    reach(into, spacing, margin);
+    reach(into, boxes, spacing, margin);
 }
 
-/** Sets where a set's lanes reach, first to last, from where they stand. */
-function reach(gap: Gap, spacing: number, margin: number): Gap {
-    const count = bundleCount(gap.legs);
+/** Narrows a set's corridor past wider sibling nodes overlapping its vertical span, then sets where its lanes reach. */
+function reach(gap: Gap, boxes: readonly LaneBox[], spacing: number, margin: number): Gap {
+    let sourceLow = gap.rawLow;
+    let targetHigh = gap.rawHigh;
+
+    for (const box of boxes) {
+        if (box.acrossEnd <= gap.top + 0.5 || box.acrossStart >= gap.bottom - 0.5)
+            continue;
+
+        if (box.alongStart <= gap.rawLow + margin && box.alongEnd > sourceLow && box.alongEnd < gap.rawHigh)
+            sourceLow = box.alongEnd;
+
+        if (box.alongEnd >= gap.rawHigh - margin && box.alongStart < targetHigh && box.alongStart > gap.rawLow)
+            targetHigh = box.alongStart;
+    }
+
+    if (sourceLow < targetHigh) {
+        gap.low = sourceLow;
+        gap.high = targetHigh;
+    }
+    else {
+        gap.low = gap.rawLow;
+        gap.high = gap.rawHigh;
+    }
+
+    const count = gap.keys.size;
     const { middle, step } = placement(gap, count, spacing, margin);
     const half = (count - 1) / 2 * step;
 
@@ -152,37 +218,21 @@ function reach(gap: Gap, spacing: number, margin: number): Gap {
 }
 
 /**
- * Where a set's lanes stand: around where its legs would turn on their own, as far apart as the run they share allows, and inside
- * that run, clear of the nodes either side of it.
+ * Where a set's lanes stand: centered in the clear corridor between the widest node on the source side and the nearest on the target
+ * side, as far apart as that corridor allows.
  */
 function placement(gap: Gap, count: number, spacing: number, margin: number): { middle: number; step: number } {
     const room = Math.max(0, gap.high - gap.low - margin * 2);
     const step = count > 1 ? Math.min(spacing, room / (count - 1)) : 0;
-    const half = (count - 1) / 2 * step;
-    const low = gap.low + margin + half;
-    const high = gap.high - margin - half;
-    const wanted = gap.turns / gap.legs.length;
 
-    return { middle: low <= high ? Math.min(Math.max(wanted, low), high) : (gap.low + gap.high) / 2, step };
-}
-
-/** How many lanes a set of legs takes, as `bundlesOf` groups them; asked again each time two sets join, so it builds nothing it can count. */
-function bundleCount(legs: readonly LaneLeg[]): number {
-    const leaving = leavingCounts(legs);
-    const keys = new Set<string>();
-
-    for (const leg of legs)
-        keys.add(bundleKey(leg, leaving));
-
-    return keys.size;
+    return { middle: (gap.low + gap.high) / 2, step };
 }
 
 /**
  * A lane per point several legs leave together, and then per point the rest enter: legs that share a point share its line, and
  * legs a node sets apart along its side — a card's — each keep their own.
  */
-function bundlesOf(legs: readonly LaneLeg[]): Bundle[] {
-    const leaving = leavingCounts(legs);
+function bundlesOf(legs: readonly LaneLeg[], leaving: ReadonlyMap<string, number>): Bundle[] {
     const groups = new Map<string, LaneLeg[]>();
 
     for (const leg of legs) {

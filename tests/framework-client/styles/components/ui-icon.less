@@ -1,0 +1,294 @@
+@import "../core/tokens.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/responsive.less";
+@import "../mixins/stand-in.less";
+
+.ui-icon {
+    .ui-glyph-host();
+    width: 1em;
+    height: 1em;
+    font-style: normal;
+    line-height: 0;
+}
+
+// Width sizes the box, Size drives font-size; height follows via aspect-ratio so the two never drift when only one is authored.
+.ui-icon[data-ui-id] {
+    .ui-responsive-property(width, --ui-width, 1em);
+    .ui-responsive-property(height, --ui-height, auto);
+    aspect-ratio: 1;
+}
+
+    // Drawn by its pack's or form's class; the glyph name lives in content, voiced as nothing, since the words beside it are the name.
+    .ui-icon::before {
+        content: ~'var(--ui-icon-glyph, "") / ""';
+        display: none;
+        width: 1em;
+        height: 1em;
+        font-family: var(--ui-icon-font, inherit);
+        font-size: 1em;
+        font-weight: 400;
+        font-style: normal;
+        line-height: 1;
+        letter-spacing: normal;
+        text-transform: none;
+        white-space: nowrap;
+        word-wrap: normal;
+        direction: ltr;
+        -webkit-font-smoothing: antialiased;
+        // The lookup that turns the name into the drawing. Without it the letters are letters.
+        font-feature-settings: "liga";
+        // FILL is the axis between the filled and outlined drawing; opsz is left unnamed so font-optical-sizing: auto keeps choosing it.
+        font-variation-settings: "FILL" var(--ui-icon-fill, 1);
+    }
+
+    // Shown only where the value names an icon (`data-ui-icon`).
+    .ui-icon[data-ui-icon]::before {
+        display: block;
+    }
+
+    // Gated on the component root, [data-ui-id]: a nested __icon wears .ui-icon too and would inherit the --ui-* read here, and
+    // stretching the nested .ui-text__icon breaks the text's rhythm; font-size follows the same width chain.
+    .ui-icon[data-ui-id]::before {
+        width: 100%;
+        height: 100%;
+        .ui-responsive-property(font-size, --ui-width, 1em);
+    }
+
+// The one form that paints, a mask over the text colour, so an unknown glyph draws nothing; the fallback is a clear mask, as
+// `none` would paint the whole box.
+.ui-icon--mask::before {
+    background-color: currentColor;
+    mask: var(--ui-icon-url, linear-gradient(transparent, transparent)) center / contain no-repeat;
+    -webkit-mask: var(--ui-icon-url, linear-gradient(transparent, transparent)) center / contain no-repeat;
+}
+
+// An untinted picture is painted as it is; contain, not cover, so a logo or flag is never cropped.
+.ui-icon--image::before {
+    content: "";
+    background: var(--ui-icon-url) center / contain no-repeat;
+    // em, so the radius stays the same fraction of any box; ui-text.less overrides it with the card's radius for the tile.
+    border-radius: 0.1875em;
+    corner-shape: @ui-corner-shape;
+}
+
+// IconShape Circle: a picture cut round — a person — and `cover`, so one of any proportion fills the circle.
+.ui-icon--image.ui-icon--circle::before {
+    border-radius: 50%;
+    corner-shape: round;
+    background-size: cover;
+}
+
+// A glyph's Circle is a faint disc of its own colour round it, half the glyph wide on each side: the mark a status page stands on.
+// The size (and an authored width) stays the glyph's, so the disc is twice the size it names.
+.ui-icon.ui-icon--circle:not(.ui-icon--image)[data-ui-icon] {
+    box-sizing: content-box;
+    .ui-responsive-property(padding, --ui-padding, 0.5em);
+    border-radius: 50%;
+    background-color: color-mix(in srgb, currentColor @ui-own-tint-share, transparent);
+}
+
+// A picture icon with no picture (icon-stand-in.ts): the ground where the picture would stand — the wash in the picture's corners, as a
+// picture box's, or a round one's neutral circle — its fallback glyph laid over it. Shown whether or not a value drew, after the
+// picture's own form, which it replaces.
+.ui-icon[data-ui-icon-failed] {
+    position: relative;
+}
+
+    .ui-icon[data-ui-icon-failed]::before {
+        content: "";
+        display: block;
+        background: var(--ui-wash-hover);
+    }
+
+    .ui-icon--circle[data-ui-icon-failed]::before {
+        border-radius: 50%;
+        corner-shape: round;
+        background: @ui-stand-in-ground;
+    }
+
+// The glyph over a picture's place, a picture icon's or a picture box's: as large as the ground it stands on allows, by the ground's
+// own size, since a tile's or a box's is no em of the words around it.
+.ui-icon.ui-icon-stand-in {
+    position: absolute;
+    inset: 0;
+    width: auto;
+    height: auto;
+    container-type: size;
+    color: @ui-stand-in-ink;
+    pointer-events: none;
+}
+
+    .ui-icon.ui-icon-stand-in::before {
+        font-size: @ui-stand-in-glyph-share;
+    }
+
+// The three fixed sizes are steps of the icon scale: a fractional box puts the masked stroke on a fractional pixel and reads grey and ragged.
+.ui-icon-size--small {
+    font-size: @ui-glyph-sm;
+}
+
+.ui-icon-size--medium {
+    font-size: @ui-glyph-lg;
+}
+
+.ui-icon-size--large {
+    font-size: @ui-glyph-xl;
+}
+
+// The core's face as an `ne-` icon pack, so `UIGlyphs` draw with no pack installed; fill follows the glyph's shape.
+.ui-glyph-rule(@name; @code; @fill: 0) {
+    .ui-icon-glyph--ne-@{name} {
+        --ui-icon-font: @ui-glyph-font;
+        --ui-icon-glyph: @code;
+        --ui-icon-fill: @fill;
+    }
+}
+
+.ui-glyph-rule(chevron-down; @ui-glyph-chevron);
+.ui-glyph-rule(chevron-up; @ui-glyph-chevron);
+.ui-glyph-rule(chevron-left; @ui-glyph-chevron);
+.ui-glyph-rule(chevron-right; @ui-glyph-chevron);
+.ui-glyph-rule(close; @ui-glyph-close);
+.ui-glyph-rule(more-horizontal; @ui-glyph-more-horizontal);
+.ui-glyph-rule(more-vertical; @ui-glyph-more-vertical);
+.ui-glyph-rule(edit; @ui-glyph-edit; 1);
+.ui-glyph-rule(person; @ui-glyph-person; 1);
+.ui-glyph-rule(image; @ui-glyph-image);
+.ui-glyph-rule(pin; @ui-glyph-pin; 1);
+.ui-glyph-rule(pin-outlined; @ui-glyph-pin);
+.ui-glyph-rule(pin-off; @ui-glyph-pin-off);
+.ui-glyph-rule(check; @ui-glyph-check);
+.ui-glyph-rule(calendar; @ui-glyph-calendar);
+.ui-glyph-rule(menu; @ui-glyph-burger);
+.ui-glyph-rule(light-mode; @ui-glyph-light);
+.ui-glyph-rule(dark-mode; @ui-glyph-dark);
+.ui-glyph-rule(colorize; @ui-glyph-pipette);
+.ui-glyph-rule(arrow-up; @ui-glyph-arrow-up);
+.ui-glyph-rule(arrow-down; @ui-glyph-arrow-down);
+.ui-glyph-rule(arrow-back; @ui-glyph-arrow-back);
+.ui-glyph-rule(sort; @ui-glyph-sort);
+.ui-glyph-rule(first-page; @ui-glyph-first-page);
+.ui-glyph-rule(last-page; @ui-glyph-last-page);
+.ui-glyph-rule(filter; @ui-glyph-filter);
+.ui-glyph-rule(columns; @ui-glyph-columns);
+.ui-glyph-rule(add; @ui-glyph-add);
+.ui-glyph-rule(search; @ui-glyph-search);
+.ui-glyph-rule(delete; @ui-glyph-delete);
+.ui-glyph-rule(remove; @ui-glyph-remove);
+.ui-glyph-rule(fit; @ui-glyph-fit);
+.ui-glyph-rule(replace; @ui-glyph-replace);
+.ui-glyph-rule(replace-all; @ui-glyph-replace-all);
+.ui-glyph-rule(numbers; @ui-glyph-numbers);
+.ui-glyph-rule(text-fields; @ui-glyph-text);
+.ui-glyph-rule(toggle-on; @ui-glyph-toggle; 1);
+.ui-glyph-rule(abc; @ui-glyph-abc);
+.ui-glyph-rule(visibility; @ui-glyph-visibility);
+.ui-glyph-rule(sticky-note; @ui-glyph-note);
+.ui-glyph-rule(hourglass; @ui-glyph-hourglass);
+.ui-glyph-rule(folder-open; @ui-glyph-folder-open);
+.ui-glyph-rule(description; @ui-glyph-description);
+.ui-glyph-rule(save; @ui-glyph-save);
+.ui-glyph-rule(restart; @ui-glyph-restart);
+.ui-glyph-rule(plus-one; @ui-glyph-plus-one);
+.ui-glyph-rule(play; @ui-glyph-play; 1);
+.ui-glyph-rule(fast-forward; @ui-glyph-fast-forward; 1);
+.ui-glyph-rule(stop; @ui-glyph-stop; 1);
+.ui-glyph-rule(dice; @ui-glyph-dice);
+.ui-glyph-rule(route; @ui-glyph-route);
+.ui-glyph-rule(join-inner; @ui-glyph-join-inner);
+.ui-glyph-rule(join-full; @ui-glyph-join-full);
+.ui-glyph-rule(block; @ui-glyph-block);
+.ui-glyph-rule(equal; @ui-glyph-equal);
+.ui-glyph-rule(list-numbered; @ui-glyph-list-numbered);
+.ui-glyph-rule(repeat; @ui-glyph-repeat);
+.ui-glyph-rule(sorted; @ui-glyph-sorted);
+.ui-glyph-rule(fingerprint; @ui-glyph-fingerprint);
+.ui-glyph-rule(compress; @ui-glyph-compress);
+.ui-glyph-rule(cut; @ui-glyph-cut);
+.ui-glyph-rule(digits; @ui-glyph-digits);
+.ui-glyph-rule(regular-expression; @ui-glyph-regular-expression);
+.ui-glyph-rule(calendar-add; @ui-glyph-calendar-add);
+.ui-glyph-rule(date-range; @ui-glyph-date-range);
+.ui-glyph-rule(event-note; @ui-glyph-event-note);
+.ui-glyph-rule(merge; @ui-glyph-merge);
+.ui-glyph-rule(split; @ui-glyph-split);
+.ui-glyph-rule(functions; @ui-glyph-functions);
+.ui-glyph-rule(calculate; @ui-glyph-calculate);
+.ui-glyph-rule(compare-arrows; @ui-glyph-compare-arrows);
+.ui-glyph-rule(unfold-more; @ui-glyph-unfold-more);
+.ui-glyph-rule(flag; @ui-glyph-flag);
+.ui-glyph-rule(swap-horizontal; @ui-glyph-swap-horizontal);
+.ui-glyph-rule(straighten; @ui-glyph-straighten);
+.ui-glyph-rule(rounded-corner; @ui-glyph-rounded-corner);
+.ui-glyph-rule(rotate-right; @ui-glyph-rotate-right);
+.ui-glyph-rule(flip; @ui-glyph-flip);
+.ui-glyph-rule(filter-black-white; @ui-glyph-filter-black-white);
+.ui-glyph-rule(file-open; @ui-glyph-file-open);
+.ui-glyph-rule(crop; @ui-glyph-crop);
+.ui-glyph-rule(blur; @ui-glyph-blur);
+.ui-glyph-rule(aspect-ratio; @ui-glyph-aspect-ratio);
+.ui-glyph-rule(info; @ui-glyph-info);
+.ui-glyph-rule(check-circle; @ui-glyph-check-circle);
+.ui-glyph-rule(warning; @ui-glyph-warning);
+.ui-glyph-rule(error; @ui-glyph-error);
+.ui-glyph-rule(help; @ui-glyph-help);
+.ui-glyph-rule(copy; @ui-glyph-copy);
+.ui-glyph-rule(undo; @ui-glyph-undo);
+.ui-glyph-rule(redo; @ui-glyph-redo);
+.ui-glyph-rule(refresh; @ui-glyph-refresh);
+.ui-glyph-rule(settings; @ui-glyph-settings);
+.ui-glyph-rule(open-in-new; @ui-glyph-open-in-new);
+.ui-glyph-rule(link; @ui-glyph-link);
+.ui-glyph-rule(upload; @ui-glyph-upload);
+.ui-glyph-rule(download; @ui-glyph-download);
+.ui-glyph-rule(attach-file; @ui-glyph-attach-file);
+.ui-glyph-rule(visibility-off; @ui-glyph-visibility-off);
+.ui-glyph-rule(zoom-in; @ui-glyph-zoom-in);
+.ui-glyph-rule(zoom-out; @ui-glyph-zoom-out);
+.ui-glyph-rule(fullscreen; @ui-glyph-fullscreen);
+.ui-glyph-rule(fullscreen-exit; @ui-glyph-fullscreen-exit);
+.ui-glyph-rule(drag-indicator; @ui-glyph-drag-indicator);
+.ui-glyph-rule(unfold-less; @ui-glyph-unfold-less);
+.ui-glyph-rule(history; @ui-glyph-history);
+.ui-glyph-rule(share; @ui-glyph-share);
+.ui-glyph-rule(send; @ui-glyph-send);
+.ui-glyph-rule(rename; @ui-glyph-rename);
+.ui-glyph-rule(folder; @ui-glyph-folder);
+.ui-glyph-rule(create-new-folder; @ui-glyph-create-new-folder);
+.ui-glyph-rule(note-add; @ui-glyph-note-add);
+.ui-glyph-rule(code; @ui-glyph-code);
+.ui-glyph-rule(data-object; @ui-glyph-data-object);
+.ui-glyph-rule(terminal; @ui-glyph-terminal);
+.ui-glyph-rule(cloud; @ui-glyph-cloud);
+.ui-glyph-rule(storage; @ui-glyph-storage);
+.ui-glyph-rule(lock; @ui-glyph-lock);
+.ui-glyph-rule(lock-open; @ui-glyph-lock-open);
+.ui-glyph-rule(star; @ui-glyph-star);
+.ui-glyph-rule(home; @ui-glyph-home);
+.ui-glyph-rule(logout; @ui-glyph-logout);
+.ui-glyph-rule(draft; @ui-glyph-draft);
+.ui-glyph-rule(picture-as-pdf; @ui-glyph-picture-as-pdf);
+.ui-glyph-rule(text-snippet; @ui-glyph-text-snippet);
+.ui-glyph-rule(table-chart; @ui-glyph-table-chart);
+.ui-glyph-rule(slideshow; @ui-glyph-slideshow);
+.ui-glyph-rule(folder-zip; @ui-glyph-folder-zip);
+.ui-glyph-rule(audio-file; @ui-glyph-audio-file);
+.ui-glyph-rule(video-file; @ui-glyph-video-file);
+.ui-glyph-rule(bold; @ui-glyph-bold);
+.ui-glyph-rule(italic; @ui-glyph-italic);
+.ui-glyph-rule(strikethrough; @ui-glyph-strikethrough);
+.ui-glyph-rule(heading; @ui-glyph-heading);
+.ui-glyph-rule(list-bulleted; @ui-glyph-list-bulleted);
+
+// The chevron is one glyph, turned (glyphs.less): the three other ways are the same rule under a transform.
+.ui-icon-glyph--ne-chevron-up::before {
+    transform: rotate(180deg);
+}
+
+.ui-icon-glyph--ne-chevron-left::before {
+    transform: rotate(90deg);
+}
+
+.ui-icon-glyph--ne-chevron-right::before {
+    transform: rotate(-90deg);
+}

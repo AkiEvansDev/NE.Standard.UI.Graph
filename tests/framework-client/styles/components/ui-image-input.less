@@ -1,0 +1,719 @@
+@import "../core/tokens.less";
+@import "../mixins/field.less";
+@import "../mixins/focus.less";
+@import "../mixins/glyphs.less";
+@import "../mixins/interactive.less";
+@import "../mixins/range.less";
+@import "../mixins/responsive.less";
+@import "../mixins/text.less";
+
+// The border, stepping up to the mark under the pointer: calm at rest so an empty drop area does not glare, firmer once pointed at.
+@ui-image-input-drop-edge: var(--ui-color-border);
+
+// A root whose picture shows: the controller's (its source, which the render writes and the patch keeps) or the file the viewer chose
+// (the engine's preview) — exactly when ImageInputEngine gives the picture a `src`.
+@ui-image-shown: ~":is([data-ui-image-source], [data-ui-image-preview])";
+
+// A picture the viewer replaces: one button is the whole surface (picture, placeholder, pencil), in one of three shapes.
+.ui-image-input {
+    // The box its hidden file input stands in (`.ui-visually-hidden()`).
+    position: relative;
+    .ui-input-root();
+}
+
+.ui-image-input__native {
+    .ui-visually-hidden();
+}
+
+// The surface: a field's ground and, with no picture, a dashed edge saying something may be dropped here.
+.ui-image-input__surface {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    overflow: hidden;
+    .ui-field-ground();
+    border-style: dashed;
+    border-color: @ui-image-input-drop-edge;
+    color: var(--ui-text-muted);
+    font: inherit;
+    cursor: pointer;
+    .ui-interactive-base();
+}
+
+    // Read-only keeps the surface in the tab order and takes away the pointer's cues; the engine refuses the press itself.
+    .ui-image-input.ui-readonly > .ui-image-input__surface {
+        cursor: default;
+    }
+
+    // Over the picture: the dashed edge is for an empty area, a picture has its own and the edge goes back to the fill's.
+    .ui-image-input@{ui-image-shown} > .ui-image-input__surface {
+        border-style: solid;
+        border-color: var(--ui-field-rest);
+    }
+
+.ui-image-input__picture {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: inherit;
+    corner-shape: inherit;
+}
+
+    // Fit is on the picture, not a root: the class's size chain would read the root's Width, so the box is restated.
+    .ui-image-input__picture.ui-image-fit--fill,
+    .ui-image-input__picture.ui-image-fit--contain,
+    .ui-image-input__picture.ui-image-fit--cover,
+    .ui-image-input__picture.ui-image-fit--none {
+        width: 100%;
+        height: 100%;
+    }
+
+    .ui-image-input__picture.ui-image-fit--fill {
+        object-fit: fill;
+    }
+
+    .ui-image-input__picture.ui-image-fit--contain {
+        object-fit: contain;
+    }
+
+    .ui-image-input__picture.ui-image-fit--cover {
+        object-fit: cover;
+    }
+
+    .ui-image-input__picture.ui-image-fit--none {
+        object-fit: none;
+    }
+
+    .ui-image-input__picture:not([src]),
+    .ui-image-input[data-ui-image-failed] .ui-image-input__picture {
+        display: none;
+    }
+
+// The stand-in: the shape's own drawn glyph until an icon is named on the root, which the icon then replaces; shown with no picture,
+// and over one the browser could not draw (image-input-engine.ts), as a failed picture anywhere shows its fallback glyph.
+.ui-image-input__placeholder {
+    display: none;
+    width: @ui-glyph-xxxl;
+    height: @ui-glyph-xxxl;
+    font-size: @ui-glyph-xxxl;
+    transition: color @ui-motion-fast @ui-motion-ease;
+}
+
+    .ui-image-input:not(@{ui-image-shown}) > .ui-image-input__surface > .ui-image-input__placeholder,
+    .ui-image-input[data-ui-image-failed] > .ui-image-input__surface > .ui-image-input__placeholder {
+        display: block;
+    }
+
+    // .ui-icon draws its glyph only on a component root; the placeholder is nested, so it says so itself.
+    .ui-image-input__placeholder::before {
+        display: block;
+    }
+
+    .ui-image-input:not([data-ui-icon]) .ui-image-input__placeholder::before {
+        .ui-image-glyph(1em);
+    }
+
+    .ui-image-input--avatar:not([data-ui-icon]) .ui-image-input__placeholder::before {
+        .ui-person-glyph(1em);
+    }
+
+    .ui-image-input--files:not([data-ui-icon]) .ui-image-input__placeholder::before {
+        .ui-glyph(@ui-glyph-draft; 1em; 0);
+    }
+
+// A surface that answers the pointer: not while its picture is on its way, which refuses a press and a drop as loading does.
+@ui-image-surface-live: ~":not(.ui-loading)";
+
+// The pencil: a veil over the picture, shown under the pointer and to the keyboard, never over an empty surface.
+.ui-image-input__edit {
+    .ui-image-veil(1.5rem);
+}
+
+    @media @{ui-can-hover} {
+        .ui-image-input@{ui-field-live}@{ui-image-shown} > .ui-image-input__surface@{ui-image-surface-live}:hover > .ui-image-input__edit {
+            opacity: 1;
+        }
+    }
+
+    .ui-image-input@{ui-field-live}@{ui-image-shown} > .ui-image-input__surface@{ui-image-surface-live}@{ui-keyboard-focus} > .ui-image-input__edit {
+        opacity: 1;
+    }
+
+    // No hover to bring the veil up: the pencil stands in the corner over any picture, saying a press changes it.
+    @media @{ui-cannot-hover} {
+        .ui-image-input:not(.ui-image-input--avatar)@{ui-field-live}@{ui-image-shown} > .ui-image-input__surface@{ui-image-surface-live} > .ui-image-input__edit {
+            .ui-image-corner-mark();
+
+            &::before {
+                .ui-pencil-glyph(@ui-glyph-sm; 0);
+            }
+        }
+
+        // An avatar wears what a hover brings, always and lighter: a mark in its circle's corner sat on the face, and one on the rim
+        // would need the circle unclipped.
+        .ui-image-input--avatar@{ui-field-live}@{ui-image-shown} > .ui-image-input__surface@{ui-image-surface-live} > .ui-image-input__edit {
+            background: color-mix(in srgb, black 30%, transparent);
+            opacity: 1;
+        }
+    }
+
+// The inline row's text and pick control exist only in that shape.
+.ui-image-input__text,
+.ui-image-input__pick {
+    display: none;
+}
+
+// A picture: as wide as its column, a drop area's height, or what the root's Height leaves under the caption.
+.ui-image-input--picture > .ui-image-input__surface {
+    flex: 1 1 12rem;
+    min-height: 0;
+    max-width: 100%;
+    .ui-responsive-property(width, --ui-width, 100%);
+    .ui-responsive-property(border-radius, --ui-border-radius, var(--ui-radius-input));
+}
+
+// An avatar never shrinks: a caption beneath asks for more than the root's Height, and a flexible circle would squash.
+.ui-image-input--avatar > .ui-image-input__surface {
+    flex: 0 0 auto;
+    .ui-responsive-property(width, --ui-width, 4rem);
+    .ui-responsive-property(height, --ui-height, 4rem);
+    .ui-responsive-property(border-radius, --ui-border-radius, 50%);
+    corner-shape: round;
+    border-style: solid;
+}
+
+    .ui-image-input--avatar .ui-image-input__placeholder {
+        width: @ui-glyph-xxl;
+        height: @ui-glyph-xxl;
+        font-size: @ui-glyph-xxl;
+    }
+
+    .ui-image-input--avatar .ui-image-input__edit::before {
+        width: 1.25rem;
+        height: 1.25rem;
+    }
+
+// An inline row: the file input's shape, with a thumbnail where its icon would be.
+.ui-image-input--inline > .ui-image-input__surface {
+    .ui-input-field();
+    justify-content: flex-start;
+    overflow: hidden;
+    text-align: start;
+}
+
+    .ui-image-input--inline .ui-image-input__picture {
+        position: static;
+        flex: 0 0 auto;
+        width: 1.75rem;
+        height: 1.75rem;
+        border-radius: @ui-part-radius;
+        corner-shape: @ui-corner-shape;
+    }
+
+    .ui-image-input--inline .ui-image-input__placeholder {
+        flex: 0 0 auto;
+        width: 1.25rem;
+        height: 1.25rem;
+        font-size: 1.25rem;
+    }
+
+    .ui-image-input--inline .ui-image-input__text {
+        display: block;
+        flex: 1 1 auto;
+        min-width: 0;
+        .ui-text-nowrap();
+        color: var(--ui-color-on-surface);
+    }
+
+    // With no picture the row reads its placeholder, which the renderer put on the text as an attribute.
+    .ui-image-input--inline:not(@{ui-image-shown}) > .ui-image-input__surface > .ui-image-input__text:empty::before {
+        content: attr(data-ui-image-placeholder);
+        color: var(--ui-text-placeholder);
+    }
+
+    .ui-image-input--inline .ui-image-input__edit {
+        display: none;
+    }
+
+    .ui-image-input--inline .ui-image-input__pick {
+        .ui-field-pick();
+    }
+
+// Not through `@ui-input-field`, whose sizing would distort the picture and avatar; the sizes' weight, so a size overrides Ghost's height.
+// The edges in the mark, as a text field's (ui-input.less).
+.ui-input--outline.ui-image-input--inline > .ui-image-input__surface {
+    --ui-field-fill: var(--ui-field-ground);
+    .ui-field-unfilled-edges();
+    border-color: var(--ui-color-mark);
+    background: none;
+}
+
+.ui-input--underline.ui-image-input--inline > .ui-image-input__surface {
+    --ui-field-fill: var(--ui-field-ground);
+    .ui-field-unfilled-edges();
+    .ui-authored-border(~"0 0 var(--ui-border-width, 1px) 0"; 0; var(--ui-color-mark); none none solid none);
+    background: none;
+    min-height: 1.75rem;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+    .ui-input--underline.ui-image-input--inline .ui-image-input__pick {
+        margin-right: 0;
+    }
+
+.ui-input--ghost.ui-image-input:not(.ui-image-input--multiple) > .ui-image-input__surface {
+    .ui-field-unfilled-edges();
+    border-color: transparent;
+    background: none;
+}
+
+.ui-input--ghost.ui-image-input--inline > .ui-image-input__surface {
+    min-height: @ui-button-height-sm;
+    padding-left: @ui-space-2;
+    padding-right: @ui-space-2;
+}
+
+    // The pick gives back the field's side padding, as a divided end does under Ghost (ui-input.less).
+    .ui-input--ghost.ui-image-input--inline .ui-image-input__pick {
+        margin-right: -@ui-space-2;
+    }
+
+    .ui-image-input--inline:is(.ui-input--ghost, .ui-input--underline) .ui-image-input__picture {
+        width: 1.5rem;
+        height: 1.5rem;
+        border-radius: @ui-part-radius-sm;
+    }
+
+// A row's caption (ui-input.less), restated since the surface is not in `@ui-input-field`; text reads from the trailing edge.
+:is([data-ui-text-title], [data-ui-text-icon]).ui-image-input--inline > .ui-image-input__surface > .ui-input__header {
+    display: grid;
+}
+
+[data-ui-text-title].ui-image-input--inline > .ui-image-input__surface > .ui-input__header .ui-input__required {
+    display: block;
+}
+
+.ui-input--title-inside.ui-image-input--inline > .ui-image-input__surface > .ui-input__header {
+    flex: 0 0 auto;
+    max-width: 65%;
+    pointer-events: none;
+}
+
+    .ui-input--title-inside.ui-image-input--inline > .ui-image-input__surface > .ui-input__header .ui-text__title {
+        .ui-text-nowrap();
+    }
+
+    .ui-input--title-inside.ui-image-input--inline > .ui-image-input__surface .ui-image-input__text {
+        text-align: end;
+    }
+
+// States after the appearances. The hover must outweigh the surface's resting edges, so it steps aside for the invalid and
+// focus edges rather than standing below them by weight as ui-input.less's does.
+@ui-image-edge-hover: ~":not(@{ui-validation-marked}) > .ui-image-input__surface@{ui-image-surface-live}:not(@{ui-field-focus}):hover";
+
+@media @{ui-can-hover} {
+    .ui-image-input:not(@{ui-image-shown}, .ui-input--ghost, .ui-image-input--multiple, .ui-image-input--shelf, [data-ui-image-dragging])@{ui-field-live}@{ui-image-edge-hover} {
+        border-color: var(--ui-color-mark);
+    }
+
+    // Ghost's surface: the hover wash of the field it is, as a text field's ghost row shows (ui-input.less).
+    .ui-input--ghost.ui-image-input:not(.ui-image-input--multiple)@{ui-field-live}:not([data-ui-image-dragging])@{ui-image-edge-hover} {
+        background: var(--ui-wash-hover);
+    }
+
+    .ui-image-input--inline.ui-input--ghost@{ui-field-live}:not([data-ui-image-dragging]) > .ui-image-input__surface@{ui-image-surface-live}:is(@{ui-field-focus}):hover .ui-image-input__text {
+        color: var(--ui-text-selected);
+    }
+}
+
+// A drag over the surface draws every drop target's dashed edge in every appearance; not when read-only, since a refused drop keeps
+// its edge.
+.ui-image-input[data-ui-image-dragging]@{ui-field-live} > .ui-image-input__surface {
+    .ui-drop-edge();
+}
+
+// A file the field does not take: the dashed edge in the refusal's colour.
+.ui-image-input[data-ui-image-dragging="refused"]@{ui-field-live} > .ui-image-input__surface {
+    .ui-drop-edge(var(--ui-color-danger-ink));
+}
+
+    // An inline row takes a field's size as a field's row does (ui-input.less), its thumbnail and mark stepping with it.
+    .ui-image-input--inline.ui-input--small > .ui-image-input__surface {
+        min-height: @ui-control-height-sm;
+        gap: @ui-field-padding-sm;
+    }
+
+        // Not under Underline, whose text starts at the rule's start at every size, as its neighbours' does.
+        .ui-image-input--inline.ui-input--small:not(.ui-input--underline) > .ui-image-input__surface {
+            padding-left: @ui-field-padding-sm;
+            padding-right: @ui-field-padding-sm;
+        }
+
+        .ui-image-input--inline.ui-input--underline.ui-input--small > .ui-image-input__surface {
+            min-height: 1.375rem;
+        }
+
+        .ui-image-input--inline.ui-input--small .ui-image-input__pick {
+            margin-left: 0;
+        }
+
+        .ui-image-input--inline.ui-input--small:not(.ui-input--underline) .ui-image-input__pick {
+            margin-right: -@ui-field-padding-sm;
+        }
+
+        .ui-image-input--inline.ui-input--small .ui-image-input__picture {
+            width: 1.125rem;
+            height: 1.125rem;
+            border-radius: @ui-part-radius-sm;
+        }
+
+        .ui-image-input--inline.ui-input--small .ui-image-input__placeholder {
+            width: 0.875rem;
+            height: 0.875rem;
+            font-size: 0.875rem;
+        }
+
+    .ui-image-input--inline.ui-input--large > .ui-image-input__surface {
+        min-height: @ui-control-height-lg;
+    }
+
+// A small avatar and a large one; an authored Width and Height still win.
+.ui-image-input--avatar.ui-input--small > .ui-image-input__surface {
+    .ui-responsive-property(width, --ui-width, 2.5rem);
+    .ui-responsive-property(height, --ui-height, 2.5rem);
+}
+
+.ui-image-input--avatar.ui-input--large > .ui-image-input__surface {
+    .ui-responsive-property(width, --ui-width, 6rem);
+    .ui-responsive-property(height, --ui-height, 6rem);
+}
+
+// A small picture's drop area is shorter, a large one's taller.
+.ui-image-input--picture.ui-input--small > .ui-image-input__surface {
+    flex-basis: 7rem;
+}
+
+.ui-image-input--picture.ui-input--large > .ui-image-input__surface {
+    flex-basis: 18rem;
+}
+
+    @media @{ui-can-hover} {
+        .ui-image-input@{ui-field-live}:not(.ui-image-input--multiple) > .ui-image-input__surface@{ui-image-surface-live}:hover > .ui-image-input__placeholder,
+        .ui-image-input@{ui-field-live} > .ui-image-input__surface@{ui-image-surface-live}:hover > .ui-image-input__pick {
+            color: var(--ui-color-on-surface);
+        }
+    }
+
+    .ui-image-input@{ui-field-live}:not(.ui-image-input--multiple) > .ui-image-input__surface@{ui-image-surface-live}@{ui-keyboard-focus} > .ui-image-input__placeholder,
+    .ui-image-input@{ui-field-live} > .ui-image-input__surface@{ui-image-surface-live}@{ui-keyboard-focus} > .ui-image-input__pick {
+        color: var(--ui-color-on-surface);
+    }
+
+// Multiple: the surface is a shelf of squares, one per picture plus a dashed one that picks more, rather than one button.
+.ui-image-input--multiple > .ui-image-input__surface {
+    flex: 0 0 auto;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: @ui-space-2;
+    min-height: 0;
+    padding: @ui-space-2;
+    overflow: visible;
+    cursor: default;
+}
+
+    .ui-image-input--multiple[data-ui-image-dragging] > .ui-image-input__surface {
+        .ui-drop-edge();
+    }
+
+    .ui-image-input--multiple[data-ui-image-dragging="refused"] > .ui-image-input__surface {
+        .ui-drop-edge(var(--ui-color-danger-ink));
+    }
+
+.ui-image-input__tiles {
+    display: contents;
+}
+
+.ui-image-input__tile,
+.ui-image-input__add {
+    position: relative;
+    flex: 0 0 auto;
+    width: 5rem;
+    height: 5rem;
+    border-radius: var(--ui-radius-input);
+    corner-shape: @ui-corner-shape;
+    overflow: hidden;
+}
+
+    .ui-image-input__tile > img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+
+// A file that is no picture, where a picture's thumbnail would be, is a file tile (ui-file-tile.less); a 5rem square holds one line of
+// its name, and reacts with a soft surface wash and a small corner × rather than a dark picture plate.
+.ui-image-input__tile.ui-file-tile {
+    transition: background-color @ui-motion-fast @ui-motion-ease;
+}
+
+    @media @{ui-can-hover} {
+        .ui-image-input@{ui-field-live} .ui-image-input__tile.ui-file-tile:not(.ui-loading):hover {
+            background-color: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-wash-hover-share), var(--ui-surface-fill));
+        }
+    }
+
+.ui-image-input__tile > .ui-file-tile__name {
+    display: block;
+    .ui-text-nowrap();
+}
+
+// The cross over a square: a veil the pointer or the keyboard brings up, the same weight as every other clear control.
+.ui-image-input__remove {
+    .ui-image-glass();
+    padding: 0;
+    border: 0;
+    cursor: pointer;
+    .ui-cross-glyph(@ui-glyph-lg);
+}
+
+    @media @{ui-can-hover} {
+        .ui-image-input__tile:hover > .ui-image-input__remove {
+            opacity: 1;
+            pointer-events: auto;
+        }
+    }
+
+    .ui-image-input__tile:focus-within > .ui-image-input__remove {
+        opacity: 1;
+        pointer-events: auto;
+    }
+
+    // No hover to bring the veil up: the cross stands in the corner at all times, a small target that leaves the picture visible.
+    @media @{ui-cannot-hover} {
+        .ui-image-input__remove {
+            .ui-image-corner-mark();
+            pointer-events: auto;
+            .ui-cross-glyph(@ui-glyph-sm);
+        }
+    }
+
+    // Over a file tile, a small corner × in the tile's muted ink rather than a dark veil over the whole square.
+    .ui-image-input__tile.ui-file-tile > .ui-image-input__remove {
+        inset: 0.25rem 0.25rem auto auto;
+        width: 1.375rem;
+        height: 1.375rem;
+        border-radius: @ui-part-radius;
+        corner-shape: @ui-corner-shape;
+        background: transparent;
+        color: var(--ui-text-muted);
+        transition: opacity @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease;
+        .ui-cross-glyph(@ui-glyph-sm);
+        .ui-hit-area(after);
+
+        @media @{ui-can-hover} {
+            &:hover {
+                background: var(--ui-wash-hover);
+                color: var(--ui-color-on-surface);
+            }
+        }
+
+        &@{ui-keyboard-focus} {
+            background: var(--ui-wash-hover);
+            color: var(--ui-color-on-surface);
+            .ui-keyboard-frame();
+        }
+    }
+
+    .ui-image-input.ui-readonly .ui-image-input__remove,
+    .ui-image-input.ui-disabled .ui-image-input__remove {
+        display: none;
+    }
+
+// While the picture loads the remove veil stays down and runtime.less's shared veil and ring cover the square, a file tile's ring
+// turning in its glyph's place; no ring of its own.
+.ui-image-input__tile.ui-loading > .ui-image-input__remove {
+    display: none;
+}
+
+// How much of the square's file has gone: a bar along its foot over the veil, from the engine's --ui-image-progress, until it lands.
+.ui-image-input__progress {
+    display: none;
+}
+
+    .ui-image-input__tile.ui-loading > .ui-image-input__progress {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        z-index: 3;
+        display: block;
+        width: var(--ui-image-progress, 0%);
+        height: 0.1875rem;
+        background: var(--ui-color-primary);
+        transition: width @ui-motion-fast @ui-motion-ease;
+    }
+
+// The square that picks more: the empty surface's dashed edge and glyph, at a square's size.
+.ui-image-input__add {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: var(--ui-border-width, 1px) dashed @ui-image-input-drop-edge;
+    background: none;
+    color: var(--ui-text-muted);
+    font: inherit;
+    cursor: pointer;
+    .ui-interactive-base();
+    transition: background-color @ui-motion-fast @ui-motion-ease, border-color @ui-motion-fast @ui-motion-ease;
+}
+
+    @media @{ui-can-hover} {
+        .ui-image-input@{ui-field-live} .ui-image-input__add:hover {
+            border-color: var(--ui-color-mark);
+            background: var(--ui-wash-hover);
+            color: var(--ui-color-on-surface);
+        }
+    }
+
+    .ui-image-input@{ui-field-live} .ui-image-input__add@{ui-keyboard-focus} {
+        background: var(--ui-wash-hover);
+        color: var(--ui-color-on-surface);
+        .ui-keyboard-frame();
+    }
+
+    .ui-image-input.ui-readonly .ui-image-input__add {
+        cursor: default;
+    }
+
+    .ui-image-input__add > .ui-image-input__placeholder {
+        display: block;
+        width: @ui-glyph-xxl;
+        height: @ui-glyph-xxl;
+        font-size: @ui-glyph-xxl;
+    }
+
+// The shelf's words, beside the picking square while there is nothing on the shelf.
+.ui-image-input--multiple .ui-image-input__text {
+    display: block;
+    align-self: center;
+    color: var(--ui-text-muted);
+}
+
+    .ui-image-input--multiple .ui-image-input__text:empty::before {
+        content: attr(data-ui-image-placeholder);
+    }
+
+    .ui-image-input--multiple[data-ui-image-tiles] > .ui-image-input__surface > .ui-image-input__text {
+        display: none;
+    }
+
+// A shelf of thumbnails and nothing else: no ground, no edge, no picking square; while empty it draws nothing at all, its chooser
+// opened from elsewhere and its drops taken on the component it names.
+.ui-image-input--shelf > .ui-image-input__surface {
+    padding: 0;
+    border-style: none;
+    background: none;
+}
+
+    .ui-image-input--shelf:not([data-ui-image-tiles]) > .ui-image-input__surface {
+        display: none;
+    }
+
+    // The root too, and with it its margin, its gap and a caption: an empty shelf is nothing at all, but for a validation line it has
+    // to show — a file refused for its size lands on an empty shelf.
+    .ui-image-input--shelf:not([data-ui-image-tiles]):not(@{ui-validation-marked}) {
+        display: none;
+    }
+
+    .ui-image-input--shelf:not([data-ui-image-tiles]) > :is(.ui-input__header, .ui-input__header-row) {
+        display: none;
+    }
+
+    // The shelf's own drop mark, where a file is let go on the thumbnails themselves: every drop target's edge, round them, not on
+    // them (a picture would cover it). As live as the surface's own above, so the offset outweighs it.
+    .ui-image-input--shelf[data-ui-image-dragging]@{ui-field-live} > .ui-image-input__surface {
+        .ui-drop-edge();
+        outline-offset: @ui-space-1;
+    }
+
+    .ui-image-input--shelf[data-ui-image-dragging="refused"]@{ui-field-live} > .ui-image-input__surface {
+        .ui-drop-edge(var(--ui-color-danger-ink));
+        outline-offset: @ui-space-1;
+    }
+
+// The crop dialog (image-crop-dialog.ts), on the framework's dialog: the picture under a fixed frame, the zoom, Cancel and Done.
+.ui-image-crop__surface {
+    gap: @ui-space-3;
+}
+
+.ui-image-crop__title {
+    margin: 0;
+}
+
+// A square the screen has room for: at most 400px, the window's width less the dialog's margins, its height less the rest.
+.ui-image-crop__stage {
+    position: relative;
+    flex: none;
+    width: min(400px, calc(100vw - (@ui-space-4 * 4)), calc(100dvh - 13rem));
+    aspect-ratio: 1;
+    overflow: hidden;
+    border-radius: var(--ui-radius-button);
+    corner-shape: @ui-corner-shape;
+    background: color-mix(in srgb, var(--ui-color-on-surface) 12%, transparent);
+    cursor: grab;
+    // The finger's drag and pinch are the picture's, not the page's scroll and zoom.
+    touch-action: none;
+    .ui-user-select(none);
+}
+
+    // On a phone the dialog already fills the screen less its margin: the stage takes its whole width.
+    @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
+        .ui-image-crop__stage {
+            width: min(100%, calc(100dvh - 13rem));
+        }
+    }
+
+    .ui-image-crop__stage[data-ui-splitting] {
+        cursor: grabbing;
+    }
+
+.ui-image-crop__canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+// A clear window over the picture, everything around it veiled — dark whatever the theme, as the picture's own surround; the circle is
+// the same square rounded, the square under it what is sent.
+.ui-image-crop__frame {
+    position: absolute;
+    inset: 8%;
+    // Wide enough to reach the stage's corners from the circle; Chrome draws no shadow at all whose spread is the window's size.
+    box-shadow: 0 0 0 200px color-mix(in srgb, black 55%, transparent);
+    outline: 2px solid color-mix(in srgb, white 85%, transparent);
+    pointer-events: none;
+}
+
+    .ui-image-crop__stage[data-ui-image-crop-frame="circle"] > .ui-image-crop__frame {
+        border-radius: 50%;
+    }
+
+.ui-image-crop__zoom {
+    width: 100%;
+    .ui-range-input();
+}
+
+    // Where nothing hovers the fingers pinch, and a slider under the thumb is one more thing to miss: out of sight, but still the
+    // dialog's labelled zoom for a screen reader, which cannot pinch.
+    @media @{ui-cannot-hover} {
+        .ui-image-crop__zoom {
+            .ui-visually-hidden();
+        }
+    }

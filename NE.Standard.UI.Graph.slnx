@@ -17,6 +17,10 @@
     <Project Path="examples/DemoApp.Nodes.Web/DemoApp.Nodes.Web.csproj" />
   </Folder>
 
+  <Folder Name="/tests/">
+    <Project Path="tests/NE.Test.Standard.UI.Graph/NE.Test.Standard.UI.Graph.csproj" />
+  </Folder>
+
   <Folder Name="/solution/">
     <File Path=".editorconfig" />
     <File Path=".oxlintrc.json" />

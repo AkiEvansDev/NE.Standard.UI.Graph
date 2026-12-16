@@ -149,3 +149,45 @@ test("snapOffset snaps a card's leading edge along the layer axis and middle acr
     currentDirection = "up";
     assert.deepEqual(sheet.snapOffset("card", 202, 48), { x: 101, y: 48 });
 });
+
+test("varying-width cards merging into one target keep full grid-snapped layerGap and route through one centered vertical trunk", () => {
+    const step = 32;
+    const snap = (value: number): number => Math.round(value / step) * step;
+    const sizes = new Map([
+        ["astrid", { width: 196, height: 48 }],
+        ["vivian", { width: 184, height: 48 }],
+        ["lili", { width: 248, height: 48 }],
+        ["mira", { width: 192, height: 48 }],
+        ["hana", { width: 196, height: 48 }],
+        ["noko", { width: 184, height: 48 }]
+    ]);
+    const links = ["astrid", "vivian", "lili", "mira", "hana"].map(from => ({ id: `${from}>noko`, from, to: "noko" }));
+    const document: LayeredDocument = { nodes: [], edges: [], groups: [] };
+    const services = real<CanvasServices<LayeredDocument>>({
+        root: { getAttribute: () => null },
+        documentState: { document },
+        settings: { edgeShape: "orthogonal", snapping: true, gridSize: step },
+        snapPlace: (_id: string, at: { x: number; y: number }) => ({ x: snap(at.x), y: snap(at.y) }),
+        nodeRect: (id: string) => {
+            const placed = document.nodes.find(node => node.id === id);
+            const size = sizes.get(id);
+
+            return placed === undefined || size === undefined ? null : { x: placed.x, y: placed.y, width: size.width, height: size.height };
+        }
+    });
+    const sheet = new LayeredSheet(services, { nodeIds: () => [...sizes.keys()], links: () => links, layoutKey: () => "card" }, { nodeGap: 32, layerGap: 72 });
+    sheet.structureChanged();
+
+    for (const [id, point] of sheet.arrange(sizes, undefined))
+        document.nodes.push({ id, x: point.x, y: point.y, pinned: false });
+
+    const lili = services.nodeRect("lili")!;
+    const noko = services.nodeRect("noko")!;
+    const bentTurns = links
+        .map(link => sheet.ends(link)!)
+        .filter(ends => Math.abs(ends.from.y - ends.to.y) > 0.5)
+        .map(ends => ends.turns?.[0]);
+
+    assert.ok(noko.x - (lili.x + lili.width) >= 72, `expected >= 72px clear of widest card, got ${noko.x - (lili.x + lili.width)}`);
+    assert.deepEqual([...new Set(bentTurns)], [(lili.x + lili.width + noko.x) / 2]);
+});

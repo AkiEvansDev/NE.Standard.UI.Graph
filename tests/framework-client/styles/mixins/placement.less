@@ -1,0 +1,40 @@
+// The two grids a region is laid out with; see @ui-placement-hosts in ui-container.less for what goes inside them.
+
+// Twenty-four columns, the same grid a page uses, with no gap since the columns themselves are the spacing.
+.ui-placement-host() {
+    display: grid;
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+}
+
+// Two columns (star, auto) for a band with a control of its own; the star half is itself a placement host.
+.ui-control-band() {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+}
+
+// A child's column span at the viewport's tier, into @into, for a host that lines its children up rather than placing them; its tiers
+// reset and fenced on the child, as a placed child's are. With no span set the value is invalid, and the basis falls back to auto.
+.ui-placement-span(@into) {
+    .ui-responsive-local-reset(--ui-placement-column-span);
+    @{into}: .ui-responsive-chain(--ui-placement-column-span)[@value];
+}
+
+// A line's item as @span of the twenty-four columns its host's row would have, its @gap subtracted as a placement host's columns do.
+.ui-placement-span-basis(@span, @gap) {
+    flex-basis: calc((100% - 23 * var(@gap, 0px)) / 24 * var(@span) + (var(@span) - 1) * var(@gap, 0px));
+}
+
+// ItemMinWidth (EvenColumnsRenderer): even columns, as many to a line as fit at the narrowest width, each line's room shared out
+// equally, a wrapped one under the one above. A grid, since a flex line sizes each child to its own content and the next line
+// staggers under it; a column never wider than the flow. A group's caption takes a line of its own. On the element that lays the
+// children out; the root that wears `ui-even-columns` resets the width so a nested flow does not inherit it.
+.ui-even-columns() {
+    display: grid;
+    .ui-responsive-property(--ui-item-min, --ui-item-min-width, 0px);
+    grid-template-columns: repeat(auto-fill, minmax(min(var(--ui-item-min), 100%), 1fr));
+
+    > [data-ui-group-header] {
+        grid-column: 1 / -1;
+    }
+}
