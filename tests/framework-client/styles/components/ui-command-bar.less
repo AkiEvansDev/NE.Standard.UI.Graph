@@ -27,13 +27,6 @@
     .ui-responsive-property(gap, --ui-command-bar-spacing, @ui-space-2);
 }
 
-    // On a narrow screen a row of commands goes onto a second line rather than past the page's edge.
-    @media (max-width: (@ui-breakpoint-md - 0.02px)) {
-        .ui-command-bar:not(.ui-orientation--vertical) .ui-command-bar__host {
-            flex-wrap: wrap;
-        }
-    }
-
 // A bar on one line keeps every label whole: it does not shrink its commands to fit, command-bar-engine.ts moves the ones past its
 // room into the "…" list, which every bar renders. The host gives way to the bar instead, so the room measured is the bar's own.
 .ui-command-bar > .ui-command-bar__host {

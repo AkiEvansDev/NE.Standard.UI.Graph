@@ -103,6 +103,7 @@ import { VisibleKeyEngine } from "../items/visible-key-engine";
 import { logWarn } from "../metadata/logger";
 import { MetadataIndex } from "../metadata/metadata-index";
 import { clientStrings, ClientWords } from "../rendering/client-strings";
+import { EndsWrapEngine } from "../rendering/ends-wrap";
 import { GlyphEdgeEngine } from "../rendering/glyph-edge";
 import { applyIconValue } from "../rendering/icon-value";
 import { numberFormatting } from "../rendering/number-format";
@@ -267,6 +268,7 @@ const ComponentEngines: readonly ComponentEngineEntry[] = [
     // collapsible restores a menu's fold, so MenuGroupEngine fits menu shapes against both.
     ["side drawer", ({ root, mountSurface }) => new SideDrawerEngine({ root, onMount: mountSurface })],
     ["glyph edges", ({ root }) => new GlyphEdgeEngine({ root })],
+    ["ends wrap", ({ root }) => new EndsWrapEngine({ root })],
     ["collapsible", ({ root }) => new CollapsibleEngine({ root }), ["standard.collapsible-panel", "standard.expander", "standard.menu", "standard.accordion"]],
     ["menu group", ({ root }) => new MenuGroupEngine({ root }), ["standard.menu"]],
     ["menu search", ({ root }) => new MenuSearchEngine({ root }), ["standard.menu"]],

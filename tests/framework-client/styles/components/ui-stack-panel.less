@@ -82,6 +82,21 @@
     .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-button-height-lg} - 1lh) / 2) 0 0");
 }
 
+// A horizontal control row centred on a text role's line height (StackPanel.ControlOnTextLine; a page header's actions beside Display).
+.ui-stack-panel-on-line(@role) {
+    .ui-stack-panel--on-line-@{role} {
+        .ui-responsive-property(min-height, --ui-min-height, var(~"--ui-text-@{role}-line-height"));
+        align-items: center;
+    }
+}
+
+.ui-stack-panel-on-line(display);
+.ui-stack-panel-on-line(title);
+.ui-stack-panel-on-line(subtitle);
+.ui-stack-panel-on-line(body);
+.ui-stack-panel-on-line(caption);
+.ui-stack-panel-on-line(overline);
+
 .ui-stack-panel.ui-orientation--horizontal {
     flex-direction: row;
 }

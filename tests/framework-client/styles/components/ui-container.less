@@ -79,6 +79,66 @@
     }
 }
 
+// Leading-and-trailing row (ContainerComponent.WrapEnds): stays on one line while both fit and wraps the trailing block to a
+// second line flush at the far edge once horizontal room runs short, at any viewport or narrow container width.
+.ui-container[data-ui-ends-wrap] {
+    .ui-ends-wrap(@ui-space-3; @ui-space-2);
+
+    &[data-ui-has-container-spacing] {
+        column-gap: var(--ui-container-gap);
+        row-gap: var(--ui-container-gap);
+    }
+
+    > [data-ui-id]:first-child {
+        .ui-ends-wrap-start(10rem);
+        .ui-responsive-property(min-width, --ui-min-width, auto);
+    }
+
+    > [data-ui-id]:last-child:not(:first-child) {
+        .ui-ends-wrap-end();
+    }
+}
+
+@ui-on-line-panels: ~":is(.ui-stack-panel--on-line-display, .ui-stack-panel--on-line-title, .ui-stack-panel--on-line-subtitle, .ui-stack-panel--on-line-body, .ui-stack-panel--on-line-caption, .ui-stack-panel--on-line-overline)";
+
+// Once the trailing block wraps onto its own line (`ends-wrap.ts`), drop single-row vertical alignment offsets against the first row.
+.ui-container[data-ui-ends-wrap][data-ui-ends-wrapped] {
+    > .ui-field-aligned.ui-field-aligned.ui-field-aligned[data-ui-id],
+    > .ui-stack-panel > .ui-field-aligned.ui-field-aligned.ui-field-aligned[data-ui-id]:only-child {
+        .ui-responsive-property(padding, --ui-padding, 0);
+        .ui-responsive-property(min-height, --ui-min-height, 0);
+        .ui-responsive-property(margin, --ui-margin, 0);
+        grid-template-rows: auto;
+        translate: none;
+    }
+
+    > :is(.ui-stack-panel--line-on-small, .ui-stack-panel--line-on-medium, .ui-stack-panel--line-on-large) > [data-ui-id]:first-child {
+        .ui-responsive-property(margin, --ui-margin, 0);
+    }
+
+    > @{ui-on-line-panels} {
+        .ui-responsive-property(min-height, --ui-min-height, 0);
+    }
+
+    > .ui-slider:not(.ui-orientation--vertical) > .ui-slider__row[data-ui-has-row-box],
+    > .ui-stack-panel > .ui-slider:not(.ui-orientation--vertical) > .ui-slider__row[data-ui-has-row-box],
+    > .ui-stack-panel > .ui-stack-panel:only-child > .ui-slider:not(.ui-orientation--vertical) > .ui-slider__row[data-ui-has-row-box] {
+        min-height: var(--ui-slider-row-floor, 1.5rem);
+    }
+}
+
+// A pinned trailing chrome cell (drawer `[Pin, Close]`, dialog `[Close]`) beside a wrapped ends body stays on row 1 at the top edge.
+.ui-container > .ui-container[data-ui-ends-wrap][data-ui-ends-wrapped] {
+    > .ui-stack-panel:first-child {
+        justify-content: center;
+    }
+
+    + @{ui-on-line-panels} {
+        align-self: start;
+        margin-inline-start: @ui-space-2;
+    }
+}
+
 // A child's line on one axis: its position and its span, each through its tier chain (the tiers are fenced where they are reset).
 .ui-placement-line(@property, @axis, @span-default) {
     @{property}: .ui-responsive-chain(~"--ui-placement-@{axis}"; auto)[@value] / span .ui-responsive-chain(~"--ui-placement-@{axis}-span"; @span-default)[@value];

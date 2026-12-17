@@ -5,8 +5,8 @@
 
 import {
     ButtonClass, CardHeaderActionClass, CardHeaderWithContentClass, DrawerPinAttribute, DrawerToggleAttribute,
-    FlyoutAnchorClass, FlyoutClass, GhostButtonClass, GlyphHangAttribute, GlyphHungAttribute, GlyphRowAttribute,
-    GlyphSeamAttribute, HiddenClass, InputGhostClass, InputHeaderActionClass, InputTitleInsideClass,
+    EndsWrapAttribute, FlyoutAnchorClass, FlyoutClass, GhostButtonClass, GlyphHangAttribute, GlyphHungAttribute,
+    GlyphRowAttribute, GlyphSeamAttribute, HiddenClass, InputGhostClass, InputHeaderActionClass, InputTitleInsideClass,
     LanguageSwitcherClass, LanguageSwitcherSingleClass, LargeButtonClass, LargeInputClass, LeftBarAttribute,
     LinkButtonClass, OrientationHorizontalClass, pinnedAttribute, RootAttribute, SelectClass, SelectQuietClass,
     SideDrawersAttribute, SmallButtonClass, SmallInputClass, StackPanelClass, StackPanelGlyphEndClass,
@@ -235,8 +235,17 @@ function evaluateHost(
 }
 
 function isEndEdgeHost(host: Element): boolean {
-    if (host.classList.contains(StackPanelGlyphEndClass) || host.classList.contains(InputHeaderActionClass) || host.classList.contains(TabsActionsClass))
+    if (host.classList.contains(InputHeaderActionClass) || host.classList.contains(TabsActionsClass))
         return true;
+
+    if (host.classList.contains(StackPanelGlyphEndClass)) {
+        const wrap = host.parentElement;
+
+        if (wrap?.hasAttribute(EndsWrapAttribute) === true && wrap.nextElementSibling !== null)
+            return false;
+
+        return true;
+    }
 
     return host.classList.contains(CardHeaderActionClass) && host.parentElement?.classList.contains(CardHeaderWithContentClass) === true;
 }

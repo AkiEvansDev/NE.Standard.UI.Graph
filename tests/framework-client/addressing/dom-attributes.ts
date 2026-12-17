@@ -1545,6 +1545,30 @@ export const SelectedMarkAttribute = "data-ui-selected-mark";
 
 export const ScrollFadeAttribute = "data-ui-scroll-fade";
 
+export const EndsWrapAttribute = "data-ui-ends-wrap";
+
+export const EndsWrappedAttribute = "data-ui-ends-wrapped";
+
+export const FieldAlignedClass = "ui-field-aligned";
+
+export const StackPanelLineOnSmallClass = "ui-stack-panel--line-on-small";
+
+export const StackPanelLineOnMediumClass = "ui-stack-panel--line-on-medium";
+
+export const StackPanelLineOnLargeClass = "ui-stack-panel--line-on-large";
+
+export const StackPanelOnLineDisplayClass = "ui-stack-panel--on-line-display";
+
+export const StackPanelOnLineTitleClass = "ui-stack-panel--on-line-title";
+
+export const StackPanelOnLineSubtitleClass = "ui-stack-panel--on-line-subtitle";
+
+export const StackPanelOnLineBodyClass = "ui-stack-panel--on-line-body";
+
+export const StackPanelOnLineCaptionClass = "ui-stack-panel--on-line-caption";
+
+export const StackPanelOnLineOverlineClass = "ui-stack-panel--on-line-overline";
+
 /** The names above a package reads too, handed to it as `names` so a rename here reaches it. */
 export const pluginDomNames = {
     componentId: ComponentIdAttribute,

@@ -3900,5 +3900,54 @@
     {
         "constant":  "ScrollFadeAttribute",
         "value":  "data-ui-scroll-fade"
+    },
+    {
+        "constant":  "EndsWrapAttribute",
+        "value":  "data-ui-ends-wrap"
+    },
+    {
+        "constant":  "EndsWrappedAttribute",
+        "value":  "data-ui-ends-wrapped",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "FieldAlignedClass",
+        "value":  "ui-field-aligned"
+    },
+    {
+        "constant":  "StackPanelLineOnSmallClass",
+        "value":  "ui-stack-panel--line-on-small"
+    },
+    {
+        "constant":  "StackPanelLineOnMediumClass",
+        "value":  "ui-stack-panel--line-on-medium"
+    },
+    {
+        "constant":  "StackPanelLineOnLargeClass",
+        "value":  "ui-stack-panel--line-on-large"
+    },
+    {
+        "constant":  "StackPanelOnLineDisplayClass",
+        "value":  "ui-stack-panel--on-line-display"
+    },
+    {
+        "constant":  "StackPanelOnLineTitleClass",
+        "value":  "ui-stack-panel--on-line-title"
+    },
+    {
+        "constant":  "StackPanelOnLineSubtitleClass",
+        "value":  "ui-stack-panel--on-line-subtitle"
+    },
+    {
+        "constant":  "StackPanelOnLineBodyClass",
+        "value":  "ui-stack-panel--on-line-body"
+    },
+    {
+        "constant":  "StackPanelOnLineCaptionClass",
+        "value":  "ui-stack-panel--on-line-caption"
+    },
+    {
+        "constant":  "StackPanelOnLineOverlineClass",
+        "value":  "ui-stack-panel--on-line-overline"
     }
 ]

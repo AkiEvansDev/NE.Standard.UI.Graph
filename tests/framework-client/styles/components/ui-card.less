@@ -40,6 +40,24 @@
         margin-left: @ui-space-3;
     }
 
+    // Card headers carrying wide actions (worded buttons, fields, groups) wrap actions under the title when horizontal room runs short.
+    .ui-card__header[data-ui-ends-wrap] {
+        .ui-ends-wrap(@ui-space-3; @ui-space-2);
+
+        > .ui-card__header-content {
+            .ui-ends-wrap-start(10rem);
+        }
+
+        > .ui-card__header-action {
+            margin-left: 0;
+            .ui-ends-wrap-end();
+        }
+
+        &.ui-card__header--empty > .ui-card__header-content {
+            display: none;
+        }
+    }
+
     // A header that is only a control is not a band: the control's own padding is the inset and the separating rule is dropped. The
     // header says what it holds (CardComponentRenderer).
     .ui-card__header:not(.ui-card__header--content) {

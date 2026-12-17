@@ -13,6 +13,32 @@
     align-items: center;
 }
 
+// Leading-and-trailing row that stays on one line while both fit and wraps the trailing block onto a second line at the far edge
+// once the leading block would fall below its comfortable width (or its own content width when shorter).
+.ui-ends-wrap(@column-gap: @ui-space-3; @row-gap: @ui-space-2) {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: @column-gap;
+    row-gap: @row-gap;
+    align-items: center;
+}
+
+.ui-ends-wrap-start(@start-min: 10rem) {
+    flex: 1 1 @start-min;
+    min-width: auto;
+    max-width: 100%;
+
+    @supports (flex-basis: calc-size(max-content, size)) {
+        flex-basis: ~"calc-size(max-content, min(size, @{start-min}))";
+    }
+}
+
+.ui-ends-wrap-end() {
+    flex: 0 1 auto;
+    margin-inline-start: auto;
+    max-width: 100%;
+}
+
 // A child's column span at the viewport's tier, into @into, for a host that lines its children up rather than placing them; its tiers
 // reset and fenced on the child, as a placed child's are. With no span set the value is invalid, and the basis falls back to auto.
 .ui-placement-span(@into) {
