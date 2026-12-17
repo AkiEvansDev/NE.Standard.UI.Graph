@@ -7,7 +7,6 @@ import { DragHandleStartClass, DragKindAttribute, EmptyPlaceholderAttribute, Row
 import { currentResponsiveTier, responsiveTiers } from "../rendering/responsive-tier.ts";
 import type { ResponsiveTier } from "../rendering/responsive-tier.ts";
 import { pinOffsets } from "./grid-tracks.ts";
-import type { GridTrack } from "./grid-tracks.ts";
 
 /** Where the viewer put each column, one variable per column, which the stylesheet hands its cells as `order`. */
 export const OrderVariablePrefix = "--ui-table-order-";
@@ -292,16 +291,6 @@ export function leadsWithGrip(table: Element): boolean {
     return (table.hasAttribute(RowsDraggableAttribute) || table.hasAttribute(DragKindAttribute))
         && table.hasAttribute(RowsDragHandleAttribute)
         && table.classList.contains(DragHandleStartClass);
-}
-
-/** Puts the floors of the two columns a drag moved back level with their new widths, as the drag clamped to the author's floor. */
-export function keepColumnFloors(tracks: readonly GridTrack[], moved: GridTrack[], indices: readonly number[]): GridTrack[] {
-    for (const index of indices) {
-        if (tracks[index].kind === "star" && tracks[index].min === tracks[index].value && moved[index].kind === "star")
-            moved[index] = { ...moved[index], min: moved[index].value };
-    }
-
-    return moved;
 }
 
 /** Whether a record brought a table, a row or a cell: what the columns are laid out over, as opposed to what a cell shows. */

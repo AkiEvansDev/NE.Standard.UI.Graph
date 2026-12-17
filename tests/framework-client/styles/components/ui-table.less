@@ -287,18 +287,23 @@
     margin-inline-end: @ui-space-1;
 }
 
-// The handle at a column's end, with ResizableColumns: it overlaps the cell's edge, so the column line and the handle are one place.
+// The handle at a column's end, with ResizableColumns: 9px wide (4px either side of the cell's last pixel) so both the hit area and
+// the 1px/3px bar sit centered on the column divider, and shifted out by 1px when `.ui-table--column-lines` draws a 1px right border.
 .ui-table__resizer {
     display: none;
     position: absolute;
     top: 0;
     bottom: 0;
     right: -0.25rem;
-    width: 0.5rem;
+    width: calc(0.5rem + 1px);
     cursor: col-resize;
     touch-action: none;
     outline: none;
     z-index: 1;
+}
+
+.ui-table--column-lines > .ui-table__scroll > .ui-table__header > .ui-table__header-cell > .ui-table__resizer {
+    right: calc(-0.25rem - 1px);
 }
 
 // Every column's edge but the last, which is the table's own; the engine names that column (data-ui-table-last), else the last cell.
@@ -310,6 +315,10 @@
 // The column's edge is the line, invisible until the handle is pointed at, focused from the keyboard or held.
 .ui-table__resizer {
     .ui-drag-bar-line(vertical; transparent);
+
+    &::before {
+        --ui-drag-bar-offset: calc(50% - var(--ui-drag-bar-line) / 2);
+    }
 }
 
 @media @{ui-coarse-pointer} {
@@ -460,6 +469,23 @@
         z-index: 3;
     }
 
+    // Earlier pinned captions stack above later ones so a pinned column's overhanging resize handle is not covered by the next pinned cell.
+    .ui-table__header-cell--pinned:nth-child(1) {
+        z-index: 7;
+    }
+
+    .ui-table__header-cell--pinned:nth-child(2) {
+        z-index: 6;
+    }
+
+    .ui-table__header-cell--pinned:nth-child(3) {
+        z-index: 5;
+    }
+
+    .ui-table__header-cell--pinned:nth-child(4) {
+        z-index: 4;
+    }
+
     // A sticky cell is a stacking context: focus lifts it, or a popup from a field in it paints under the cells below, the header and a
     // package's sticky footer (4).
     .ui-table__cell--pinned:focus-within {
@@ -488,6 +514,11 @@
         width: 1px;
         background: var(--ui-color-border);
         pointer-events: none;
+    }
+
+    .ui-table--column-lines .ui-table__cell--pinned-edge::after,
+    .ui-table--column-lines .ui-table__header-cell--pinned-edge::after {
+        right: -1px;
     }
 
 // On a narrow viewport where the pinned columns exceed 56 % of the scroll box, sticky pinning steps aside so data columns can scroll.
@@ -622,6 +653,10 @@
 
 .ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop="after"]::before {
     right: 0;
+}
+
+.ui-table--column-lines[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop="after"]::before {
+    right: -1px;
 }
 
 // Choosing a row, as an items view's; a host whose rows are chosen by its own control (a grid's checkboxes) promises no press.

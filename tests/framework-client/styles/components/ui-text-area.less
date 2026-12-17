@@ -82,18 +82,10 @@
     --ui-text-area-inset: 0px;
 }
 
-// A small area's box keeps its padding too, so its message and its note start where its words do, not at a small field's inset
-// (`.ui-field-insets()`, ui-input.less). The note stands beside the root, so it takes the value by appearance rather than inherits it.
+// A small area's box keeps its horizontal padding, so an in-place editor reading `--ui-field-inset` sets back by the area's own inset
+// rather than a small single-line field's (`.ui-field-insets()`, ui-input.less).
 .ui-text-area.ui-input--small {
     --ui-field-inset: var(--ui-text-area-inset);
-}
-
-.ui-text-area:is(.ui-input--filled, .ui-input--outline).ui-input--small + .ui-paragraph--field-note {
-    --ui-field-inset: calc(@ui-space-3 + var(--ui-border-width, 1px));
-}
-
-.ui-text-area.ui-input--ghost.ui-input--small + .ui-paragraph--field-note {
-    --ui-field-inset: calc(@ui-space-2 + var(--ui-border-width, 1px));
 }
 
 @ui-text-area-dialog-fill: ~".ui-dialog__surface > .ui-container > .ui-container > .ui-text-area:not([data-ui-align-v~='start'], [data-ui-align-v~='center'], [data-ui-align-v~='end'])";

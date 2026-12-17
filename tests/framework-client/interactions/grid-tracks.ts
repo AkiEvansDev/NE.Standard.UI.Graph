@@ -62,7 +62,7 @@ export function parseGridTracks(template: string): GridTrack[] | null {
 }
 
 function parseGridTrack(token: string): GridTrack | null {
-    if (token === "auto" || token === "max-content")
+    if (token === "auto" || token === "max-content" || /^minmax\(\s*max-content\s*,\s*auto\s*\)$/.test(token))
         return { kind: "auto", value: 0 };
 
     const fit = /^fit-content\(\s*([\d.]+)px\s*\)$/.exec(token);
@@ -124,12 +124,12 @@ function splitTopLevel(template: string): string[] {
     return tokens;
 }
 
-/** The template the renderer would write for these tracks; `content` is a bare content track's, `max-content` where the container may grow. */
-export function formatGridTracks(tracks: readonly GridTrack[], content: "auto" | "max-content" = "auto"): string {
+/** The template the renderer would write for these tracks; `content` is a bare content track's, `minmax(max-content, auto)` where a sideways table hugs content and stretches into spare room. */
+export function formatGridTracks(tracks: readonly GridTrack[], content: "auto" | "max-content" | "minmax(max-content, auto)" = "auto"): string {
     return tracks.map(track => formatGridTrack(track, content)).join(" ");
 }
 
-function formatGridTrack(track: GridTrack, content: "auto" | "max-content"): string {
+function formatGridTrack(track: GridTrack, content: "auto" | "max-content" | "minmax(max-content, auto)"): string {
     switch (track.kind) {
         case "px":
             return `${formatNumber(track.value)}px`;
@@ -252,11 +252,160 @@ export type SplitMove = {
     readonly passFloors: boolean;
 };
 
-/** Below this a table's column is a sliver: its words stood one a line and stretched the row, so it folds to nothing or opens to this. */
-const SliverPixels = 120;
+/** A boundary move that follows the pointer smoothly and stops at each track's floor. */
+const ColumnMove: SplitMove = { sliver: 0, passFloors: false };
 
-/** A table's column: kept out of the sliver, never under its floor. */
-const ColumnMove: SplitMove = { sliver: SliverPixels, passFloors: false };
+/**
+ * Moves the boundary between two visible table columns (`before` and `after`) by `delta` pixels within their bounds while holding
+ * every other visible column at its laid-out width; null when nothing can move.
+ */
+export function moveTableColumn(tracks: readonly GridTrack[], sizes: readonly number[], before: number, after: number, limits: readonly GridTrackLimit[], hidden: ReadonlySet<number>, minimumWidth: number, delta: number): GridTrack[] | null {
+    const leftSize = sizes[before] ?? 0;
+    const rightSize = sizes[after] ?? 0;
+
+    if (leftSize + rightSize <= 0)
+        return null;
+
+    const bounded = applyGridTrackLimits(tracks, limits);
+    const floors = new Map<number, number>();
+
+    for (const limit of limits) {
+        if (limit.min !== undefined)
+            floors.set(limit.index, limit.min);
+    }
+
+    const leftFloor = Math.max(minimumWidth, floors.get(before) ?? 0);
+    const rightFloor = Math.max(minimumWidth, floors.get(after) ?? 0);
+    const leftCeiling = bounded[before]?.max ?? Number.POSITIVE_INFINITY;
+    const rightCeiling = bounded[after]?.max ?? Number.POSITIVE_INFINITY;
+    const lower = Math.max(leftFloor - leftSize, rightSize - rightCeiling);
+    const upper = Math.min(leftCeiling - leftSize, rightSize - rightFloor);
+
+    if (lower > upper)
+        return null;
+
+    const clamped = Math.min(Math.max(delta, lower), upper);
+
+    if (clamped === 0)
+        return null;
+
+    const nextLeft = leftSize + clamped;
+    const nextRight = rightSize - clamped;
+    const next = [...tracks];
+    const leftTrack = tracks[before];
+    const rightTrack = tracks[after];
+
+    if (leftTrack.kind !== "star" && rightTrack.kind !== "star") {
+        next[before] = pixelTrack(bounded[before], nextLeft);
+        next[after] = pixelTrack(bounded[after], nextRight);
+        return next;
+    }
+
+    const otherStars = otherVisibleStars(tracks, before, after, hidden);
+    const activeRate = activePixelsPerStar(tracks, sizes, otherStars);
+    const clampedCap = floorPixelsPerStarCap(tracks, sizes, otherStars);
+
+    if (leftTrack.kind === "star" && rightTrack.kind === "star") {
+        const ownRate = unclampedStarRate(leftTrack, leftSize) ?? unclampedStarRate(rightTrack, rightSize);
+
+        if (otherStars.length === 0 && ownRate !== null) {
+            const totalWeight = leftTrack.value + rightTrack.value > 0 ? leftTrack.value + rightTrack.value : 2;
+            const totalSize = nextLeft + nextRight;
+
+            next[before] = starTrack(leftTrack, totalWeight * nextLeft / totalSize, nextLeft);
+            next[after] = starTrack(rightTrack, totalWeight * nextRight / totalSize, nextRight);
+            return next;
+        }
+
+        const rate = activeRate ?? (ownRate !== null && clampedCap !== null ? Math.min(ownRate, clampedCap) : null);
+
+        if (rate !== null && rate > 0) {
+            next[before] = starTrack(leftTrack, nextLeft / rate, nextLeft);
+            next[after] = starTrack(rightTrack, nextRight / rate, nextRight);
+            return next;
+        }
+
+        next[before] = pixelTrack(bounded[before], nextLeft);
+        next[after] = pixelTrack(bounded[after], nextRight);
+        return next;
+    }
+
+    if (leftTrack.kind === "star") {
+        next[after] = pixelTrack(bounded[after], nextRight);
+        next[before] = resizeSingleStarColumn(leftTrack, bounded[before], leftSize, nextLeft, otherStars.length, activeRate, clampedCap);
+    }
+    else {
+        next[before] = pixelTrack(bounded[before], nextLeft);
+        next[after] = resizeSingleStarColumn(rightTrack, bounded[after], rightSize, nextRight, otherStars.length, activeRate, clampedCap);
+    }
+
+    return next;
+}
+
+function pixelTrack(track: GridTrack, value: number): GridTrack {
+    return { kind: "px", value, ...bounds(track) };
+}
+
+function otherVisibleStars(tracks: readonly GridTrack[], before: number, after: number, hidden: ReadonlySet<number>): number[] {
+    const indices: number[] = [];
+
+    for (let index = 0; index < tracks.length; index++) {
+        if (index !== before && index !== after && !hidden.has(index) && tracks[index].kind === "star" && tracks[index].value > 0)
+            indices.push(index);
+    }
+
+    return indices;
+}
+
+function activePixelsPerStar(tracks: readonly GridTrack[], sizes: readonly number[], indices: readonly number[]): number | null {
+    for (const index of indices) {
+        const rate = unclampedStarRate(tracks[index], sizes[index] ?? 0);
+
+        if (rate !== null)
+            return rate;
+    }
+
+    return null;
+}
+
+function floorPixelsPerStarCap(tracks: readonly GridTrack[], sizes: readonly number[], indices: readonly number[]): number | null {
+    let cap = Number.POSITIVE_INFINITY;
+
+    for (const index of indices) {
+        const weight = tracks[index].value;
+        const size = sizes[index] ?? 0;
+
+        if (weight > 0 && size > 0)
+            cap = Math.min(cap, size / weight);
+    }
+
+    return Number.isFinite(cap) ? cap : null;
+}
+
+function unclampedStarRate(track: GridTrack, size: number): number | null {
+    return track.kind === "star" && track.value > 0 && size > (track.min ?? 0) + 0.5 ? size / track.value : null;
+}
+
+function starTrack(track: GridTrack, weight: number, nextSize: number): GridTrack {
+    const min = track.min !== undefined ? Math.min(track.min, nextSize) : undefined;
+
+    return { kind: "star", value: weight, ...(min !== undefined && min > 0 ? { min } : {}), ...(track.max !== undefined ? { max: track.max } : {}) };
+}
+
+function resizeSingleStarColumn(track: GridTrack, bounded: GridTrack, size: number, nextSize: number, otherStarCount: number, activeRate: number | null, clampedCap: number | null): GridTrack {
+    if (activeRate !== null && activeRate > 0)
+        return starTrack(track, nextSize / activeRate, nextSize);
+
+    if (unclampedStarRate(track, size) !== null) {
+        if (otherStarCount === 0)
+            return starTrack(track, track.value > 0 ? track.value : 1, nextSize);
+
+        if (clampedCap !== null && clampedCap > 0)
+            return starTrack(track, Math.max(track.value > 0 ? track.value : 1, nextSize / clampedCap), nextSize);
+    }
+
+    return pixelTrack(bounded, nextSize);
+}
 
 /** Moves the boundary between the two runs by `delta` pixels, within every track's bounds the move keeps; null when nothing can move. */
 export function moveSplit(tracks: readonly GridTrack[], sizes: readonly number[], runs: GridSplitRuns, delta: number, move: SplitMove = ColumnMove): GridTrack[] | null {

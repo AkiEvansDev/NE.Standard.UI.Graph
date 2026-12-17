@@ -11,13 +11,13 @@ import { observeSize } from "./element-size.ts";
 import { isInert } from "./interactive-state.ts";
 import { isPlainKey } from "./keyboard-shortcut.ts";
 import { announceMoved } from "./live-announcer.ts";
-import { applyGridTrackLimits, bigStep, formatGridTracks, moveSplit, parseGridTrackLimits, parseGridTracks, zeroTracks } from "./grid-tracks.ts";
-import type { GridTrack } from "./grid-tracks.ts";
+import { bigStep, formatGridTracks, moveTableColumn, parseGridTrackLimits, parseGridTracks, zeroTracks } from "./grid-tracks.ts";
+import type { GridTrack, GridTrackLimit } from "./grid-tracks.ts";
 import { showPointerDragPicture } from "./drag-picture.ts";
 import { PointerDrag, swallowReleaseClick } from "./pointer-drag.ts";
 import { SwipeSlop } from "./swipe-follow.ts";
 import { trackInnerPointer } from "./surface-press-engine.ts";
-import { addsTableParts, captionHandle, changesHostRows, clearDropMarks, columnSizes, columnsInOrder, columnsOf, hiddenByAuthor, isArrangementOf, keepColumnFloors, leadsWithGrip, middleOf, OrderVariablePrefix, pinTableColumns, placesOf, readSidewaysEmptyViewport, readStickyRowHeights, setStyleProperty, stampColumnIndices, writeSidewaysEmptyViewport, writeStickyRowHeights } from "./table-column-layout.ts";
+import { addsTableParts, captionHandle, changesHostRows, clearDropMarks, columnSizes, columnsInOrder, columnsOf, hiddenByAuthor, isArrangementOf, leadsWithGrip, middleOf, OrderVariablePrefix, pinTableColumns, placesOf, readSidewaysEmptyViewport, readStickyRowHeights, setStyleProperty, stampColumnIndices, writeSidewaysEmptyViewport, writeStickyRowHeights } from "./table-column-layout.ts";
 import type { Column, ColumnState } from "./table-column-layout.ts";
 
 export { hiddenByAuthor, leadsWithGrip };
@@ -73,8 +73,8 @@ type ResizeContext = {
     readonly after: number;
     readonly tracks: readonly GridTrack[];
     readonly sizes: readonly number[];
-    /** The floors the author set, by index — not the ones the tracks carry, which are the authored widths themselves. */
-    readonly floors: ReadonlyMap<number, number>;
+    readonly limits: readonly GridTrackLimit[];
+    readonly hidden: ReadonlySet<number>;
     /** The viewer's widths as the gesture found them, null for the authored: what Escape mid-drag puts back. */
     readonly before: GridTrack[] | null;
 };
@@ -347,7 +347,7 @@ export class TableColumnsEngine {
             if (tracks !== null) {
                 const sized = zeroTracks(tracks, hidden);
 
-                setStyleProperty(table, SizedVariable, formatGridTracks(order.map(index => sized[index]), wide ? "max-content" : "auto"));
+                setStyleProperty(table, SizedVariable, formatGridTracks(order.map(index => sized[index]), wide ? "minmax(max-content, auto)" : "auto"));
             }
         }
 
@@ -624,16 +624,12 @@ export class TableColumnsEngine {
 
     /** Moves the boundary after the column `delta` pixels from where the gesture began, within both columns' bounds; answers whether anything moved. */
     private apply(context: ResizeContext, delta: number): boolean {
-        // The author's floor, not the track's: the track's would refuse every drag narrower than authored.
-        const bounded = context.tracks.map((track, index) => index === context.index || index === context.after
-            ? { ...track, min: Math.max(MinimumWidth, context.floors.get(index) ?? 0) }
-            : track);
-        const moved = moveSplit(bounded, context.sizes, { before: [context.index], after: [context.after] }, delta);
+        const moved = moveTableColumn(context.tracks, context.sizes, context.index, context.after, context.limits, context.hidden, MinimumWidth, delta);
 
         if (moved === null)
             return false;
 
-        this.widths.set(context.table, keepColumnFloors(context.tracks, moved, [context.index, context.after]));
+        this.widths.set(context.table, moved);
         this.layout(context.table);
 
         return true;
@@ -693,16 +689,9 @@ export class TableColumnsEngine {
             return null;
 
         const limits = parseGridTrackLimits(table.getAttribute(ColumnLimitsAttribute));
-        const tracks = applyGridTrackLimits(widths, limits);
-        const floors = new Map<number, number>();
         const columns = this.columnsOf(table);
         const places = this.placesOf(table, columns);
         const sizes = columnSizes(table, places).filter(size => Number.isFinite(size));
-        for (const limit of limits) {
-            if (limit.min !== undefined)
-                floors.set(limit.index, limit.min);
-        }
-
         const index = Number(handle.getAttribute(TableColumnAttribute));
         const hidden = this.hiddenOf(table, columns);
         const order = columnsInOrder(places);
@@ -715,12 +704,12 @@ export class TableColumnsEngine {
         const after = place < order.length ? order[place] : -1;
 
         // The last visible column's edge is the table's own; it has no neighbour to trade width with.
-        if (!Number.isInteger(index) || index < 0 || after < 0 || sizes.length < tracks.length) {
-            this.warner.warn(table, "the handle's column could not be found in its table.", { index, tracks: tracks.length, sizes: sizes.length });
+        if (!Number.isInteger(index) || index < 0 || after < 0 || sizes.length < widths.length) {
+            this.warner.warn(table, "the handle's column could not be found in its table.", { index, tracks: widths.length, sizes: sizes.length });
             return null;
         }
 
-        return { table, index, after, tracks, sizes, floors, before };
+        return { table, index, after, tracks: widths, sizes, limits, hidden, before };
     }
 
     /** The caption a press landed on, if its column is one the viewer may drag; not the handle at its edge. */

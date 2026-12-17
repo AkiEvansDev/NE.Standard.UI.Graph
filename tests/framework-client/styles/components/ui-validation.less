@@ -4,8 +4,8 @@
 // The message line under a field, in the severity's ink, not the edge's fill: warning's fill is 1.1:1 on a light page, its ink 5.9:1.
 .ui-validation-message {
     display: none;
-    // The field publishes where its own text stands (ui-input.less); Filled and Outline are the fallback here.
-    padding: 0 var(--ui-field-inset, calc(@ui-space-3 + var(--ui-border-width, 1px)));
+    // Flush with the field's edge and caption; a toggle places its own message in the label's column (mixins/toggle.less).
+    padding: 0;
     color: var(--ui-color-danger-ink);
     font-size: var(--ui-text-caption-font-size);
     line-height: var(--ui-text-caption-line-height);

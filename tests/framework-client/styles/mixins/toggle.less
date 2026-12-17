@@ -45,11 +45,9 @@
         margin-inline-start: @ui-space-2;
     }
 
-    // Under the label rather than under the box, which is the column the text is in, and starting where its words do: a toggle has
-    // no field whose inset the message would keep.
+    // Under the label rather than under the box, which is the column the text is in.
     > .ui-validation-message {
         grid-column: 2 / -1;
-        padding-inline: 0;
     }
 
     // The label is body; the Small size steps it to a caption line with its box. A type the author named other than body stays.
@@ -145,12 +143,10 @@
 }
 
 // A note under a toggle (`FieldNote`, UIForm.Field) starts with its label's words, as its message does: past the box @box wide and
-// the row's gap (.ui-toggle-row()'s). The note is the root's sibling, so its inset is set on it, as a field's is (ui-input.less).
+// the row's gap (.ui-toggle-row()'s).
 .ui-toggle-note-inset(@root; @box) {
     @{root} + .ui-paragraph--field-note {
-        --ui-field-inset: calc(@box + @ui-space-2);
-        // The inset is the box and its gap, at the start only: the label runs on to the end, so the note does too.
-        --ui-field-note-end: 0px;
+        --ui-field-note-inset: calc(@box + @ui-space-2);
     }
 }
 
@@ -159,10 +155,6 @@
 .ui-toggle-group(@host; @item; @spacing) {
     .ui-input-root();
     .ui-responsive-reset(--ui-item-min-width);
-
-    > .ui-validation-message {
-        padding-inline: 0;
-    }
 
     > @{host} {
         display: flex;

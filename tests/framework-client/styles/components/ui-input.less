@@ -373,36 +373,35 @@
     background: none;
 }
 
-// Where the field's text stands, its border and start padding, by appearance and size: what its message line and an editor set
-// back in place read — and a note under it (`FieldNote`), which stands outside the field's root: `@then` names it as the root's sibling.
-.ui-field-insets(@then: ~"") {
-    :is(.ui-input--filled, .ui-input--outline)@{then} {
+// Where the field's text stands, its border and start padding, by appearance and size: what an editor set back in place,
+// a field's actions-below grid, leading chips and a line-numberless code field read.
+.ui-field-insets() {
+    :is(.ui-input--filled, .ui-input--outline) {
         --ui-field-inset: calc(@ui-space-3 + var(--ui-border-width, 1px));
     }
 
-    .ui-input--underline@{then} {
+    .ui-input--underline {
         --ui-field-inset: 0px;
     }
 
-    .ui-input--ghost@{then} {
+    .ui-input--ghost {
         --ui-field-inset: calc(@ui-space-2 + var(--ui-border-width, 1px));
     }
 
-    .ui-input--small@{then} {
+    .ui-input--small {
         --ui-field-inset: calc(@ui-field-padding-sm + var(--ui-border-width, 1px));
     }
 
-    .ui-input--underline.ui-input--small@{then} {
+    .ui-input--underline.ui-input--small {
         --ui-field-inset: 0px;
     }
 }
 
 .ui-field-insets();
-.ui-field-insets(~" + .ui-paragraph--field-note");
 
-// A note under a field starts where the field's words and its message do: from its edge it stood a step left of the message.
+// A note under a field stands flush with its edge and caption; under a toggle (`.ui-toggle-note-inset`) it starts with the label.
 .ui-paragraph--field-note > .ui-text__body {
-    padding-inline: var(--ui-field-inset, 0px) var(--ui-field-note-end, var(--ui-field-inset, 0px));
+    padding-inline-start: var(--ui-field-note-inset, 0px);
 }
 
 // A rule under the text, not a box: the variable zeroes the focus ring, the row's inset shadow and the box's outline alike.
