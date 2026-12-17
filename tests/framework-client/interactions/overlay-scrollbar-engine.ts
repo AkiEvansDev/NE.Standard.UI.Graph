@@ -27,8 +27,13 @@ const HungProperty = "--ui-scroll-hung";
 
 // The thumb's strip, which takes the pointer, wider than the bar the stylesheet draws in it; off the scroller's ends by `Inset`.
 const Strip = 12;
-const Inset = 2;
+const Inset = 4;
 const LeastThumb = 24;
+// The 6px pill drawn 2px inside the strip: its 3px round cap stands 5px in from the edge, and keeps 2px off a rounded corner's arc.
+const CapRadius = 3;
+const CapOffset = 5;
+// Room left at the lower-right corner for a resizable box's 8px grip (`::-webkit-resizer`, 3px off the edge).
+const ResizerInset = 14;
 // How far past the strip a pointer nearing the edge brings the thumb in.
 const Approach = 16;
 // How long a scroll keeps its thumb shown after it settles, and a scroller the pointer left stays the one.
@@ -498,7 +503,7 @@ export class OverlayScrollbarEngine {
         if (domEvent.button !== 0 || scroller === null)
             return;
 
-        const track = trackOf(scroller, axis, clientBox(scroller), this.bars[axis === "y" ? "x" : "y"].scroller === scroller);
+        const track = trackOf(scroller, axis, axis === "y" ? barBox(scroller) : clientBox(scroller), this.bars[axis === "y" ? "x" : "y"].scroller === scroller);
         const room = track.length - track.thumb;
 
         // The reader moves the list: a list held at its end, or a row held in view, lets go, as under the reader's own wheel.
@@ -767,13 +772,12 @@ export function thumbBox(scroller: Element, axis: Axis, client: Box, both: boole
 
 function trackOf(scroller: Element, axis: Axis, client: Box, both: boolean): Track {
     const stuck = axis === "y" ? stuckRows(scroller) : { top: 0, bottom: 0 };
-    // Where the scroller scrolls both ways the two thumbs keep clear of each other's corner: the vertical one's side, the bottom's end.
-    const start = (axis === "y" ? client.top + stuck.top : client.left) + Inset;
-    const length = (axis === "y" ? client.height - stuck.top - stuck.bottom : client.width) - 2 * Inset - (both ? Strip : 0);
+    const bounds = trackBounds(scroller, axis, client, stuck, both);
+    const length = Math.max(0, bounds.end - bounds.start);
     const shown = axis === "y" ? scroller.clientHeight : scroller.clientWidth;
     const whole = axis === "y" ? scroller.scrollHeight : scroller.scrollWidth;
 
-    return { start, length, thumb: Math.min(length, Math.max(LeastThumb, (length * shown) / whole)), max: whole - shown };
+    return { start: bounds.start, length, thumb: Math.min(length, Math.max(LeastThumb, whole > 0 ? (length * shown) / whole : length)), max: whole - shown };
 }
 
 /**
@@ -787,6 +791,106 @@ function stuckRows(scroller: Element): { readonly top: number; readonly bottom: 
     const style = getComputedStyle(scroller);
 
     return { top: Number.parseFloat(style.scrollPaddingTop) || 0, bottom: Number.parseFloat(style.scrollPaddingBottom) || 0 };
+}
+
+/**
+ * Where the track starts and ends along `axis`: `Inset` off the scrollport (and past the sibling bar where both axes scroll), pulled
+ * further in where a rounded corner clips the bar's end or a native resize grip stands at the lower-right corner.
+ */
+function trackBounds(scroller: Element, axis: Axis, client: Box, stuck: { readonly top: number; readonly bottom: number }, both: boolean): { readonly start: number; readonly end: number } {
+    // Where the scroller scrolls both ways the two thumbs keep clear of each other's corner: the vertical one's side, the bottom's end.
+    let start = (axis === "y" ? client.top + stuck.top : client.left) + Inset;
+    let end = (axis === "y" ? client.bottom - stuck.bottom : client.right) - Inset - (both ? Strip : 0);
+
+    if (scroller === document.scrollingElement)
+        return { start, end };
+
+    const cap = (axis === "y" ? client.right : client.bottom) - CapOffset;
+
+    for (let current: Element | null = scroller; current !== null && current !== document.documentElement; current = current.parentElement) {
+        const style = getComputedStyle(current);
+
+        if (current === scroller && isResizable(style)) {
+            const own = clientBox(scroller);
+
+            if (Math.abs(axis === "y" ? client.right - own.right : client.bottom - own.bottom) < 1)
+                end = Math.min(end, (axis === "y" ? own.bottom : own.right) - ResizerInset);
+        }
+
+        if (current === scroller || (style.overflowX !== "visible" && style.overflowY !== "visible")) {
+            const lead = cornerRadius(axis === "y" ? style.borderTopRightRadius : style.borderBottomLeftRadius);
+            const trail = cornerRadius(style.borderBottomRightRadius);
+
+            if (lead > 0 || trail > 0) {
+                const rect = current.getBoundingClientRect();
+                const laidOut = current instanceof HTMLElement ? current : null;
+                const scale = Math.min(scaleOf(rect.width, laidOut?.offsetWidth), scaleOf(rect.height, laidOut?.offsetHeight));
+                const maxOuter = Math.min(rect.width, rect.height) / 2;
+                const frame = current === scroller ? clientBox(current) : clipBox(current, style);
+
+                if (lead > 0) {
+                    const radius = innerCornerRadius(lead, scale, maxOuter, axis === "y" ? rect.right - frame.right : frame.left - rect.left, axis === "y" ? frame.top - rect.top : rect.bottom - frame.bottom);
+                    const reach = cornerReach(radius, axis === "y" ? frame.right - cap : frame.bottom - cap);
+
+                    if (reach !== null)
+                        start = Math.max(start, (axis === "y" ? frame.top : frame.left) + radius - reach - CapRadius);
+                }
+
+                if (trail > 0) {
+                    const radius = innerCornerRadius(trail, scale, maxOuter, rect.right - frame.right, rect.bottom - frame.bottom);
+                    const reach = cornerReach(radius, axis === "y" ? frame.right - cap : frame.bottom - cap);
+
+                    if (reach !== null)
+                        end = Math.min(end, (axis === "y" ? frame.bottom : frame.right) - radius + reach + CapRadius);
+                }
+            }
+        }
+
+        if (style.position === "fixed" || current.matches(":popover-open, dialog:modal"))
+            break;
+    }
+
+    return { start, end };
+}
+
+function isResizable(style: CSSStyleDeclaration): boolean {
+    const resize = style.resize || "";
+
+    return resize !== "" && resize !== "none";
+}
+
+function cornerRadius(value: string): number {
+    const raw = (value || "").trim();
+
+    if (raw === "")
+        return 0;
+
+    let least = Number.POSITIVE_INFINITY;
+
+    for (const part of raw.split(/\s+/)) {
+        const parsed = Number.parseFloat(part);
+
+        if (!(parsed > 0))
+            return 0;
+
+        least = Math.min(least, parsed);
+    }
+
+    return Number.isFinite(least) ? least : 0;
+}
+
+function innerCornerRadius(outer: number, scale: number, maxOuter: number, borderX: number, borderY: number): number {
+    return Math.max(0, Math.min(maxOuter, outer * scale) - Math.max(borderX, borderY));
+}
+
+function cornerReach(radius: number, distanceFromEdge: number): number | null {
+    const allowed = radius - CapOffset;
+    const dx = radius - distanceFromEdge;
+
+    if (allowed <= 0 || distanceFromEdge < 0 || dx <= 0)
+        return null;
+
+    return Math.sqrt(Math.max(0, allowed * allowed - dx * dx));
 }
 
 /** The scroll a drag puts the scroller at: where it stood, plus how far the pointer moved times the scroll a pixel of the track stands for. */

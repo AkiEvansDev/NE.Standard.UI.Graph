@@ -112,6 +112,10 @@
         translate: none;
     }
 
+    > .ui-field-aligned.ui-field-aligned.ui-field-aligned[data-ui-id]:last-child:not(:first-child) {
+        .ui-responsive-property(margin, --ui-margin, 0 0 0 auto);
+    }
+
     > :is(.ui-stack-panel--line-on-small, .ui-stack-panel--line-on-medium, .ui-stack-panel--line-on-large) > [data-ui-id]:first-child {
         .ui-responsive-property(margin, --ui-margin, 0);
     }
