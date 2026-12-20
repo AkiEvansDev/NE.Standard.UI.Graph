@@ -50,6 +50,7 @@ export class RangeValueEngine {
     // after every Min, Max and Step in the same batch has landed, so an earlier Value push is never clamped by stale bounds.
     private readonly owedReports = new Map<HTMLInputElement, unknown>();
     private readonly pushedValues = new Map<HTMLInputElement, { value: unknown; boundChangedAfter: boolean }>();
+    private readonly repeatingKeys = new Map<HTMLInputElement, { timer: ReturnType<typeof setTimeout>; dirty: boolean }>();
     private reportQueued = false;
     private hoveredHandle: HTMLInputElement | null = null;
 
@@ -65,10 +66,16 @@ export class RangeValueEngine {
             this.placeBubble(domEvent.target);
         }, true);
         listen(this.root, "pointercancel", domEvent => this.takeBackPress(domEvent.target), true);
-        // Ahead of the value binding, which listens on the root: the change a taken-back press still raises is no move of the reader's.
+        // Ahead of the value binding, which listens on the root: the change a taken-back press still raises is no move of the reader's,
+        // and held keyboard auto-repeats coalesce into one commit on key release.
+        listen(this.root, "keydown", domEvent => this.noteKeyRepeat(domEvent), true);
+        listen(this.root, "keyup", domEvent => this.flushKeyRepeat(domEvent.target), true);
         listen(this.root === document ? window : this.root, "change", domEvent => this.refuseCancelledChange(domEvent), true);
         listen(this.root, "focusin", domEvent => this.placeBubble(domEvent.target), true);
-        listen(this.root, "focusout", domEvent => this.releaseBubble(domEvent.target), true);
+        listen(this.root, "focusout", domEvent => {
+            this.flushKeyRepeat(domEvent.target);
+            this.releaseBubble(domEvent.target);
+        }, true);
         listen(this.root, "pointermove", domEvent => this.handleTrackHover(domEvent as PointerEvent), true);
         listen(this.root, "pointerout", domEvent => this.handleTrackOut(domEvent as PointerEvent), true);
 
@@ -207,14 +214,65 @@ export class RangeValueEngine {
         this.writeReadings(input);
     }
 
+    private noteKeyRepeat(domEvent: Event): void {
+        if (!(domEvent instanceof KeyboardEvent) || !domEvent.repeat)
+            return;
+
+        const input = rangeInput(domEvent.target);
+
+        if (input === null || isFixed(input))
+            return;
+
+        const existing = this.repeatingKeys.get(input);
+
+        if (existing !== undefined)
+            clearRepeatTimer(existing.timer);
+
+        const state = {
+            dirty: existing?.dirty ?? false,
+            timer: scheduleRepeatTimer(() => this.flushInputKeyRepeat(input))
+        };
+        this.repeatingKeys.set(input, state);
+    }
+
+    private flushKeyRepeat(target: EventTarget | null): void {
+        const input = rangeInput(target);
+
+        if (input !== null)
+            this.flushInputKeyRepeat(input);
+    }
+
+    private flushInputKeyRepeat(input: HTMLInputElement): void {
+        const state = this.repeatingKeys.get(input);
+
+        if (state === undefined)
+            return;
+
+        this.repeatingKeys.delete(input);
+        clearRepeatTimer(state.timer);
+
+        if (state.dirty)
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+
     private refuseCancelledChange(domEvent: Event): void {
         const input = rangeInput(domEvent.target);
 
-        if (input === null || !this.cancelled.has(input))
+        if (input === null)
             return;
 
-        this.cancelled.delete(input);
-        domEvent.stopImmediatePropagation();
+        if (this.cancelled.has(input)) {
+            this.cancelled.delete(input);
+            domEvent.stopImmediatePropagation();
+            return;
+        }
+
+        const repeating = this.repeatingKeys.get(input);
+
+        if (repeating !== undefined) {
+            repeating.dirty = true;
+            domEvent.stopImmediatePropagation();
+        }
     }
 
     /** Reports a value the browser clamped away from the server's, as a move of the reader's is reported. */
@@ -463,6 +521,24 @@ export class RangeValueEngine {
 
 function rangeInput(target: EventTarget | null): HTMLInputElement | null {
     return target instanceof HTMLInputElement && target.classList.contains(SliderInputClass) ? target : null;
+}
+
+const KeyRepeatIdleMilliseconds = 160;
+
+function scheduleRepeatTimer(callback: () => void): ReturnType<typeof setTimeout> {
+    const schedule = typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout.bind(window)
+        : globalThis.setTimeout.bind(globalThis);
+
+    return schedule(callback, KeyRepeatIdleMilliseconds);
+}
+
+function clearRepeatTimer(timer: ReturnType<typeof setTimeout>): void {
+    const cancel = typeof window !== "undefined" && typeof window.clearTimeout === "function"
+        ? window.clearTimeout.bind(window)
+        : globalThis.clearTimeout.bind(globalThis);
+
+    cancel(timer);
 }
 
 function isEndInput(input: Element): boolean {

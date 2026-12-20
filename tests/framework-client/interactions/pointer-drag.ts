@@ -75,6 +75,40 @@ export class PointerDrag<TContext> {
         return this.drag !== null;
     }
 
+    /** Cancels the active gesture when `predicate` matches its handle and context (such as an ancestor turning disabled or inert). */
+    public cancelIf(predicate: (handle: HTMLElement, context: TContext) => boolean): void {
+        if (this.drag !== null && predicate(this.drag.handle, this.drag.context))
+            this.cancel();
+    }
+
+    /** Cancels the gesture in progress: invokes the engine's own `cancel`, else resets delta to zero and runs `end`. */
+    public cancel(): void {
+        if (this.drag === null)
+            return;
+
+        const { handle, context, pointerId, originPoint, second } = this.drag;
+
+        this.drag = null;
+        handle.removeAttribute(SplittingAttribute);
+
+        for (const held of second === null ? [pointerId] : [pointerId, second.pointerId]) {
+            try {
+                handle.releasePointerCapture(held);
+            }
+            catch {
+                // Never captured (a synthesized press) or already released — either way there is nothing left to let go of.
+            }
+        }
+
+        if (this.options.cancel !== undefined) {
+            this.options.cancel(handle, context);
+            return;
+        }
+
+        this.options.move(context, 0, originPoint);
+        this.options.end(handle, context);
+    }
+
     private handlePointerDown(domEvent: Event): void {
         if (!(domEvent instanceof PointerEvent) || domEvent.button !== 0 || !(domEvent.target instanceof Element))
             return;
@@ -211,28 +245,7 @@ export class PointerDrag<TContext> {
             return;
 
         domEvent.preventDefault();
-
-        const { handle, context, pointerId, originPoint, second } = this.drag;
-
-        this.drag = null;
-        handle.removeAttribute(SplittingAttribute);
-
-        for (const held of second === null ? [pointerId] : [pointerId, second.pointerId]) {
-            try {
-                handle.releasePointerCapture(held);
-            }
-            catch {
-                // Never captured (a synthesized press) or already released — either way there is nothing left to let go of.
-            }
-        }
-
-        if (this.options.cancel !== undefined) {
-            this.options.cancel(handle, context);
-            return;
-        }
-
-        this.options.move(context, 0, originPoint);
-        this.options.end(handle, context);
+        this.cancel();
     }
 }
 

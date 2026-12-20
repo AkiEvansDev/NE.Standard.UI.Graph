@@ -497,9 +497,11 @@ export type RenameItemClientEffect = TargetedClientEffect & {
     readonly key?: string;
 };
 
-/** Copies a literal, or the value the addressed component holds when the effect runs. */
+/** Copies a literal, or the value the addressed component holds when the effect runs, optionally showing a toast once copied. */
 export type CopyToClipboardClientEffect = TargetedClientEffect & {
     readonly text?: string | null;
+    readonly message?: Phrase | AuthorText;
+    readonly tone?: string | number;
 };
 
 /** Puts a literal, or the key or value of the row whose press raised it, into the addressed field at its caret. */
@@ -593,6 +595,12 @@ export type NotificationClientEffect = ClientEffect & {
     // How long it stands, which is its action's window; absent is the page's default.
     readonly durationMs?: number;
     readonly action?: NotificationActionModel;
+};
+
+/** Asks the browser for system notification permission, optionally showing a toast when permission is denied. */
+export type RequestNotificationPermissionClientEffect = ClientEffect & {
+    readonly deniedMessage?: Phrase | AuthorText;
+    readonly deniedTone?: string | number;
 };
 
 /** A notification of the system's: ShowSystemNotificationEffect. */

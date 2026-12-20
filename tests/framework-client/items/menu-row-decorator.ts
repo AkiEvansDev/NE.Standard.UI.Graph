@@ -27,7 +27,7 @@ function decorateMenuRow(context: RowDecoratorContext): void {
     // the mark for such an entry, and the refusal engine follows an address that comes or goes later.
     const acting = context.row.querySelector(`:scope > [${MenuEntryActingAttribute}]`);
 
-    if (acting !== null && !acting.hasAttribute(HrefAttribute))
+    if (acting !== null && !acting.hasAttribute(HrefAttribute) && !acting.hasAttribute("href"))
         acting.setAttribute("role", "button");
 
     if (!hasChildren(context.item))

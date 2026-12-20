@@ -322,6 +322,8 @@ test("a multiline text area in a node editor stretches to fill the growing row w
     assert.match(tallRow, /flex-direction: column;\s*align-items: stretch;\s*gap: 2px;/);
     assert.match(area, /align-self: stretch;\s*height: auto;\s*min-height: var\(--ui-graph-editor-height, 0\);/);
     assert.match(field, /flex: 1 1 auto;\s*min-height: 1\.5rem;\s*padding: 0\.25rem 0\.375rem;\s*padding-inline-end: max\(0\.375rem, var\(--ui-scroll-room-y\)\);/);
+    assert.match(rules(".ui-graph__editor--display"), /padding: 0\.25rem 0\.375rem;\s*padding-inline-end: max\(0\.375rem, var\(--ui-scroll-room-y\)\);/);
+    assert.match(rules("html[data-ui-overlay-scrollbars] .ui-graph__editor--display"), /--ui-scroll-room-y: 0px;\s*animation: ui-scroll-room-overflowing linear both;\s*animation-timeline: scroll\(self block\);/);
 });
 
 test("grid lines overscan without composited scene texture blur, nodes isolate layout/style without paint clipping, and panning avoids wildcard restyling (#309)", () => {

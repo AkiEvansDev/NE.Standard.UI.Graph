@@ -73,14 +73,15 @@ export class SidePanelFold {
         if (!folded && startsFolded(this.panel)) {
             for (const sibling of foldsByRoot.get(this.root) ?? []) {
                 if (sibling !== this)
-                    sibling.foldSibling();
+                    sibling.fold();
             }
         }
 
         return true;
     }
 
-    private foldSibling(): void {
+    /** Folds this panel when a sibling corner panel opens on a narrow viewport. */
+    public fold(): void {
         if (!this.isOpen)
             return;
 

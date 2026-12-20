@@ -588,11 +588,13 @@
     gap: @ui-space-1;
     min-height: var(--ui-graph-editor-height, 3rem);
     padding: @ui-space-1 0.375rem;
+    padding-inline-end: max(0.375rem, var(--ui-scroll-room-y));
     border: var(--ui-border-width) dashed var(--ui-color-border);
     border-radius: var(--ui-radius-input);
     corner-shape: @ui-corner-shape;
     background: var(--ui-color-background);
     overflow: auto;
+    .ui-scroll-room-y-while-overflowing();
 }
 
 .ui-graph__display-empty {

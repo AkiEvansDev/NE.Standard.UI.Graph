@@ -31,6 +31,7 @@ import type {
     NavigateBackClientEffect,
     NotificationClientEffect,
     RenameItemClientEffect,
+    RequestNotificationPermissionClientEffect,
     ScrollClientEffect,
     SystemNotificationClientEffect,
     ScrollToClientEffect,
@@ -350,12 +351,20 @@ export class EffectRegistry {
 
         // Best effort: the clipboard API wants a secure context and a focused document, so a refusal falls back to the selection command.
         this.register("CopyToClipboard", context => {
+            const effect = context.effect as CopyToClipboardClientEffect;
             const text = resolveClipboardText(context, this.valueReaders);
+            const message = "message" in effect && (isPhrase(effect.message) || isAuthorText(effect.message)) ? effect.message : undefined;
+            const tone = "tone" in effect ? effect.tone : undefined;
 
             if (text === null)
                 return;
 
-            void copyText(text).catch(error => logWarn("copy to clipboard failed.", error));
+            void copyText(text)
+                .then(() => {
+                    if (message !== undefined)
+                        this.notifications?.show({ message, tone });
+                })
+                .catch(error => logWarn("copy to clipboard failed.", error));
         });
 
         this.register("InsertText", context => {
@@ -483,14 +492,23 @@ export class EffectRegistry {
             });
         });
 
-        this.register("RequestNotificationPermission", () => {
+        this.register("RequestNotificationPermission", context => {
+            const effect = context.effect as RequestNotificationPermissionClientEffect;
+            const deniedMessage = "deniedMessage" in effect && (isPhrase(effect.deniedMessage) || isAuthorText(effect.deniedMessage)) ? effect.deniedMessage : undefined;
+            const deniedTone = "deniedTone" in effect ? effect.deniedTone : undefined;
+
             // A browser without notifications has nothing to ask: the page already reports them unsupported.
             if (browserNotificationPermission() === undefined)
                 return;
 
             // Asked here, in the press the effect runs in: a browser shows no prompt raised outside the reader's own gesture.
             Notification.requestPermission()
-                .then(() => this.clientStateChanged?.())
+                .then(permission => {
+                    this.clientStateChanged?.();
+
+                    if (permission === "denied" && deniedMessage !== undefined)
+                        this.notifications?.show({ message: deniedMessage, tone: deniedTone ?? "Warning" });
+                })
                 .catch((error: unknown) => logWarn("asking for the notification permission failed.", error));
         });
 
@@ -514,6 +532,21 @@ export class EffectRegistry {
 
         // Development only: what the server dropped or refused for the author's mistake.
         this.register("DevelopmentReport", context => writeDevelopmentReport(context.effect));
+    }
+
+    /** Copies the live value or shown text of `element` (`ICopyableInputComponent`), showing the localized "Copied." toast when `showNotification` is true. */
+    public copyElement(element: Element, showNotification = true): void {
+        const text = readElementClipboardText(element, this.valueReaders, element);
+
+        if (text === null)
+            return;
+
+        void copyText(text)
+            .then(() => {
+                if (showNotification)
+                    this.notifications?.show({ message: { key: "ui.notification.copied" }, tone: "Info" });
+            })
+            .catch(error => logWarn("copy to clipboard failed.", error));
     }
 
     /** Leaves for a local address through the leave guard where one is wired, else at once. */
@@ -755,18 +788,22 @@ function resolveClipboardText(context: EffectContext, valueReaders: ValueReaderR
     if (element === null)
         return null;
 
+    return readElementClipboardText(element, valueReaders, context.effect);
+}
+
+function readElementClipboardText(element: Element, valueReaders: ValueReaderRegistry | undefined, subject: unknown): string | null {
     // A component that holds no value — a text, a message's paragraph in a row — gives the words it shows, as a selection would.
     if (resolveValueHolder(element) === null) {
         const shown = shownText(element);
 
         if (shown.length === 0)
-            logWarn("copy to clipboard effect target holds no value and shows no words.", context.effect);
+            logWarn("copy to clipboard effect target holds no value and shows no words.", subject);
 
         return shown.length === 0 ? null : shown;
     }
 
     if (valueReaders === undefined) {
-        logWarn("copy to clipboard effect names a component but no value reader is wired up.", context.effect);
+        logWarn("copy to clipboard effect names a component but no value reader is wired up.", subject);
         return null;
     }
 

@@ -77,7 +77,7 @@ public abstract class NodesDemoView : UIViewBase
     private static FlyoutComponent CreateCodeFlyout(string expression)
     {
         var view = FormatSource(expression);
-        var rows = Math.Clamp(CountLines(view) + 1, 3, 24);
+        var rows = Math.Clamp(CountLines(view), 3, 24);
 
         return new FlyoutComponent()
             .SetPopupPlacement(UIPopupPlacement.BottomEnd)
@@ -195,18 +195,10 @@ public abstract class NodesDemoView : UIViewBase
             .SetLanguage(UICodeLanguages.CSharp)
             .SetValue(source)
             .SetIsReadOnly(true)
+            .SetCopyable()
             .SetStatusBar(false)
             .SetSearch(false)
             .SetCompletions(false)
-            // A literal rather than the field's value: the text is fixed, and a literal needs no id unique across the page.
-            .SetHeaderAction(new ButtonComponent()
-                .SetVariant(UIButtonVariant.Ghost)
-                .SetSize(UISize.Small)
-                .SetIcon(MaterialIcons.Outlined(CopyIcon))
-                .SetTooltip("nodes.copy")
-                .InteractOn(EventNames.Click, CopyToClipboardEffect.Literal(source))
-            )
-            // One row over the text's own: a long line brings a horizontal scrollbar, which would cover the last one.
             .SetRows(rows)
             .SetPlacement(1, 1, 24, 1);
 

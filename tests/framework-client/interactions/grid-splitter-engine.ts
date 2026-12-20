@@ -123,6 +123,7 @@ export class GridSplitterEngine {
 
     // A bar with a share the page did not show yet, and what stops watching its box.
     private readonly waiting = new WeakMap<HTMLElement, () => void>();
+    private readonly pendingKeyWrites = new Map<HTMLElement, { context: SplitContext; timer: ReturnType<typeof setTimeout> }>();
 
     public constructor(options: GridSplitterEngineOptions = {}) {
         this.root = options.root ?? document;
@@ -148,6 +149,8 @@ export class GridSplitterEngine {
         });
 
         listen(this.root, "keydown", domEvent => this.handleKeyDown(domEvent as KeyboardEvent), true);
+        listen(this.root, "keyup", domEvent => this.flushRepeatedWriteBack(domEvent.target), true);
+        listen(this.root, "focusout", domEvent => this.flushRepeatedWriteBack(domEvent.target), true);
         listen(this.root, "dblclick", domEvent => this.handleDoubleClick(domEvent), true);
 
         this.prepareEach(this.root.querySelectorAll<HTMLElement>(`.${GridSplitterClass}`));
@@ -436,8 +439,46 @@ export class GridSplitterEngine {
         if (this.apply(context, delta)) {
             this.remember(context);
             this.reportPosition(splitter);
-            this.writeBack(splitter, context);
+
+            if (domEvent.repeat)
+                this.deferRepeatedWriteBack(splitter, context);
+            else
+                this.writeBack(splitter, context);
         }
+    }
+
+    private deferRepeatedWriteBack(splitter: HTMLElement, context: SplitContext): void {
+        const existing = this.pendingKeyWrites.get(splitter);
+
+        if (existing !== undefined)
+            clearSplitterRepeatTimer(existing.timer);
+
+        const timer = scheduleSplitterRepeatTimer(() => {
+            const pending = this.pendingKeyWrites.get(splitter);
+
+            if (pending !== undefined) {
+                this.pendingKeyWrites.delete(splitter);
+                this.writeBack(splitter, pending.context);
+            }
+        });
+
+        this.pendingKeyWrites.set(splitter, { context, timer });
+    }
+
+    private flushRepeatedWriteBack(target: EventTarget | null): void {
+        const splitter = target instanceof Element ? target.closest<HTMLElement>(`.${GridSplitterClass}`) : null;
+
+        if (splitter === null)
+            return;
+
+        const pending = this.pendingKeyWrites.get(splitter);
+
+        if (pending === undefined)
+            return;
+
+        this.pendingKeyWrites.delete(splitter);
+        clearSplitterRepeatTimer(pending.timer);
+        this.writeBack(splitter, pending.context);
     }
 
     /**
@@ -478,6 +519,13 @@ export class GridSplitterEngine {
 
     /** A bound bar tells the controller the share it now stands at, as laid out; one that did not move tells nothing. */
     private writeBack(splitter: HTMLElement, context: SplitContext): void {
+        const pending = this.pendingKeyWrites.get(splitter);
+
+        if (pending !== undefined) {
+            this.pendingKeyWrites.delete(splitter);
+            clearSplitterRepeatTimer(pending.timer);
+        }
+
         if (!splitter.hasAttribute(BindPositionAttribute))
             return;
 
@@ -743,6 +791,24 @@ function readTrackIndex(splitter: HTMLElement, axis: SplitAxis): number | null {
     const line = Number(getComputedStyle(splitter)[axis.lineStart]);
 
     return Number.isInteger(line) && line >= 1 ? line - 1 : null;
+}
+
+const KeyRepeatIdleMilliseconds = 160;
+
+function scheduleSplitterRepeatTimer(callback: () => void): ReturnType<typeof setTimeout> {
+    const schedule = typeof window !== "undefined" && typeof window.setTimeout === "function"
+        ? window.setTimeout.bind(window)
+        : globalThis.setTimeout.bind(globalThis);
+
+    return schedule(callback, KeyRepeatIdleMilliseconds);
+}
+
+function clearSplitterRepeatTimer(timer: ReturnType<typeof setTimeout>): void {
+    const cancel = typeof window !== "undefined" && typeof window.clearTimeout === "function"
+        ? window.clearTimeout.bind(window)
+        : globalThis.clearTimeout.bind(globalThis);
+
+    cancel(timer);
 }
 
 function ownSplitters(container: HTMLElement, axis: SplitAxis, tier: ResponsiveTier = currentResponsiveTier()): HTMLElement[] {

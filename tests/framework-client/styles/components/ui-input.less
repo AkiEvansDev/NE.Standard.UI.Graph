@@ -43,6 +43,15 @@
     }
 }
 
+.ui-input__copy {
+    aspect-ratio: 1;
+    .ui-glyph-host();
+
+    &::before {
+        .ui-glyph(@ui-glyph-copy; @ui-glyph-sm);
+    }
+}
+
 .ui-input__header-divider {
     display: block;
     flex: 0 0 auto;
@@ -103,7 +112,6 @@
     .ui-input__header-action,
     .ui-input__header-action > .ui-stack-panel.ui-orientation--horizontal {
         @ui-header-action-pad: ~"max(0px, calc(0.0625rem - var(--ui-border-width, 1px)))";
-        --ui-header-action-glyph: @ui-glyph-sm;
 
         > .ui-button,
         > .ui-flyout > .ui-flyout__anchor > .ui-button {

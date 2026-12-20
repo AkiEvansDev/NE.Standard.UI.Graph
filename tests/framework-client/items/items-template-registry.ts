@@ -1,5 +1,5 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
-import { ComponentSelector, EmptyTemplateAttribute, GroupTemplateAttribute, TemplateAttribute } from "../addressing/dom-attributes.ts";
+import { CollectionSinkAttribute, ComponentSelector, EmptyTemplateAttribute, GroupTemplateAttribute, TemplateAttribute } from "../addressing/dom-attributes.ts";
 import { isDeferredSurfaceTemplate } from "../addressing/deferred-surface.ts";
 import { readComponentId } from "../addressing/dom-registry.ts";
 import type { DomRegistry } from "../addressing/dom-registry.ts";
@@ -9,9 +9,12 @@ const DefaultTemplateKey = "default";
 
 type IndexedTemplates = {
     readonly templateComponentIds: Set<number>;
+    readonly templateSinkIds: Set<number>;
     readonly templateOwnersById: Map<number, Element>;
     readonly submenuParentByChildId: Map<number, number>;
     readonly submenuChildByParentId: Map<number, number>;
+    readonly rowScopesByComponentId: Map<number, readonly number[]>;
+    readonly hasDeferredInItemTemplates: boolean;
 };
 
 export class ItemsTemplateRegistry {
@@ -48,6 +51,21 @@ export class ItemsTemplateRegistry {
     /** Whether a component is declared inside an item template — nested templates included — and so lives in rows. */
     public isTemplateComponent(componentId: number): boolean {
         return this.ensureIndexed().templateComponentIds.has(componentId);
+    }
+
+    /** Whether a collection-sink component is declared inside an item template and therefore shares root-scoped sink updates across future rows. */
+    public isTemplateSink(componentId: number): boolean {
+        return this.ensureIndexed().templateSinkIds.has(componentId);
+    }
+
+    /** Whether `componentId` stands inside `itemsViewComponentId`'s item template (directly or through nested templates). */
+    public standsInRowsOf(componentId: number, itemsViewComponentId: number): boolean {
+        return this.ensureIndexed().rowScopesByComponentId.get(componentId)?.includes(itemsViewComponentId) === true;
+    }
+
+    /** Whether any item template on the page contains a deferred surface `<template>` (such as a per-row flyout or tab strip). */
+    public hasDeferredSurfaceInRows(): boolean {
+        return this.ensureIndexed().hasDeferredInItemTemplates;
     }
 
     /** The parent `MenuComponent` whose `Submenu` variant declares `submenuComponentId`, or undefined for any other component. */
@@ -100,23 +118,37 @@ function ownTemplate(root: Element, attribute: string, value: string | null): HT
 
 function indexTemplates(root: ParentNode): IndexedTemplates {
     const templateComponentIds = new Set<number>();
+    const templateSinkIds = new Set<number>();
     const templateOwnersById = new Map<number, Element>();
     const submenuParentByChildId = new Map<number, number>();
     const submenuChildByParentId = new Map<number, number>();
+    const rowScopesByComponentId = new Map<number, readonly number[]>();
+    let hasDeferredInItemTemplates = false;
 
-    const walk = (subtree: ParentNode, insideItemTemplate: boolean): void => {
+    const walk = (subtree: ParentNode, insideItemTemplate: boolean, scopes: readonly number[]): void => {
         if (insideItemTemplate) {
             for (const element of subtree.querySelectorAll(ComponentSelector)) {
                 const componentId = readComponentId(element);
 
-                if (componentId > 0)
+                if (componentId > 0) {
                     templateComponentIds.add(componentId);
+
+                    if (element.hasAttribute(CollectionSinkAttribute))
+                        templateSinkIds.add(componentId);
+
+                    if (scopes.length > 0 && !rowScopesByComponentId.has(componentId))
+                        rowScopesByComponentId.set(componentId, scopes);
+                }
             }
         }
 
         for (const template of subtree.querySelectorAll<HTMLTemplateElement>("template")) {
             const owner = template.parentElement;
             const ownerId = owner === null ? 0 : readComponentId(owner);
+            const isDeferred = isDeferredSurfaceTemplate(template);
+
+            if (insideItemTemplate && isDeferred)
+                hasDeferredInItemTemplates = true;
 
             if (owner !== null && ownerId > 0 && !templateOwnersById.has(ownerId))
                 templateOwnersById.set(ownerId, owner);
@@ -131,12 +163,17 @@ function indexTemplates(root: ParentNode): IndexedTemplates {
                 }
             }
 
-            if (template.content !== undefined && "querySelectorAll" in template.content)
-                walk(template.content, insideItemTemplate || !isDeferredSurfaceTemplate(template));
+            if (template.content !== undefined && "querySelectorAll" in template.content) {
+                const nextScopes = !isDeferred && ownerId > 0 && !scopes.includes(ownerId)
+                    ? [...scopes, ownerId]
+                    : scopes;
+
+                walk(template.content, insideItemTemplate || !isDeferred, nextScopes);
+            }
         }
     };
 
-    walk(root, false);
+    walk(root, false, []);
 
-    return { templateComponentIds, templateOwnersById, submenuParentByChildId, submenuChildByParentId };
+    return { templateComponentIds, templateSinkIds, templateOwnersById, submenuParentByChildId, submenuChildByParentId, rowScopesByComponentId, hasDeferredInItemTemplates };
 }

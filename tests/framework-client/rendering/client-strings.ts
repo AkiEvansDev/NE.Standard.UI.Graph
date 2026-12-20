@@ -34,6 +34,8 @@ export type ClientStringKey =
     | "ui.picker.letter.minute"
     | "ui.picker.letter.second"
     | "ui.notification.open"
+    | "ui.notification.copied"
+    | "ui.action.copy"
     | "ui.file.uploading"
     | "ui.file.count"
     | "ui.file.failed"
@@ -137,6 +139,9 @@ export class ClientWords implements WordLookup {
     private complete = true;
     private report = false;
     private tableLoaded = false;
+    private loadedHref: string | null = null;
+    private inFlightHref: string | null = null;
+    private inFlightLoad: Promise<boolean> | null = null;
     private wordsRevision = 0;
 
     // A bare host or a test page carries no strings block, so a key missing there is a debug note, not a warning.
@@ -215,6 +220,10 @@ export class ClientWords implements WordLookup {
 
         this.hasStringsBlock = true;
 
+        // Once a versioned full table is already loaded (for example across soft navigation in the same language), its superset stands.
+        if (this.tableLoaded && this.loadedHref !== null)
+            return;
+
         try {
             for (const [key, value] of Object.entries(JSON.parse(text) as Record<string, unknown>)) {
                 if (typeof value === "string")
@@ -255,6 +264,7 @@ export class ClientWords implements WordLookup {
         this.complete = table.complete !== false;
         this.report = table.report === true;
         this.tableLoaded = true;
+        this.loadedHref = null;
         this.wordsRevision++;
         this.missing.clear();
         this.pending.clear();
@@ -278,30 +288,67 @@ export class ClientWords implements WordLookup {
             this.asker = null;
     }
 
+    /** Whether the current table already holds the immutable versioned words asset at `href`. */
+    public holdsTable(href: string): boolean {
+        return this.tableLoaded && this.loadedHref === href && isVersionedWordsHref(href);
+    }
+
     /** Fetches a language's table and takes it; answers whether it did. Unversioned, it revalidates by ETag: a held table costs a 304. */
     public async loadTableAsync(href: string, fetchTable: typeof fetch = fetch): Promise<boolean> {
+        const versioned = fetchTable === fetch && isVersionedWordsHref(href);
+
+        if (versioned && this.loadedHref === href && this.tableLoaded)
+            return true;
+
+        if (versioned && this.inFlightHref === href && this.inFlightLoad !== null)
+            return await this.inFlightLoad;
+
         const switchNumber = this.switches;
+        const loadTask = (async (): Promise<boolean> => {
+            try {
+                const requestInit: RequestInit = fetchTable === fetch
+                    ? { mode: "cors", credentials: "include" }
+                    : { credentials: "same-origin" };
+                const response = await fetchTable(href, requestInit);
+
+                if (!response.ok)
+                    throw new Error(`the words answered ${response.status}.`);
+
+                const table = await response.json() as WordsTable;
+
+                if (typeof table?.language !== "string" || typeof table.words !== "object" || table.words === null)
+                    throw new Error("the words are not a table.");
+
+                if (switchNumber !== this.switches)
+                    return false;
+
+                this.useTable(table);
+
+                if (versioned)
+                    this.loadedHref = href;
+
+                return true;
+            }
+            catch (error) {
+                logWarn("the page's words could not be fetched; the page keeps the words it has.", { href, error });
+                return false;
+            }
+        })();
+
+        if (!versioned)
+            return await loadTask;
+
+        this.inFlightHref = href;
+        this.inFlightLoad = loadTask;
 
         try {
-            const response = await fetchTable(href, { credentials: "same-origin" });
-
-            if (!response.ok)
-                throw new Error(`the words answered ${response.status}.`);
-
-            const table = await response.json() as WordsTable;
-
-            if (typeof table?.language !== "string" || typeof table.words !== "object" || table.words === null)
-                throw new Error("the words are not a table.");
-
-            if (switchNumber !== this.switches)
-                return false;
-
-            this.useTable(table);
-            return true;
+            return await loadTask;
         }
-        catch (error) {
-            logWarn("the page's words could not be fetched; the page keeps the words it has.", { href, error });
-            return false;
+        finally {
+            if (this.inFlightLoad === loadTask) {
+                this.inFlightHref = null;
+                this.inFlightLoad = null;
+            }
         }
     }
 
@@ -750,4 +797,8 @@ export function shownValue(value: unknown, isTranslatable: () => boolean): unkno
 
     // `isTranslatable` is asked last: it is a lookup of its own.
     return clientStrings.resolve(plain, typeof plain === "string" && plain.length > 0 && isTranslatable());
+}
+
+function isVersionedWordsHref(href: string): boolean {
+    return href.includes("?v=") || href.includes("&v=");
 }

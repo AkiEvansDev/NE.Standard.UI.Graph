@@ -29,6 +29,18 @@
     .ui-field-clear();
 }
 
+.ui-text-input__copy {
+    .ui-field-adornment();
+
+    &::before {
+        .ui-glyph(@ui-glyph-copy; @ui-glyph-sm);
+    }
+
+    &:focus-visible {
+        .ui-keyboard-frame();
+    }
+}
+
 // The author's buttons, sized like the adornments, and the leading group (`--leading`).
 .ui-text-input__action {
     .ui-field-actions-box();

@@ -80,19 +80,25 @@ export class CanvasDrag {
      */
     public beginResize(element: HTMLElement, grip: HTMLElement, scene: Point): Drag {
         const groupId = element.getAttribute(GroupAttribute);
+        const id = groupId ?? element.getAttribute(NodeAttribute)!;
+        const prior = groupId === null ? this.itemsById().get(id) : this.findGroup(id);
 
         grip.setAttribute(ResizingAttribute, "");
 
         return {
             kind: "resize",
             of: groupId === null ? "node" : "group",
-            id: groupId ?? element.getAttribute(NodeAttribute)!,
+            id,
             grip,
             startX: scene.x,
             startY: scene.y,
             moved: false,
             width: element.offsetWidth,
             height: element.offsetHeight,
+            priorWidth: prior?.width,
+            priorHeight: prior?.height,
+            inlineWidth: element.style.getPropertyValue("--ui-graph-node-w"),
+            inlineHeight: element.style.getPropertyValue("--ui-graph-node-h"),
             least: groupId === null ? NodeLeast : this.groupLeast(element)
         };
     }
@@ -178,6 +184,38 @@ export class CanvasDrag {
             this.resizeNode(drag.id, width, height);
         else
             this.resizeGroup(drag.id, width, height);
+    }
+
+    /** Restores a node's or group's pre-drag dimensions and inline CSS properties when an in-flight resize is cancelled. */
+    public cancelResize(drag: Extract<Drag, { kind: "resize" }>): void {
+        if (drag.of === "group") {
+            this.resizeGroup(drag.id, drag.priorWidth ?? drag.width, drag.priorHeight ?? drag.height);
+            return;
+        }
+
+        const node = this.itemsById().get(drag.id);
+        const element = this.host.nodeElements.get(drag.id);
+
+        if (element !== undefined) {
+            if (drag.inlineWidth.length > 0)
+                element.style.setProperty("--ui-graph-node-w", drag.inlineWidth);
+            else
+                element.style.removeProperty("--ui-graph-node-w");
+
+            if (drag.inlineHeight.length > 0)
+                element.style.setProperty("--ui-graph-node-h", drag.inlineHeight);
+            else
+                element.style.removeProperty("--ui-graph-node-h");
+        }
+
+        if (node !== undefined) {
+            node.width = drag.priorWidth;
+            node.height = drag.priorHeight;
+            this.host.kind?.().nodeResized?.(node.id);
+        }
+
+        this.host.drawEdges();
+        this.host.drawMinimap();
     }
 
     /** The size asked for, then the size it actually came to: the kind's least width and the contents' height have the last word. */

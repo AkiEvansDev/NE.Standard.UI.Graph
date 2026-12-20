@@ -1,14 +1,17 @@
-import { cssAttributeValue, RootAttribute } from "../addressing/dom-attributes";
+import { cssAttributeValue, HydrationAttribute, RootAttribute } from "../addressing/dom-attributes";
 import { EntryKey, readEntry } from "../effects/address-history";
 import { logElapsed, logWarn } from "../metadata/logger";
+import { clientStrings } from "../rendering/client-strings";
 import { pageSessionKey } from "../state/session-key";
 import type { SoftNavigationMode, WebUIRuntimeOptions } from "./runtime-options";
 import { contentRegion, showFromStart } from "./runtime-words";
-import { loadWebUIMetadataAsync } from "./metadata-reader";
+import { loadWebUIMetadataAsync, prefetchWebUIMetadataBaseline } from "./metadata-reader";
 import {
-    captureSideScroll, ClientWindowHeader, collectInitialModules, isSoftNavigableUrl, restoreSideScroll,
-    SessionIssuedHeader, SoftNavigationHeader, swapDocumentBody, syncDocumentHeadAsync, tryParseUrl
+    captureSideScroll, ClientWindowHeader, collectInitialModules, discardSoftNavigationPrefetch, isSoftNavigableUrl,
+    MetadataHeader, ModulesHeader, prefetchSoftNavigationAssets, restoreSideScroll, SessionIssuedHeader,
+    SoftNavigationHeader, StylesHeader, swapDocumentBody, syncDocumentHeadAsync, tryParseUrl
 } from "./soft-navigation-dom";
+import type { SoftNavigationAssetPrefetch } from "./soft-navigation-dom";
 import { WebUIRuntime } from "./web-ui-runtime";
 
 /** Starts the browser runtime and coordinates cross-route soft navigation over one persistent SignalR connection. */
@@ -52,6 +55,7 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
     ): Promise<void> => {
         const started = performance.now();
         const leaving = currentRuntime;
+        let prefetchedAssets: SoftNavigationAssetPrefetch | undefined;
 
         if (leaving === null)
             return;
@@ -87,22 +91,45 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
                 return;
             }
 
+            const importModule = (href: string): Promise<unknown> => import(/* @vite-ignore */ href);
+            const metadataHint = response.headers.get(MetadataHeader);
+
+            if (metadataHint !== null && metadataHint.length > 0)
+                prefetchWebUIMetadataBaseline(metadataHint, controller.signal);
+
+            prefetchedAssets = prefetchSoftNavigationAssets(
+                document,
+                response.headers.get(StylesHeader),
+                response.headers.get(ModulesHeader),
+                loadedModules,
+                importModule
+            );
+
             const html = await response.text();
 
-            if (controller.signal.aborted || sequence !== activeSequence)
+            if (controller.signal.aborted || sequence !== activeSequence) {
+                discardSoftNavigationPrefetch(prefetchedAssets);
                 return;
+            }
 
             const nextDoc = new DOMParser().parseFromString(html, "text/html");
 
             if (nextDoc.querySelector(`form[${RootAttribute}]`) === null) {
+                discardSoftNavigationPrefetch(prefetchedAssets);
                 fallbackLoad(target.href);
                 return;
             }
 
+            const nextWordsHref = readWordsHrefHint(nextDoc);
+
+            if (nextWordsHref !== null && !clientStrings.holdsTable(nextWordsHref))
+                void clientStrings.loadTableAsync(nextWordsHref);
+
             const [headReady, nextMetadata] = await Promise.all([
-                syncDocumentHeadAsync(document, nextDoc, loadedModules, href => import(/* @vite-ignore */ href)),
+                syncDocumentHeadAsync(document, nextDoc, loadedModules, importModule, prefetchedAssets),
                 loadWebUIMetadataAsync(nextDoc, controller.signal)
             ]);
+            prefetchedAssets = undefined;
 
             if (controller.signal.aborted || sequence !== activeSequence)
                 return;
@@ -152,6 +179,8 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
                 restoreSideScroll(document, savedScroll);
         }
         catch (error) {
+            discardSoftNavigationPrefetch(prefetchedAssets);
+
             if (controller.signal.aborted || sequence !== activeSequence)
                 return;
 
@@ -167,7 +196,13 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
     };
 
     const initialStarted = performance.now();
-    const initialMetadata = options.metadata ?? await loadWebUIMetadataAsync(options.root ?? document);
+    const initialRoot = options.root ?? document;
+    const initialWordsHref = readWordsHrefHint(initialRoot);
+
+    if (initialWordsHref !== null && !clientStrings.holdsTable(initialWordsHref))
+        void clientStrings.loadTableAsync(initialWordsHref);
+
+    const initialMetadata = options.metadata ?? await loadWebUIMetadataAsync(initialRoot);
     const initial = new WebUIRuntime({ ...options, metadata: initialMetadata, softNavigate });
     currentRuntime = initial;
     logElapsed("runtime built", initialStarted);
@@ -175,6 +210,22 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
     await initial.startAsync();
 
     return initial;
+}
+
+function readWordsHrefHint(root: ParentNode): string | null {
+    const script = root.querySelector<HTMLScriptElement>(`script[type='application/json'][${HydrationAttribute}]`);
+    const text = script?.textContent?.trim() ?? "";
+
+    if (text.length === 0)
+        return null;
+
+    try {
+        const parsed = JSON.parse(text) as { readonly words?: { readonly href?: unknown } | null } | null;
+        return typeof parsed?.words?.href === "string" && parsed.words.href.length > 0 ? parsed.words.href : null;
+    }
+    catch {
+        return null;
+    }
 }
 
 function scrollTargetIntoView(hash: string): void {

@@ -3,6 +3,7 @@
 import { MenuItemClass, MenuRootClass as ListClass, SplitButtonClass, SplitButtonMainClass, SplitButtonMenuClass, SplitButtonOpenClass, SplitButtonToggleClass, SplitMenuLaterAttribute, SplitModeAttribute, SplitPlacementAttribute } from "../addressing/dom-attributes.ts";
 import { isAnchoredPopupPlacement } from "./anchored-popup.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
+import { isInert } from "./interactive-state.ts";
 import { isPlainKey } from "./keyboard-shortcut.ts";
 import { choosesMenuEntry, menuWalk } from "./menu-group-engine.ts";
 import { OwnedPopups } from "./owned-popup.ts";
@@ -164,7 +165,7 @@ function resolveOpener(target: EventTarget | null): HTMLElement | null {
     const part = target.closest<HTMLElement>(`.${SplitButtonToggleClass}, .${SplitButtonMainClass}`);
     const button = part?.closest<HTMLElement>(`.${SplitButtonClass}`) ?? null;
 
-    if (part === null || button === null)
+    if (part === null || button === null || isInert(part) || isInert(button))
         return null;
 
     if (part.classList.contains(SplitButtonMainClass) && button.getAttribute(SplitModeAttribute) !== "menu")

@@ -267,7 +267,7 @@ public sealed class UINodeFiles
         if (string.IsNullOrWhiteSpace(folder))
             throw new UINodeFailureException("No path.");
 
-        if (string.IsNullOrWhiteSpace(name) || name.IndexOfAny(InvalidFileNameChars) >= 0 || name.Contains(':', StringComparison.Ordinal) || name is "." or "..")
+        if (!IsValidFileName(name))
             throw new UINodeFailureException($"'{name}' is not a file name.");
 
         if (bytes.Length > MaxWriteBytes)
@@ -275,6 +275,10 @@ public sealed class UINodeFiles
 
         var path = Path.Join(folder, name);
         var full = Resolve(path, UINodeFileAccess.Write);
+        var resolvedFolder = RealPath(Path.GetFullPath(folder, string.IsNullOrEmpty(BasePath) ? Directory.GetCurrentDirectory() : BasePath));
+
+        if (!IsInside(full, resolvedFolder) || string.Equals(Path.TrimEndingDirectorySeparator(full), Path.TrimEndingDirectorySeparator(resolvedFolder), NameComparison))
+            throw new UINodeFailureException($"'{name}' is not a file name.");
 
         _ = Directory.CreateDirectory(Path.GetDirectoryName(full)!);
 
@@ -288,6 +292,39 @@ public sealed class UINodeFiles
 
         return path;
     }
+
+    private static bool IsValidFileName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name[^1] is '.' or ' ')
+            return false;
+
+        for (var i = 0; i < name.Length; i++)
+        {
+            var ch = name[i];
+
+            if (ch is < ' ' or '/' or '\\' or ':')
+                return false;
+        }
+
+        if (name.IndexOfAny(InvalidFileNameChars) >= 0)
+            return false;
+
+        var dot = name.IndexOf('.', StringComparison.Ordinal);
+        ReadOnlySpan<char> stem = (dot >= 0 ? name.AsSpan(0, dot) : name.AsSpan()).TrimEnd(' ');
+
+        return !IsReservedDeviceName(stem);
+    }
+
+    private static bool IsReservedDeviceName(ReadOnlySpan<char> stem)
+        => stem.Equals("CON", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("CONIN$", StringComparison.OrdinalIgnoreCase)
+            || stem.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase)
+            || (stem.Length == 4
+                && (stem[..3].Equals("COM", StringComparison.OrdinalIgnoreCase) || stem[..3].Equals("LPT", StringComparison.OrdinalIgnoreCase))
+                && stem[3] is (>= '0' and <= '9') or '\u00B9' or '\u00B2' or '\u00B3');
 }
 
 /// <summary>

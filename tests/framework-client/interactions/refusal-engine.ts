@@ -2,7 +2,7 @@
 // tooltip, the keyboard, a screen reader) with its children inert; a read-only input's own change is refused here rather than by
 // `disabled`, which takes the focus with it; a disabled link has no `href`, so not even the browser's menu opens it.
 
-import { DisabledClass, HrefAttribute, LoadingClass, MenuEntryActingAttribute, ReadOnlyClass } from "../addressing/dom-attributes.ts";
+import { ComponentIdAttribute, DisabledClass, HrefAttribute, LoadingClass, MenuEntryActingAttribute, ReadOnlyClass } from "../addressing/dom-attributes.ts";
 import { isSafeLink } from "../rendering/url-safety.ts";
 import { listen, trackObserver } from "../runtime/cleanup-scope.ts";
 import { isInert, isReadOnly } from "./interactive-state.ts";
@@ -123,21 +123,29 @@ function syncLinks(elements: Iterable<Element>): void {
  * taken away, or one no link may go to, takes the `href` with it.
  */
 function syncLink(element: Element, hadAddress = false): void {
-    const address = element.getAttribute(HrefAttribute);
+    let address = element.getAttribute(HrefAttribute);
+    const isComponentLink = element.hasAttribute(ComponentIdAttribute) || element.hasAttribute(MenuEntryActingAttribute);
+    const liveHref = address === null && !hadAddress && isComponentLink ? element.getAttribute("href") : null;
 
     // A page-standing menu entry's role follows its row's address: a button while it holds none (the server writes one for a static
     // entry, a row stamped with none takes one as it is built), the anchor's link while it does. A blocked state turns away only the
     // live `href`, not the address, so the role stands.
     if (element.hasAttribute(MenuEntryActingAttribute)) {
-        if (address === null)
+        if (address === null && liveHref === null)
             element.setAttribute("role", "button");
         else
             element.removeAttribute("role");
     }
 
-    // An anchor that never had an address of its own keeps its `href`: inline markup's links are written once, as they stand.
-    if (address === null && !hadAddress)
-        return;
+    // An anchor that never had an address of its own keeps its `href`: inline markup's links are written once, as they stand;
+    // a static component link omits `data-ui-href` until a blocked state stashes `href` aside.
+    if (address === null && !hadAddress) {
+        if (liveHref === null || !element.matches(BlockedSelector))
+            return;
+
+        element.setAttribute(HrefAttribute, liveHref);
+        address = liveHref;
+    }
 
     // Its own state alone: a link inside a disabled component is inert there already, and gets its `href` back with no record of its own.
     if (element.matches(BlockedSelector)) {

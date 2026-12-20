@@ -1403,6 +1403,10 @@ export const FieldExpandableAttribute = "data-ui-field-expandable";
 
 export const FieldExpandAttribute = "data-ui-field-expand";
 
+export const FieldCopyAttribute = "data-ui-field-copy";
+
+export const FieldCopySilentAttribute = "data-ui-field-copy-silent";
+
 export const FieldExpandAttrsAttribute = "data-ui-field-expand-attrs";
 
 export const FieldExpandAppearanceAttribute = "data-ui-field-expand-appearance";

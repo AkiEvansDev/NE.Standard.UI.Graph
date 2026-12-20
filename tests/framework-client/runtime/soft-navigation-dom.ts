@@ -11,6 +11,16 @@ import { isLocalRoute } from "../rendering/url-safety.ts";
 export const SoftNavigationHeader = "X-NE-Navigation";
 export const ClientWindowHeader = "X-NE-Window";
 export const SessionIssuedHeader = "X-NE-Session-Issued";
+export const MetadataHeader = "X-NE-Metadata";
+export const StylesHeader = "X-NE-Styles";
+export const ModulesHeader = "X-NE-Modules";
+
+export type SoftNavigationAssetPrefetch = {
+    readonly conflict: boolean;
+    readonly stylesheets: ReadonlyMap<string, Promise<void>>;
+    readonly modules: ReadonlyMap<string, Promise<void>>;
+    readonly appendedLinks: HTMLLinkElement[];
+};
 
 const StylesheetLoadTimeoutMilliseconds = 3000;
 const NotificationWidthPrefix = ":root{--ui-notification-width:";
@@ -168,6 +178,83 @@ function resolveDescendant(host: HTMLElement, path: string): HTMLElement | null 
 }
 
 /**
+ * Starts loading add-on stylesheets and module scripts advertised on soft-navigation response headers so they transfer in parallel
+ * with the HTML body stream; `syncDocumentHeadAsync` awaits and reconciles the started loads once the HTML document is parsed.
+ */
+export function prefetchSoftNavigationAssets(
+    currentDoc: Document,
+    stylesHeader: string | null,
+    modulesHeader: string | null,
+    loadedModules: Set<string>,
+    importModule: (href: string) => Promise<unknown>
+): SoftNavigationAssetPrefetch {
+    const stylesheets = new Map<string, Promise<void>>();
+    const modules = new Map<string, Promise<void>>();
+    const appendedLinks: HTMLLinkElement[] = [];
+    const styleHrefs = splitHeaderAssetList(stylesHeader);
+    const moduleHrefs = splitHeaderAssetList(modulesHeader);
+
+    if (styleHrefs.length === 0 && moduleHrefs.length === 0)
+        return { conflict: false, stylesheets, modules, appendedLinks };
+
+    const origin = currentDoc.location.origin;
+    const existingVersions = collectAssetVersions(currentDoc, origin);
+
+    for (const raw of [...styleHrefs, ...moduleHrefs]) {
+        const resolved = tryParseUrl(raw, origin);
+
+        if (resolved === null)
+            continue;
+
+        const existingSearch = existingVersions.get(resolved.pathname);
+
+        if (existingSearch !== undefined && existingSearch !== resolved.search)
+            return { conflict: true, stylesheets, modules, appendedLinks };
+    }
+
+    for (const href of styleHrefs) {
+        const resolved = tryParseUrl(href, origin);
+
+        if (resolved === null || existingVersions.has(resolved.pathname) || stylesheets.has(resolved.pathname))
+            continue;
+
+        const load = loadStylesheetAsync(currentDoc, href, appendedLinks);
+        load.catch(() => { });
+        stylesheets.set(resolved.pathname, load);
+    }
+
+    for (const src of moduleHrefs) {
+        const resolved = tryParseUrl(src, origin);
+
+        if (resolved === null || existingVersions.has(resolved.pathname) || loadedModules.has(resolved.href) || modules.has(resolved.href))
+            continue;
+
+        const load = Promise.resolve().then(() => importModule(resolved.href)).then(() => {
+            loadedModules.add(resolved.href);
+        });
+        load.catch(() => { });
+        modules.set(resolved.href, load);
+    }
+
+    return { conflict: false, stylesheets, modules, appendedLinks };
+}
+
+export function discardSoftNavigationPrefetch(prefetched: SoftNavigationAssetPrefetch | undefined): void {
+    if (prefetched === undefined)
+        return;
+
+    for (const link of prefetched.appendedLinks)
+        link.remove();
+}
+
+function splitHeaderAssetList(header: string | null): string[] {
+    if (header === null || header.trim().length === 0)
+        return [];
+
+    return header.split(",").map(item => item.trim()).filter(item => item.length > 0);
+}
+
+/**
  * Verifies core bundle versions match, loads any add-on stylesheets and module scripts required by `nextDoc` before paint,
  * and updates title, icon, theme, notification width, font preloads, and temporal JSON in `currentDoc.head`.
  */
@@ -175,10 +262,17 @@ export async function syncDocumentHeadAsync(
     currentDoc: Document,
     nextDoc: Document,
     loadedModules: Set<string>,
-    importModule: (href: string) => Promise<unknown>
+    importModule: (href: string) => Promise<unknown>,
+    prefetched?: SoftNavigationAssetPrefetch
 ): Promise<boolean> {
+    if (prefetched?.conflict === true) {
+        discardSoftNavigationPrefetch(prefetched);
+        return false;
+    }
+
     const origin = currentDoc.location.origin;
-    const existingVersions = collectAssetVersions(currentDoc, origin);
+    const ignoredLinks = prefetched === undefined || prefetched.appendedLinks.length === 0 ? null : new Set<Element>(prefetched.appendedLinks);
+    const existingVersions = collectAssetVersions(currentDoc, origin, ignoredLinks);
 
     for (const element of nextDoc.querySelectorAll<HTMLElement>("link[rel='stylesheet'][href], script[type='module'][src]")) {
         if (element.hasAttribute(ThemeStylesheetAttribute))
@@ -192,11 +286,21 @@ export async function syncDocumentHeadAsync(
 
         const existingSearch = existingVersions.get(resolved.pathname);
 
-        if (existingSearch !== undefined && existingSearch !== resolved.search)
+        if (existingSearch !== undefined && existingSearch !== resolved.search) {
+            discardSoftNavigationPrefetch(prefetched);
             return false;
+        }
     }
 
     const pendingSheets: Promise<void>[] = [];
+    const appendedLinks: HTMLLinkElement[] = prefetched === undefined ? [] : [...prefetched.appendedLinks];
+
+    if (prefetched !== undefined) {
+        for (const [pathname, started] of prefetched.stylesheets) {
+            existingVersions.set(pathname, "");
+            pendingSheets.push(started);
+        }
+    }
 
     for (const nextSheet of nextDoc.head.querySelectorAll<HTMLLinkElement>("link[rel='stylesheet'][href]")) {
         if (nextSheet.hasAttribute(ThemeStylesheetAttribute))
@@ -209,11 +313,18 @@ export async function syncDocumentHeadAsync(
             continue;
 
         existingVersions.set(resolved.pathname, resolved.search);
-        pendingSheets.push(loadStylesheetAsync(currentDoc, href));
+        pendingSheets.push(loadStylesheetAsync(currentDoc, href, appendedLinks));
     }
 
     const seenModules = new Set<string>();
     const pendingModules: Promise<void>[] = [];
+
+    if (prefetched !== undefined) {
+        for (const [href, started] of prefetched.modules) {
+            seenModules.add(href);
+            pendingModules.push(started);
+        }
+    }
 
     for (const nextModule of nextDoc.querySelectorAll<HTMLScriptElement>("script[type='module'][src]")) {
         const src = nextModule.getAttribute("src") ?? "";
@@ -228,17 +339,17 @@ export async function syncDocumentHeadAsync(
         }));
     }
 
-    if (pendingModules.length > 0) {
+    if (pendingSheets.length > 0 || pendingModules.length > 0) {
         try {
             await Promise.all([...pendingSheets, ...pendingModules]);
         }
         catch (error) {
-            logWarn("loading an add-on module during soft navigation failed; falling back to a full page load.", error);
+            for (const link of appendedLinks)
+                link.remove();
+
+            logWarn("loading an add-on asset during soft navigation failed; falling back to a full page load.", error);
             return false;
         }
-    }
-    else if (pendingSheets.length > 0) {
-        await Promise.all(pendingSheets);
     }
 
     syncPreloadFonts(currentDoc, nextDoc, origin);
@@ -306,11 +417,11 @@ export function tryParseUrl(url: string, base: string): URL | null {
     }
 }
 
-function collectAssetVersions(doc: Document, origin: string): Map<string, string> {
+function collectAssetVersions(doc: Document, origin: string, ignored: ReadonlySet<Element> | null = null): Map<string, string> {
     const versions = new Map<string, string>();
 
     for (const element of doc.querySelectorAll<HTMLElement>("link[rel='stylesheet'][href], script[type='module'][src]")) {
-        if (element.hasAttribute(ThemeStylesheetAttribute))
+        if (ignored?.has(element) === true || element.hasAttribute(ThemeStylesheetAttribute))
             continue;
 
         const raw = element.getAttribute("href") ?? element.getAttribute("src") ?? "";
@@ -323,24 +434,40 @@ function collectAssetVersions(doc: Document, origin: string): Map<string, string
     return versions;
 }
 
-function loadStylesheetAsync(doc: Document, href: string): Promise<void> {
-    return new Promise(resolve => {
+function loadStylesheetAsync(doc: Document, href: string, appendedLinks: HTMLLinkElement[]): Promise<void> {
+    return new Promise((resolve, reject) => {
         const link = doc.createElement("link");
         let settled = false;
-        const finish = (): void => {
+        const scheduleTimeout = typeof window !== "undefined" && typeof window.setTimeout === "function"
+            ? window.setTimeout.bind(window)
+            : globalThis.setTimeout.bind(globalThis);
+        const cancelTimeout = typeof window !== "undefined" && typeof window.clearTimeout === "function"
+            ? window.clearTimeout.bind(window)
+            : globalThis.clearTimeout.bind(globalThis);
+        const succeed = (): void => {
             if (settled)
                 return;
 
             settled = true;
-            window.clearTimeout(timer);
+            cancelTimeout(timer);
             resolve();
         };
-        const timer = window.setTimeout(finish, StylesheetLoadTimeoutMilliseconds);
+        const fail = (): void => {
+            if (settled)
+                return;
+
+            settled = true;
+            cancelTimeout(timer);
+            link.remove();
+            reject(new Error(`Failed to load stylesheet '${href}'.`));
+        };
+        const timer = scheduleTimeout(fail, StylesheetLoadTimeoutMilliseconds);
 
         link.rel = "stylesheet";
         link.href = href;
-        link.addEventListener("load", finish, { once: true });
-        link.addEventListener("error", finish, { once: true });
+        link.addEventListener("load", succeed, { once: true });
+        link.addEventListener("error", fail, { once: true });
+        appendedLinks.push(link);
         doc.head.append(link);
     });
 }

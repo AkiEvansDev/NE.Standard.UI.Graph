@@ -466,11 +466,13 @@ export function giveKeyboardBack(element: Element, holder: HTMLElement | null = 
 }
 
 /** Moves the focus into an opened popup — the named element, its first focusable, else the popup itself — and answers what held it, or null if it was inside. */
-export function moveFocusInto(popup: HTMLElement, preferred?: HTMLElement | null): HTMLElement | null {
-    if (popup.contains(document.activeElement))
+export function moveFocusInto(popup: HTMLElement, preferred?: HTMLElement | null, allowFromPopup = false): HTMLElement | null {
+    const active = document.activeElement;
+
+    if (popup.contains(active) && !(allowFromPopup && active === popup))
         return null;
 
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const previous = active instanceof HTMLElement && active !== popup ? active : null;
     const target = preferred ?? firstFocusable(popup);
 
     noteOpening(popup);
@@ -496,7 +498,7 @@ function noteOpening(popup: HTMLElement): void {
  * Moves the focus into a surface opened afresh (a dialog shown again) as `moveFocusInto` does, its scroll back at the start first and
  * the element taking the focus brought into view inside it; the page itself never scrolls for it.
  */
-export function moveFocusIntoFromStart(surface: HTMLElement, preferred?: HTMLElement | null): HTMLElement | null {
+export function moveFocusIntoFromStart(surface: HTMLElement, preferred?: HTMLElement | null, allowFromSurface = false): HTMLElement | null {
     surface.scrollTop = 0;
     surface.scrollLeft = 0;
 
@@ -505,7 +507,7 @@ export function moveFocusIntoFromStart(surface: HTMLElement, preferred?: HTMLEle
     if (target !== null && target !== surface)
         revealWithin(surface, target);
 
-    return moveFocusInto(surface, target ?? surface);
+    return moveFocusInto(surface, target ?? surface, allowFromSurface);
 }
 
 /** Scrolls a box down by the least that shows an element inside it, or to the element's top where it is taller than the box. */

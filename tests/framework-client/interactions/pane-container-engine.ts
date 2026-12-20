@@ -7,7 +7,8 @@ import { BindLayoutAttribute, OwnsKeysAttribute, PaneContainerClass, PaneContain
 import { clientStrings } from "../rendering/client-strings.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import { ClientStore } from "../state/client-store.ts";
-import { observeComponents } from "./dom-mutations.ts";
+import { observeComponents, observeMutations } from "./dom-mutations.ts";
+import { isInert } from "./interactive-state.ts";
 import { isPlainKey } from "./keyboard-shortcut.ts";
 import { announce, announceMoved } from "./live-announcer.ts";
 import type { Point } from "./pane-layout.ts";
@@ -86,6 +87,21 @@ export class PaneContainerEngine {
         // A container that arrives, and a layout the controller pushes; not every change inside a pane, which a streamed reply makes often.
         // A record inside an outer container names the outer one, so the containers nested in it are looked at too.
         observeComponents(this.root, `.${PaneContainerClass}`, { childList: true, attributeFilter: [PaneLayoutAttribute], relevant: isOwnChange }, containers => this.arrangeEach(withNested(containers), true));
+        observeMutations(this.root, { attributes: true, attributeFilter: ["class", "inert", "aria-disabled"] }, () => this.dropInert());
+    }
+
+    private dropInert(): void {
+        if (this.near !== null && isInert(this.near))
+            this.markNear(null);
+
+        if (this.held !== null && isInert(this.held.grip)) {
+            const held = this.held;
+
+            this.held = null;
+            this.putBack(held);
+        }
+
+        this.drag.cancelIf(grip => isInert(grip));
     }
 
     private arrangeEach(containers: Iterable<HTMLElement>, animate: boolean): void {
@@ -129,7 +145,7 @@ export class PaneContainerEngine {
         const origin = pane?.parentElement;
         const container = origin?.parentElement;
 
-        if (this.held !== null || pane === null || origin === null || origin === undefined || container === null || container === undefined || shownPlacesOf(container).length < 2)
+        if (this.held !== null || isInert(grip) || pane === null || origin === null || origin === undefined || container === null || container === undefined || shownPlacesOf(container).length < 2)
             return null;
 
         // A slide still playing would hold the pane against the pointer until it ends.
@@ -148,15 +164,23 @@ export class PaneContainerEngine {
         return lift;
     }
 
-    /** A hold whose pane was re-rendered away: removing the focused grip raises no `focusout` to let it down. */
+    /** A hold whose pane was re-rendered away or became inert: removing or disabling the focused grip raises no `focusout` to let it down. */
     private dropStaleHold(): void {
         const held = this.held;
 
-        if (held === null || held.pane.isConnected)
+        if (held === null)
             return;
 
-        this.held = null;
-        this.settle(held);
+        if (!held.pane.isConnected) {
+            this.held = null;
+            this.settle(held);
+            return;
+        }
+
+        if (isInert(held.grip)) {
+            this.held = null;
+            this.putBack(held);
+        }
     }
 
     /**
@@ -285,7 +309,7 @@ export class PaneContainerEngine {
 
         const grip = ownGrip(domEvent.target);
 
-        if (grip === null || this.drag.active)
+        if (grip === null || this.drag.active || isInert(grip))
             return;
 
         const held = this.held;
@@ -380,7 +404,7 @@ export class PaneContainerEngine {
 
         const pane = domEvent.target instanceof Element ? ownPane(domEvent.target) : null;
 
-        if (pane === null) {
+        if (pane === null || isInert(pane)) {
             this.markNear(null);
             return;
         }

@@ -335,9 +335,14 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
         this.showDirty();
         this.callbacks.redraw();
 
-        // A step taken back is an edit like any other to a canvas that saves each one: the server must not keep what the viewer undid.
-        if (this.settings.autoSave && (this.history.dirty || this.sent !== null))
-            queueMicrotask(() => this.save(AutoSaveReason));
+        // A step taken back is an edit like any other to a canvas that saves each one: coalesced across rapid undo/redo steps, and
+        // cancelled when undo returns an unsent edit to the saved baseline.
+        if (this.settings.autoSave) {
+            if (this.history.dirty || this.sent !== null)
+                this.scheduleAutoSave();
+            else
+                this.cancelAutoSave();
+        }
     }
 }
 

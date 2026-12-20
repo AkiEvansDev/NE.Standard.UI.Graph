@@ -1,27 +1,22 @@
 // Every canvas on the page — viewport, items, groups, edges and the gestures that edit them; nothing reaches the server until a save.
-// `Canvas` holds the state its concerns (`CanvasView`, `CanvasDrag`, …) share; a `CanvasKind` owns what an item looks like and does.
+// `Canvas` holds the state its concerns (`CanvasView`, `CanvasDrag`, `CanvasPointer`, …) share; a `CanvasKind` owns what an item looks like and does.
 
-import type { ComponentStates, EffectContext, PluginEngineContext, WheelReading } from "ne-standard-ui";
-import type { CanvasDocument, CanvasItem, Point } from "./canvas-model.ts";
-import type { CanvasKind, CanvasKindDefinition, KindDrag } from "./canvas-kind.ts";
-import { chromeButtonSelector, doubleClickAim, EdgeAttribute, FoldAttribute, GroupAttribute, KindAttribute, MenuPanelAttribute, MinimapAttribute, NodeAttribute, passRootFocusToSheet, PinToggleAttribute, ReroutAttribute, ResizeAttribute, ResizingAttribute, RootSelector } from "./canvas-dom.ts";
-import { CanvasDocumentState } from "./canvas-document.ts";
-import { CanvasDrag } from "./canvas-drag.ts";
-import { CanvasMenus, CommandPrefix } from "./canvas-menus.ts";
-import { CanvasRender } from "./canvas-render.ts";
-import { CanvasSelection, adds } from "./canvas-selection.ts";
+import type { ComponentStates, EffectContext, PluginEngineContext } from "ne-standard-ui";
 import { CatalogAttribute, MaxImageSizeAttribute, PinChoicesAttribute } from "../nodes/nodes-kind.ts";
+import { CanvasDocumentState } from "./canvas-document.ts";
+import { chromeButtonSelector, KindAttribute, MenuPanelAttribute, MinimapAttribute, passRootFocusToSheet, RootSelector } from "./canvas-dom.ts";
+import { CanvasDrag } from "./canvas-drag.ts";
+import type { CanvasKind, CanvasKindDefinition } from "./canvas-kind.ts";
+import { CanvasMenus, CommandPrefix } from "./canvas-menus.ts";
+import type { CanvasDocument, CanvasItem, Point } from "./canvas-model.ts";
+import { CanvasPointer } from "./canvas-pointer.ts";
+import type { CanvasPointerHost, Drag } from "./canvas-pointer.ts";
+import { CanvasRender } from "./canvas-render.ts";
+import { CanvasSelection } from "./canvas-selection.ts";
 import { CanvasSettings, DirectionAttribute, EdgeShapeAttribute, EditStructureAttribute, ModeAttribute, NodeShapeAttribute, SnapAttribute } from "./canvas-settings.ts";
 import { CanvasView } from "./canvas-view.ts";
-import { CanvasPinch } from "./pinch.ts";
-import type { View } from "./geometry.ts";
-import { distanceToSegment, pressedInPlace, snap, WheelPagePixels, wheelZoom } from "./geometry.ts";
 
-/** On the root while the sheet is panned: the hand holds it. */
-const PanningClass = "ui-graph--panning";
-
-/** A node's own pin and fold marks, which the canvas answers rather than the node. */
-const HeadMarkSelector = `[${PinToggleAttribute}], [${FoldAttribute}]`;
+export type { Drag };
 
 /** The kind a document patched from the server arrives under, and the kind its value is read back by. */
 export const DocumentValueKind = "graph-document";
@@ -71,10 +66,15 @@ export class GraphEngine {
                 this.canvases.get(root)?.readOnlyMoved();
         });
 
-        // Disabled or loading, a canvas's parts are inert: a picker left open would stand modal over a page nothing in it answers.
-        const inertObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: ["aria-disabled", "aria-busy"] }, roots => {
-            for (const root of roots)
-                this.canvases.get(root)?.refuseEdits();
+        // Disabled, loading or inert — on the canvas or an ancestor holding it — a picker left open would stand modal over a page nothing in it answers, and an edit drag in flight must be let go.
+        const inertObserver = context.observeComponents(context.root, RootSelector, {
+            attributeFilter: ["aria-disabled", "aria-busy", "class", "inert"],
+            relevant: mutation => mutation.target instanceof Element && (mutation.target.matches(RootSelector) || this.holdsLive(mutation.target))
+        }, () => {
+            for (const canvas of this.live) {
+                if (canvas.connected)
+                    canvas.refuseEdits();
+            }
         });
 
         // What a canvas draws itself — a node's marks, a group's word, a kind's panel — is drawn again in the page's new words.
@@ -112,6 +112,18 @@ export class GraphEngine {
         );
     }
 
+    private holdsLive(element: Element): boolean {
+        if (typeof element.contains !== "function")
+            return false;
+
+        for (const canvas of this.live) {
+            if (element.contains(canvas.element))
+                return true;
+        }
+
+        return false;
+    }
+
     private attach(roots: Iterable<HTMLElement>): void {
         this.prune();
 
@@ -133,6 +145,16 @@ export class GraphEngine {
         }
     }
 
+    /** A canvas whose root left the page is disposed: its size watches would otherwise keep the whole canvas alive. */
+    private prune(): void {
+        for (const canvas of this.live) {
+            if (!canvas.connected) {
+                this.live.delete(canvas);
+                canvas.dispose();
+            }
+        }
+    }
+
     /** Disposes every observer, subscription and live canvas when the engine is disposed. */
     public dispose(): void {
         for (const cleanup of this.cleanups)
@@ -143,16 +165,6 @@ export class GraphEngine {
         for (const canvas of [...this.live]) {
             this.live.delete(canvas);
             canvas.dispose();
-        }
-    }
-
-    /** A canvas whose root left the page is disposed: its size watches would otherwise keep the whole canvas alive. */
-    private prune(): void {
-        for (const canvas of this.live) {
-            if (!canvas.connected) {
-                this.live.delete(canvas);
-                canvas.dispose();
-            }
         }
     }
 
@@ -211,21 +223,10 @@ export function findCanvas(context: EffectContext, effect: { target?: { id?: unk
     return Number.isNaN(id) ? null : context.dom.findComponent(id, target.dynamicParameters ?? []);
 }
 
-export type Drag =
-    | { kind: "pan"; startX: number; startY: number; panX: number; panY: number }
-    | { kind: "nodes"; nodeId: string; startX: number; startY: number; moved: boolean; moving: Map<string, Point> }
-    | { kind: "group"; startX: number; startY: number; moved: boolean; groupId: string; origin: Point; moving: Map<string, Point> }
-    | { kind: "marquee"; startX: number; startY: number }
-    | { kind: "reroute"; startX: number; startY: number; moved: boolean; edge: string; index: number }
-    | { kind: "resize"; of: "node" | "group"; id: string; grip: HTMLElement; startX: number; startY: number; moved: boolean; width: number; height: number; least: { readonly width: number; readonly height: number } }
-    | { kind: "map" }
-    | KindDrag;
-
 class Canvas {
     private readonly root: HTMLElement;
     private readonly context: PluginEngineContext;
     private readonly states: ComponentStates;
-    private readonly wheelReading: WheelReading;
     private readonly viewport: HTMLElement;
     private readonly scene: HTMLElement;
     private readonly groupLayer: HTMLElement;
@@ -239,15 +240,9 @@ class Canvas {
     private readonly dragging: CanvasDrag;
     private readonly menus: CanvasMenus;
     private readonly render: CanvasRender;
+    private readonly pointer: CanvasPointer;
     public readonly kind: CanvasKind;
 
-    private drag: Drag | null = null;
-    private pendingPinch: View | null = null;
-    private pendingMove: PointerEvent | null = null;
-    private moveFrame: number | null = null;
-    private readonly pinch = new CanvasPinch();
-    private pointerX = 0;
-    private pointerY = 0;
     // Whether the sheet was last drawn read-only, so a class the engine toggles on the root beside the mark redraws nothing.
     private drawnReadOnly: boolean;
     private lastPinChoices: string | null;
@@ -260,7 +255,6 @@ class Canvas {
         this.root = root;
         this.context = context;
         this.states = context.states;
-        this.wheelReading = context.wheel;
         this.definition = definition;
         this.viewport = root.querySelector<HTMLElement>(".ui-graph__viewport")!;
         this.groupLayer = root.querySelector<HTMLElement>(".ui-graph__groups")!;
@@ -272,6 +266,8 @@ class Canvas {
         const labelLayer = root.querySelector<HTMLElement>(".ui-graph__labels")!;
         const valueElement = root.querySelector<HTMLElement>(".ui-graph__value")!;
 
+        let pointer: CanvasPointer;
+
         // Every concern reaches the kind through here, lazily: the kind is made last, once everything it is lent stands.
         const host = {
             nodeElements: this.nodeElements,
@@ -282,7 +278,7 @@ class Canvas {
             itemColor: (item: CanvasItem) => this.kind.itemColor(item),
             nodeRect: (id: string) => this.render.nodeRect(id),
             nodeExtent: (id: string) => this.render.nodeExtent(id),
-            pointerScene: () => ({ x: this.pointerX, y: this.pointerY }),
+            pointerScene: () => pointer.pointerScene(),
             snapPlace: (id: string, point: Point) => (this.settings.snapping ? this.dragging.snapPlace(id, point) : point),
             drawEdges: () => this.render.drawEdges(),
             drawGroups: () => this.render.drawGroups(),
@@ -308,6 +304,27 @@ class Canvas {
         this.dragging = new CanvasDrag(this.selection, host, this.settings);
         this.menus = new CanvasMenus(root, context, this.documentState, this.selection, this.view, this.settings, host, this.groupLayer);
         this.render = new CanvasRender(context, scene, nodeLayer, this.groupLayer, edgeLayer, labelLayer, this.nodeElements, this.documentState, this.selection, this.settings, this.view, () => this.kind);
+
+        const pointerHost: CanvasPointerHost = {
+            root,
+            viewport: this.viewport,
+            states: context.states,
+            wheelReading: context.wheel,
+            nodeElements: this.nodeElements,
+            settings: this.settings,
+            documentState: this.documentState,
+            selection: this.selection,
+            view: this.view,
+            dragging: this.dragging,
+            menus: this.menus,
+            render: this.render,
+            kind: () => this.kind,
+            isPanel: target => this.isPanel(target),
+            renameNode: id => this.renameNode(id)
+        };
+
+        pointer = new CanvasPointer(pointerHost);
+        this.pointer = pointer;
         this.kind = definition.create({
             root,
             context,
@@ -412,17 +429,19 @@ class Canvas {
         }), { once: true });
     }
 
-    /** Lets go of what stood open for an edit once the canvas may not be edited: the picker, and a kind's gesture whose drop would edit. */
+    /** Lets go of what stood open for an edit once the canvas may not be edited: the picker, and any gesture whose drop would edit. */
     public refuseEdits(): void {
-        if (!this.settings.readOnly && !this.states.isInert(this.root))
+        const inert = this.states.isInert(this.root);
+
+        if (!this.settings.readOnly && !inert)
             return;
 
         this.kind.escape();
+        this.pointer.cancelEditDrag(inert);
+    }
 
-        if (this.drag?.kind === "kind") {
-            this.drag.cancel?.();
-            this.endDrag();
-        }
+    public get element(): HTMLElement {
+        return this.root;
     }
 
     public get connected(): boolean {
@@ -431,7 +450,7 @@ class Canvas {
 
     /** Lets go of what would outlive the root: its listeners, the watch on every node's size and on the canvas's own. */
     public dispose(): void {
-        this.cancelPendingMove();
+        this.pointer.cancelPendingMove();
 
         if (this.root.isConnected)
             this.documentState.flushAutoSave();
@@ -461,11 +480,7 @@ class Canvas {
      * drop saves onto the new document); a kind's own gesture, a wire being pulled, holds the old parts, so it is let go first.
      */
     public load(value: unknown): void {
-        if (this.drag?.kind === "kind") {
-            this.drag.cancel?.();
-            this.endDrag();
-        }
-
+        this.pointer.cancelKindDrag();
         this.documentState.load(this.definition.readDocument(value));
     }
 
@@ -529,15 +544,15 @@ class Canvas {
         if (this.cleanups.length > 0)
             return;
 
-        const onWheel = (event: WheelEvent): void => this.wheel(event);
-        const onPointerDown = (event: PointerEvent): void => this.pointerDown(event);
-        const onPointerMove = (event: PointerEvent): void => this.pointerMove(event);
-        const onPointerUp = (event: PointerEvent): void => this.pointerUp(event);
-        const onPointerCancel = (event: PointerEvent): void => this.fingerTaken(event);
+        const onWheel = (event: WheelEvent): void => this.pointer.wheel(event);
+        const onPointerDown = (event: PointerEvent): void => this.pointer.pointerDown(event);
+        const onPointerMove = (event: PointerEvent): void => this.pointer.pointerMove(event);
+        const onPointerUp = (event: PointerEvent): void => this.pointer.pointerUp(event);
+        const onPointerCancel = (event: PointerEvent): void => this.pointer.fingerTaken(event);
         const onPointerLeave = (): void => this.render.setFocusItem(null);
-        const onDoubleClick = (event: MouseEvent): void => this.doubleClick(event);
+        const onDoubleClick = (event: MouseEvent): void => this.pointer.doubleClick(event);
         const onKeyDown = (event: KeyboardEvent): void => this.key(event);
-        const onClick = (event: MouseEvent): void => this.click(event);
+        const onClick = (event: MouseEvent): void => this.pointer.click(event);
         const onChromeClick = (event: MouseEvent): void => this.chrome(event);
         const onMenuOpening = (event: Event): void => this.menuOpening(event);
         const menuOpeningEvent = this.context.names.menuOpeningEvent;
@@ -605,597 +620,12 @@ class Canvas {
      * the press ends, when the framework asks again.
      */
     private barOpening(event: Event, host: Element | null): void {
-        if (!(host instanceof HTMLElement) || this.settings.readOnly || this.states.isInert(this.root) || this.drag !== null) {
+        if (!(host instanceof HTMLElement) || this.settings.readOnly || this.states.isInert(this.root) || this.pointer.isDragging()) {
             event.preventDefault();
             return;
         }
 
         this.menus.prepareBar(host);
-    }
-
-    private wheel(event: WheelEvent): void {
-        if (this.states.isInert(this.root))
-            return;
-
-        // A panel over the sheet scrolls its own lines, and an editor its own list: a wheel over either is not a zoom of the sheet.
-        if (event.target instanceof Element && (this.isPanel(event.target) || this.kind.isEditor(event.target)))
-            return;
-
-        event.preventDefault();
-
-        const factor = wheelZoom(this.wheelReading.pixels(event, WheelPagePixels), this.wheelReading.notch);
-
-        if (factor === 1)
-            return;
-
-        const at = this.view.toViewport(event);
-
-        this.view.zoomBy(factor, at.x, at.y);
-    }
-
-    private pointerDown(event: PointerEvent): void {
-        if (this.states.isInert(this.root))
-            return;
-
-        if (event.button === 2) {
-            // Where the menu opens is where what it adds goes — a reroute on a wire.
-            const at = this.view.toViewport(event);
-            const scene = this.view.toScene(at.x, at.y);
-
-            this.pointerX = scene.x;
-            this.pointerY = scene.y;
-            this.menus.prepareMenus(event.target);
-            return;
-        }
-
-        if (event.button !== 0 || !(event.target instanceof Element))
-            return;
-
-        // An editor's own pointer work is its: the canvas does not drag what the viewer is typing into, nor a select's open list.
-        if (isControl(event.target) || this.kind.isEditor(event.target))
-            return;
-
-        // A panel stands over the canvas and is not the sheet: a press there selects a line's text, pans nothing.
-        if (this.isPanel(event.target))
-            return;
-
-        // The map before anything else: it stands over the canvas, and a press on it is a press on the sheet somewhere else.
-        if (event.target.closest("[data-ui-graph-map]") !== null) {
-            this.drag = { kind: "map" };
-            this.view.beginGesture();
-            this.viewport.setPointerCapture(event.pointerId);
-            this.view.minimapPan(event);
-
-            return;
-        }
-
-        // A second finger on the sheet: what the first began is let go, and the two pinch; a third while pinching starts no single-pointer drag.
-        if (event.pointerType === "touch") {
-            this.flushPendingMove();
-
-            if (this.pinch.down(event.pointerId, this.view.toViewport(event), { zoom: this.view.zoom, panX: this.view.panX, panY: this.view.panY })) {
-                event.preventDefault();
-                this.pointerCancel();
-                this.view.beginGesture();
-                this.viewport.setPointerCapture(event.pointerId);
-                return;
-            }
-
-            if (this.pinch.pinching) {
-                event.preventDefault();
-                return;
-            }
-        }
-
-        const at = this.view.toViewport(event);
-        const scene = this.view.toScene(at.x, at.y);
-
-        this.pointerX = scene.x;
-        this.pointerY = scene.y;
-
-        // Refusing the browser's own drag (a selection, a dragged-out picture) also refuses the focus it would bring, so the canvas
-        // takes the keyboard itself — Delete and Ctrl+S are its own.
-        event.preventDefault();
-        this.viewport.focus({ preventScroll: true });
-
-        // This runs on the press, not the click, because an item's press captures the pointer to the viewport — a click listener
-        // here would never see the head's own controls.
-        const mark = event.target.closest(HeadMarkSelector);
-
-        if (mark !== null) {
-            this.pressMark(mark, false);
-            return;
-        }
-
-        const own = this.kind.pointerDown(event, event.target);
-
-        if (own !== false) {
-            if (own !== true)
-                this.beginDrag(own, event.pointerId);
-
-            return;
-        }
-
-        const reroute = event.target.closest<SVGElement>(`[${ReroutAttribute}]`);
-
-        if (reroute !== null && !this.settings.readOnly) {
-            this.beginDrag({ kind: "reroute", startX: scene.x, startY: scene.y, moved: false, edge: reroute.getAttribute(ReroutAttribute)!, index: Number(reroute.getAttribute("data-ui-graph-reroute-index")) }, event.pointerId);
-            return;
-        }
-
-        const grip = event.target.closest<HTMLElement>(`[${ResizeAttribute}]`);
-        const nodeElement = event.target.closest<HTMLElement>(`[${NodeAttribute}]`);
-
-        if (nodeElement !== null) {
-            if (grip !== null && !this.settings.readOnly) {
-                this.beginDrag(this.dragging.beginResize(nodeElement, grip, scene), event.pointerId);
-            }
-            else {
-                const drag = this.dragging.beginNodeDrag(event, nodeElement.getAttribute(NodeAttribute)!, scene);
-
-                if (drag !== null)
-                    this.beginDrag(drag, event.pointerId);
-            }
-
-            return;
-        }
-
-        const groupElement = event.target.closest<HTMLElement>(`[${GroupAttribute}]`);
-
-        // A frame's corner sizes it and its band moves it; the rest of its inside is the sheet, which pans or draws a band.
-        if (groupElement !== null && grip !== null && !this.settings.readOnly) {
-            this.beginDrag(this.dragging.beginResize(groupElement, grip, scene), event.pointerId);
-            return;
-        }
-
-        if (groupElement !== null && event.target.closest(".ui-graph__group-band") !== null) {
-            const drag = this.dragging.beginGroupDrag(event, groupElement.getAttribute(GroupAttribute)!, scene);
-
-            if (drag !== null)
-                this.beginDrag(drag, event.pointerId);
-
-            return;
-        }
-
-        // A drag begins: nothing stands out while the sheet is being worked on.
-        this.render.setFocusItem(null);
-
-        // The background: a held Ctrl (Cmd) draws a band, everything else pans.
-        if (adds(event)) {
-            this.selection.beginMarquee();
-            this.beginDrag({ kind: "marquee", startX: scene.x, startY: scene.y }, event.pointerId);
-        }
-        else {
-            this.selection.clearSelection();
-            this.root.classList.add(PanningClass);
-            this.beginDrag({ kind: "pan", startX: at.x, startY: at.y, panX: this.view.panX, panY: this.view.panY }, event.pointerId);
-        }
-    }
-
-    private beginDrag(drag: Drag, pointerId: number): void {
-        this.drag = drag;
-        this.view.beginGesture();
-        this.viewport.setPointerCapture(pointerId);
-    }
-
-    /** A node's pin or fold mark pressed — by the pointer, or by the keyboard, whose focus goes on to the mark the node is drawn anew with. */
-    private pressMark(mark: Element, keyboard: boolean): void {
-        const nodeId = mark.closest<HTMLElement>(`[${NodeAttribute}]`)?.getAttribute(NodeAttribute);
-        const pins = mark.hasAttribute(PinToggleAttribute);
-
-        if (pins)
-            this.togglePinned(nodeId);
-        else
-            this.toggleCollapsed(nodeId);
-
-        if (keyboard && nodeId !== null && nodeId !== undefined)
-            this.nodeElements.get(nodeId)?.querySelector<HTMLElement>(`[${pins ? PinToggleAttribute : FoldAttribute}]`)?.focus({ preventScroll: true });
-    }
-
-    /** A pinned item stays where it is: a drag of the selection around it, an arrange and a group's move all go past it. */
-    private togglePinned(nodeId: string | null | undefined): void {
-        const node = this.kind.items().find(candidate => candidate.id === nodeId);
-
-        if (node === undefined || this.settings.readOnly)
-            return;
-
-        node.pinned = node.pinned !== true;
-        this.documentState.edited();
-    }
-
-    /** Folded, an item is its head: the body goes and its parts gather on the head's edges, where their edges converge. */
-    private toggleCollapsed(nodeId: string | null | undefined): void {
-        const node = this.kind.items().find(candidate => candidate.id === nodeId);
-
-        if (node === undefined || this.settings.readOnly)
-            return;
-
-        node.collapsed = node.collapsed !== true;
-        this.documentState.edited();
-    }
-
-    private pointerMove(event: PointerEvent): void {
-        if (event.pointerType === "touch") {
-            const pinched = this.pinch.move(event.pointerId, this.view.toViewport(event), this.settings.minZoom, this.settings.maxZoom);
-
-            if (pinched !== null) {
-                if (typeof requestAnimationFrame !== "function") {
-                    this.view.pinchTo(pinched);
-                    return;
-                }
-
-                this.pendingPinch = pinched;
-                this.scheduleMoveFrame();
-                return;
-            }
-
-            if (this.pinch.pinching)
-                return;
-        }
-
-        const drag = this.drag;
-
-        if (drag === null) {
-            this.hover(event);
-            return;
-        }
-
-        if (typeof requestAnimationFrame !== "function") {
-            this.applyDragMove(event);
-            return;
-        }
-
-        this.pendingMove = event;
-        this.scheduleMoveFrame();
-    }
-
-    private scheduleMoveFrame(): void {
-        if (this.moveFrame !== null)
-            return;
-
-        this.moveFrame = requestAnimationFrame(() => {
-            this.moveFrame = null;
-            const pinch = this.pendingPinch;
-            const pending = this.pendingMove;
-
-            this.pendingPinch = null;
-            this.pendingMove = null;
-
-            if (pinch !== null)
-                this.view.pinchTo(pinch);
-
-            if (pending !== null)
-                this.applyDragMove(pending);
-        });
-    }
-
-    private applyDragMove(event: PointerEvent): void {
-        const drag = this.drag;
-
-        if (drag === null)
-            return;
-
-        const at = this.view.toViewport(event);
-        const scene = this.view.toScene(at.x, at.y);
-
-        this.pointerX = scene.x;
-        this.pointerY = scene.y;
-
-        switch (drag.kind) {
-            case "map":
-                this.view.minimapPan(event);
-                break;
-
-            case "pan":
-                this.view.dragPan({ x: drag.panX, y: drag.panY }, at.x - drag.startX, at.y - drag.startY);
-                break;
-
-            // Nothing snaps to the grid while the pointer is down (it would read as a stutter), and a press within click slop
-            // leaves the item untouched so selecting an off-grid Sugiyama node never shifts or records it; `settleDrag` grids once moved.
-            case "nodes":
-            case "group":
-            case "resize":
-            case "reroute":
-                if (!drag.moved && pressedInPlace({ x: drag.startX, y: drag.startY }, scene, this.view.zoom))
-                    break;
-
-                drag.moved = true;
-
-                if (drag.kind === "nodes")
-                    this.dragging.moveNodes(drag.moving, scene.x - drag.startX, scene.y - drag.startY);
-                else if (drag.kind === "group")
-                    this.dragging.moveGroup(drag, scene);
-                else if (drag.kind === "resize")
-                    this.dragging.resize(drag, scene);
-                else
-                    this.updateReroute(drag, scene);
-
-                this.viewport.dispatchEvent(new Event("scroll"));
-                break;
-
-            case "marquee":
-                this.selection.drawMarquee(drag.startX, drag.startY, scene.x, scene.y);
-                break;
-
-            case "kind":
-                drag.move(scene, event);
-                break;
-        }
-    }
-
-    private flushPendingMove(): void {
-        const pinch = this.pendingPinch;
-        const pending = this.pendingMove;
-
-        this.cancelPendingMove();
-
-        if (pinch !== null)
-            this.view.pinchTo(pinch);
-
-        if (pending !== null)
-            this.applyDragMove(pending);
-    }
-
-    private cancelPendingMove(): void {
-        this.pendingPinch = null;
-        this.pendingMove = null;
-
-        if (this.moveFrame !== null) {
-            if (typeof cancelAnimationFrame === "function")
-                cancelAnimationFrame(this.moveFrame);
-
-            this.moveFrame = null;
-        }
-    }
-
-    /** What the pointer rests on, told to the render where the canvas asks for it: the item's line stands out, every other steps back. */
-    private hover(event: PointerEvent): void {
-        const node = this.settings.highlightOnHover && event.target instanceof Element ? event.target.closest<HTMLElement>(`[${NodeAttribute}]`) : null;
-
-        this.render.setFocusItem(node?.getAttribute(NodeAttribute) ?? null);
-    }
-
-    private pointerUp(event: PointerEvent): void {
-        if (this.liftFinger(event))
-            return;
-
-        this.flushPendingMove();
-
-        const drag = this.drag;
-
-        if (drag === null)
-            return;
-
-        // Ended whatever the kind's drop does: one that throws must not leave the canvas believing the pointer is still down.
-        try {
-            if (drag.kind === "kind")
-                drag.finish(event);
-        }
-        finally {
-            this.endDrag();
-        }
-
-        this.recordMoved(drag);
-
-        // A node let go where the mouse pressed it is clicked: the press captured the pointer, so the browser's click names the
-        // viewport. A finger's tap is clicked on what it tapped, and `click` hears it.
-        if (drag.kind === "nodes" && !drag.moved && event.pointerType !== "touch")
-            this.raiseNodeClick(drag.nodeId);
-    }
-
-    private fingerTaken(event: PointerEvent): void {
-        if (!this.liftFinger(event))
-            this.pointerCancel();
-    }
-
-    /** A finger off the sheet: true where it ended a pinch, the finger left down panning on from where it stands. */
-    private liftFinger(event: PointerEvent): boolean {
-        if (event.pointerType !== "touch")
-            return false;
-
-        const { ended, left } = this.pinch.up(event.pointerId);
-
-        if (!ended)
-            return false;
-
-        this.flushPendingMove();
-
-        if (left !== null) {
-            this.drag = { kind: "pan", startX: left.x, startY: left.y, panX: this.view.panX, panY: this.view.panY };
-            this.root.classList.add(PanningClass);
-        }
-        else {
-            this.view.endGesture();
-        }
-
-        return true;
-    }
-
-    /**
-     * The browser took the pointer mid-drag (a touch turned scroll, a window lost focus): what moved stays and is recorded as a
-     * drop, and a kind's own drag puts back what it took out.
-     */
-    private pointerCancel(): void {
-        this.flushPendingMove();
-
-        const drag = this.drag;
-
-        if (drag === null)
-            return;
-
-        if (drag.kind === "kind")
-            drag.cancel?.();
-
-        this.endDrag();
-        this.recordMoved(drag);
-    }
-
-    /** A move, a group's move, a reroute or a resize that left its press, settled on the grid and made a step to undo. */
-    private recordMoved(drag: Drag): void {
-        if ((drag.kind === "nodes" || drag.kind === "group" || drag.kind === "reroute" || drag.kind === "resize") && drag.moved) {
-            this.settleDrag(drag);
-            this.documentState.edited(false);
-        }
-    }
-
-    /** Where a drag leaves what it moved: the grid takes hold as the pointer lets go, never while the hand is still moving. */
-    private settleDrag(drag: Drag): void {
-        if (!this.settings.snapping)
-            return;
-
-        switch (drag.kind) {
-            case "nodes":
-                this.dragging.snapNodes(drag.moving.keys());
-                break;
-
-            case "group":
-                this.dragging.settleGroup(drag);
-                break;
-
-            case "reroute":
-                this.settleReroute(drag);
-                break;
-
-            case "resize":
-                this.dragging.snapSize(drag);
-                this.view.drawMinimap();
-                break;
-
-            default:
-                return;
-        }
-
-        this.render.drawEdges();
-    }
-
-    private endDrag(): void {
-        this.cancelPendingMove();
-
-        const drag = this.drag;
-
-        this.drag = null;
-
-        if (drag?.kind === "kind")
-            drag.end();
-
-        if (drag?.kind === "resize")
-            drag.grip.removeAttribute(ResizingAttribute);
-
-        this.root.classList.remove(PanningClass);
-        this.selection.hideMarquee();
-        this.render.clearPending();
-
-        if (!this.pinch.pinching)
-            this.view.endGesture();
-    }
-
-    // --- reroute points --------------------------------------------------------------------------------------------------------
-
-    private updateReroute(drag: Extract<Drag, { kind: "reroute" }>, scene: Point): void {
-        const edge = this.kind.edges().find(candidate => candidate.id === drag.edge);
-
-        if (edge !== undefined && edge.points[drag.index] !== undefined) {
-            edge.points[drag.index] = { x: scene.x, y: scene.y };
-            this.render.drawEdges();
-        }
-    }
-
-    private settleReroute(drag: Extract<Drag, { kind: "reroute" }>): void {
-        const point = this.kind.edges().find(candidate => candidate.id === drag.edge)?.points[drag.index];
-
-        if (point !== undefined) {
-            point.x = snap(point.x, this.settings.gridSize, true);
-            point.y = snap(point.y, this.settings.gridSize, true);
-        }
-    }
-
-    /** A reroute point goes in where it was dropped, between the two it lies nearest. */
-    private addReroute(edgeId: string, at: Point): void {
-        const edge = this.kind.edges().find(candidate => candidate.id === edgeId);
-        const ends = edge === undefined ? null : this.kind.edgeEnds(edge);
-
-        if (edge === undefined || ends === null)
-            return;
-
-        const stops = [ends.from, ...edge.points, ends.to];
-        let best = 0;
-        let closest = Number.POSITIVE_INFINITY;
-
-        for (let index = 1; index < stops.length; index++) {
-            const distance = distanceToSegment(at, stops[index - 1], stops[index]);
-
-            if (distance < closest) {
-                closest = distance;
-                best = index - 1;
-            }
-        }
-
-        edge.points.splice(best, 0, { x: snap(at.x, this.settings.gridSize, this.settings.snapping), y: snap(at.y, this.settings.gridSize, this.settings.snapping) });
-        this.documentState.edited(false);
-    }
-
-    // --- clicks ------------------------------------------------------------------------------------------------------------
-
-    private click(event: MouseEvent): void {
-        if (!(event.target instanceof Element) || this.states.isInert(this.root))
-            return;
-
-        // A head mark answered the pointer on its press; a click no pointer counted is the keyboard's Enter or Space. Neither is the node's.
-        const mark = event.target.closest(HeadMarkSelector);
-
-        if (mark !== null) {
-            if (event.detail === 0)
-                this.pressMark(mark, true);
-
-            return;
-        }
-
-        const edge = event.target.closest<SVGElement>(`[${EdgeAttribute}]`);
-
-        if (edge !== null) {
-            this.selection.toggleEdge(edge.getAttribute(EdgeAttribute)!, adds(event));
-            this.render.drawEdges();
-            return;
-        }
-
-        // A click in an editor is the editor's; an item's own click is its head, its body and its labels.
-        const node = event.target.closest<HTMLElement>(`[${NodeAttribute}]`);
-
-        if (node !== null && !isControl(event.target) && !this.kind.isEditor(event.target))
-            this.raiseNodeClick(node.getAttribute(NodeAttribute)!);
-    }
-
-    /** An item's click reaches the server with the item's id as the command's key. */
-    private raiseNodeClick(nodeId: string): void {
-        this.root.dispatchEvent(new CustomEvent("node-click", { bubbles: true, detail: { nodeId } }));
-    }
-
-    private doubleClick(event: MouseEvent): void {
-        if (this.settings.readOnly || this.states.isInert(this.root) || !(event.target instanceof Element))
-            return;
-
-        // A press on an item captures the pointer to the viewport, which the browser then names the double click's target: what was
-        // double-clicked is what stands under the pointer.
-        const target = this.viewport.ownerDocument.elementFromPoint(event.clientX, event.clientY) ?? event.target;
-        const aim = doubleClickAim(target, element => this.isPanel(element));
-
-        if (aim === null)
-            return;
-
-        switch (aim.to) {
-            case "reroute": {
-                const at = this.view.toViewport(event);
-
-                this.addReroute(aim.id, this.view.toScene(at.x, at.y));
-                break;
-            }
-            case "rename":
-                this.renameNode(aim.id);
-                break;
-            case "sheet":
-                this.kind.backgroundDoubleClick();
-                break;
-        }
     }
 
     /** The name the node menu's Rename would change, opened by a double click or F2, where the kind lets one be changed. */
@@ -1356,11 +786,4 @@ class Canvas {
 /** The corner menu, or a panel of the kind's, standing over the sheet. */
 function standsOver(target: Element): boolean {
     return target.closest(`[${MenuPanelAttribute}]`) !== null;
-}
-
-/** A control of its own under the press — a field, a button — other than an item's own pin and fold marks, which the canvas answers. */
-function isControl(target: Element): boolean {
-    const control = target.closest("input, textarea, select, button");
-
-    return control !== null && !control.matches(`[${PinToggleAttribute}], [${FoldAttribute}]`);
 }

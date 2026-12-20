@@ -5,7 +5,7 @@ import {
     ActiveAttribute, BadgeClass, BadgeIconAttribute, BadgeIconClass, BadgeSelectClass, BadgeSetAttribute, BadgeTitleAttribute,
     BadgeTitleClass, BadgeSurfaceClass, BindingAttributePrefix, ClearableAttribute,
     ComponentIdAttribute, ComponentKeyAttribute, ComponentParameterCountAttribute, ensureElementId, HiddenClass, HostModeAttribute,
-    IconClass, InputAffixIconPrefixClass, ListKeyboardAttribute, ListTriggerClass as TriggerClass,
+    InputAffixIconPrefixClass, ListKeyboardAttribute, ListTriggerClass as TriggerClass,
     MultiSelectButtonClass, MultiSelectChipClass, MultiSelectChipLabelClass, MultiSelectChipRemoveClass, MultiSelectChipsClass,
     MultiSelectClass, MultiSelectEntryClass, PointerFocusAttribute, PopupPlacementAttribute, RowIdleAttribute, SearchClass,
     SearchInputClass, SelectActionClass, SelectChipAttribute, SelectChipsAttribute, SelectClass, SelectContentAttribute,
@@ -856,11 +856,16 @@ function createBadgeChip(label: string, badge: HTMLElement | null): HTMLElement 
     stripAddressingAttributes(chip);
     chip.classList.remove(TextBadgeClass);
 
-    const text = chip.querySelector<HTMLElement>(`:scope > .${BadgeTitleClass}`);
+    let text = chip.querySelector<HTMLElement>(`:scope > .${BadgeTitleClass}`);
+    if (text === null) {
+        text = document.createElement("span");
+        text.className = `${BadgeTitleClass} ${TextTypeOverlineClass}`;
+        chip.append(text);
+    }
 
-    text?.classList.add(MultiSelectChipLabelClass);
+    text.classList.add(MultiSelectChipLabelClass);
 
-    if (text !== null && !chip.hasAttribute(BadgeTitleAttribute))
+    if (!chip.hasAttribute(BadgeTitleAttribute))
         writeBadgeWords(chip, label);
 
     return chip;
@@ -868,14 +873,12 @@ function createBadgeChip(label: string, badge: HTMLElement | null): HTMLElement 
 
 function createBlankBadge(): HTMLElement {
     const badge = document.createElement("span");
-    const icon = document.createElement("span");
     const text = document.createElement("span");
 
     badge.className = `${BadgeClass} ${BlankBadgeClasses}`;
-    icon.className = `${BadgeIconClass} ${IconClass}`;
     text.className = `${BadgeTitleClass} ${TextTypeOverlineClass}`;
 
-    badge.append(icon, text);
+    badge.append(text);
     return badge;
 }
 

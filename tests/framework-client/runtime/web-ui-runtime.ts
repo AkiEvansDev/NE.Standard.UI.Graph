@@ -174,7 +174,8 @@ export class WebUIRuntime {
             if (options.strings !== undefined)
                 clientStrings.register(options.strings);
 
-            this.gateInbound(this.hydration?.words === null || this.hydration?.words === undefined ? null : clientStrings.loadTableAsync(this.hydration.words.href));
+            const wordsHref = this.hydration?.words?.href ?? null;
+            this.gateInbound(wordsHref === null || clientStrings.holdsTable(wordsHref) ? null : clientStrings.loadTableAsync(wordsHref));
 
             this.extensions = new ExtensionRegistry(options.converters, options.eventDefinitions, options.domOperations, options.valueReaders);
             this.extensions.registerRowDecorator(MenuRowDecorator);

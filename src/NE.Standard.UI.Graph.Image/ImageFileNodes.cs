@@ -68,9 +68,13 @@ public sealed class SaveImageNode : IGraphNodeAsync
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
     {
         UINodeImageFile file = await ImageWork.ReadFileAsync(context, Image, cancellationToken).ConfigureAwait(false);
-        var name = string.IsNullOrWhiteSpace(Name) ? file.FileName ?? "image" : Name;
+        var hasAuthoredName = !string.IsNullOrWhiteSpace(Name);
+        var raw = hasAuthoredName ? Name : System.IO.Path.GetFileName(file.FileName ?? "image");
 
-        name = System.IO.Path.ChangeExtension(System.IO.Path.GetFileName(name), UIPictureTypes.ExtensionOf(file.ContentType));
+        if (string.IsNullOrWhiteSpace(raw) || raw[^1] is '.' or ' ' || raw.IndexOfAny(['/', '\\', ':']) >= 0)
+            throw new UINodeFailureException($"'{(hasAuthoredName ? Name : raw)}' is not a file name.");
+
+        var name = System.IO.Path.ChangeExtension(raw, UIPictureTypes.ExtensionOf(file.ContentType));
         Path = await UINodeFiles.Of(context).WriteAsync(Folder, name, file.Bytes, Overwrite, cancellationToken).ConfigureAwait(false);
     }
 }

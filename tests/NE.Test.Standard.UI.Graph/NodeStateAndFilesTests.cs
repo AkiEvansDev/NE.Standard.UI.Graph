@@ -491,6 +491,21 @@ public sealed class NodeStateAndFilesTests : IDisposable
         _ = Assert.Throws<UINodeFailureException>(() => files.List("in", "sub:dir/*", recursive: false));
         _ = await Assert.ThrowsAsync<UINodeFailureException>(() => files.WriteAsync("", "a.txt", new byte[] { 1 }, overwrite: true, TestContext.Current.CancellationToken));
         _ = await Assert.ThrowsAsync<UINodeFailureException>(() => files.WriteAsync("out", "a:b.txt", new byte[] { 1 }, overwrite: true, TestContext.Current.CancellationToken));
+
+        foreach (var bad in new[] { ".. ", "...", "trailing.", "trailing ", "sub/a.txt", "sub\\a.txt", "a\u0001b.txt", "a\u001Fb.txt", "CON", "con.png", "PRN.txt", "AUX", "NUL.tar.gz", "CONIN$", "CONOUT$.log", "COM0", "COM1.png", "LPT9.txt", "COM\u00B9.png", "NUL .png" })
+            _ = await Assert.ThrowsAsync<UINodeFailureException>(() => files.WriteAsync("out", bad, new byte[] { 1 }, overwrite: true, TestContext.Current.CancellationToken));
+
+        UINodeImageMemoryStore store = new(new Addresses());
+        var imageAddress = await store.WriteAsync(new UINodeImageFile(Picture(8, 8), "image/png", "sample.png"), TestContext.Current.CancellationToken);
+        UINodeRunner runner = new(Catalog, new Services(files, store));
+
+        foreach (var badImageName in new[] { ".. ", "..", "../escape", "sub\\escape", "CON", "LPT1.jpg", "bad\u0007name" })
+        {
+            UINodeDocument badSave = new([new UINode("save", SaveImageNode.NodeKey, values: Values((nameof(SaveImageNode.Image), imageAddress), (nameof(SaveImageNode.Folder), "out"), (nameof(SaveImageNode.Name), badImageName)))]);
+            UINodeRunResult failed = await runner.RunAsync(badSave, TestContext.Current.CancellationToken);
+
+            Assert.False(failed.Success);
+        }
     }
 
     private static UINode Counter(double from, double to, bool wrap = false)

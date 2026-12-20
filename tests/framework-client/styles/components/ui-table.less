@@ -836,3 +836,26 @@
         background: var(--ui-ground, var(--ui-color-background));
         background-image: linear-gradient(var(--ui-row-wash, transparent), var(--ui-row-wash, transparent));
     }
+
+// Under overlay scrollbars (`scrollbar-width: none`), `scrollbar-gutter: stable` reserves nothing: a vertically overflowing table keeps
+// `--ui-scrollbar-room` in a trailing subgrid track (or widens an end grip's track while holding the grip clear of the thumb) so header
+// rules, row washes and separators still run flush to the frame while cells, inline editors and end drag handles stand clear.
+@media @{ui-can-hover} and (forced-colors: none) {
+    html[data-ui-overlay-scrollbars] {
+        .ui-table[data-ui-table-scrollbar] > .ui-table__scroll {
+            grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) var(--ui-scrollbar-room);
+        }
+
+        @{ui-table-gripped}[data-ui-table-scrollbar] > .ui-table__scroll {
+            grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) calc(@ui-table-grip-track + var(--ui-scrollbar-room));
+        }
+
+        @{ui-table-gripped}:not(.ui-drag-handle--start)[data-ui-table-scrollbar] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+            margin-inline-end: var(--ui-scrollbar-room);
+        }
+
+        @{ui-table-gripped-start}[data-ui-table-scrollbar] > .ui-table__scroll {
+            grid-template-columns: @ui-table-grip-track var(--ui-table-sized-columns, var(--ui-table-columns, auto)) var(--ui-scrollbar-room);
+        }
+    }
+}

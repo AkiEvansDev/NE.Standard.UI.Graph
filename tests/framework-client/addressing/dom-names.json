@@ -3642,6 +3642,14 @@
         "value":  "data-ui-field-expand"
     },
     {
+        "constant":  "FieldCopyAttribute",
+        "value":  "data-ui-field-copy"
+    },
+    {
+        "constant":  "FieldCopySilentAttribute",
+        "value":  "data-ui-field-copy-silent"
+    },
+    {
         "constant":  "FieldExpandAttrsAttribute",
         "value":  "data-ui-field-expand-attrs"
     },

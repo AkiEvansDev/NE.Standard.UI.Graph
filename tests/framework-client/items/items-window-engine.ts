@@ -25,8 +25,9 @@ const EdgeThreshold = 1;
 // ...and never less than this fraction of the window itself, so the lead grows with what the source hands over at a time.
 const WindowLeadFraction = 0.5;
 
-// Milliseconds between two decisions about the same host.
+// Milliseconds between two decisions about the same host, and the single-frame settle before a scroll gesture commits an edge read.
 const DecisionInterval = 60;
+const ScrollSettleDelay = 16;
 
 // What the stylesheet says a host shows of the rows it has not fetched — "skeleton" or "indicator" — and the size of a row and a
 // tile a skeleton draws them at.
@@ -68,6 +69,8 @@ type WindowState = {
     shown: ShownRow | null;
     // Per host, not per engine: one timer for the page drops a scroll in a second list while the first is pending.
     scheduled: number;
+    jumpTimer: number;
+    jumpSettled: boolean;
     // The skeleton's row and tile, as last measured: 0 and null until a row was.
     skeletonRow: number;
     skeletonTile: number | null;
@@ -173,6 +176,9 @@ export class ItemsWindowEngine {
                 if (state.scheduled !== 0)
                     window.clearTimeout(state.scheduled);
 
+                if (state.jumpTimer !== 0)
+                    window.clearTimeout(state.jumpTimer);
+
                 state.stopSize?.();
             }
 
@@ -191,6 +197,11 @@ export class ItemsWindowEngine {
                 if (state.scheduled !== 0) {
                     window.clearTimeout(state.scheduled);
                     state.scheduled = 0;
+                }
+
+                if (state.jumpTimer !== 0) {
+                    window.clearTimeout(state.jumpTimer);
+                    state.jumpTimer = 0;
                 }
 
                 state.stopSize?.();
@@ -421,6 +432,16 @@ export class ItemsWindowEngine {
             return;
 
         if (!host.isConnected) {
+            if (state.scheduled !== 0) {
+                window.clearTimeout(state.scheduled);
+                state.scheduled = 0;
+            }
+
+            if (state.jumpTimer !== 0) {
+                window.clearTimeout(state.jumpTimer);
+                state.jumpTimer = 0;
+            }
+
             state.stopSize?.();
             state.stopSize = null;
             this.held.delete(host);
@@ -460,7 +481,6 @@ export class ItemsWindowEngine {
         if (state.scheduled !== 0)
             return;
 
-        // Leading edge: the first scroll of a gesture is decided now, so the interval is not added to every read.
         this.considerRequest(host);
 
         state.scheduled = window.setTimeout(() => {
@@ -510,6 +530,23 @@ export class ItemsWindowEngine {
 
             // The viewport shows nothing the window holds, so the window is replaced rather than extended towards it.
             if (lastVisible < offset || firstVisible > offset + items.length) {
+                if (!state.jumpSettled) {
+                    if (state.jumpTimer === 0) {
+                        state.jumpTimer = window.setTimeout(() => {
+                            state.jumpTimer = 0;
+                            state.jumpSettled = true;
+                            try {
+                                this.considerRequest(host);
+                            }
+                            finally {
+                                state.jumpSettled = false;
+                            }
+                        }, ScrollSettleDelay);
+                    }
+
+                    return;
+                }
+
                 void this.requestAsync(host, "Offset", this.landingOffset(host, firstVisible, windowSize), null, false);
                 return;
             }
@@ -725,6 +762,8 @@ export class ItemsWindowEngine {
                 measuredWidth: 0,
                 shown: null,
                 scheduled: 0,
+                jumpTimer: 0,
+                jumpSettled: false,
                 skeletonRow: 0,
                 skeletonTile: null,
                 unrevealed: false,

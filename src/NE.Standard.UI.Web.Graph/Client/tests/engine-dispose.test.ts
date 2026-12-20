@@ -775,3 +775,182 @@ test("NodesKind incrementally reconciles only changed nodes and preserves siblin
         engine.dispose();
     }
 });
+
+test("GraphEngine inertObserver watches ancestor containers, closes an open modal picker, and cancels an active node drag without recording an edit", () => {
+    const viewport = FakeElement.of("ui-graph__viewport", { tabindex: "0" });
+    Object.assign(viewport, { setPointerCapture: () => undefined, releasePointerCapture: () => undefined });
+    const groups = FakeElement.of("ui-graph__groups");
+    const nodes = FakeElement.of("ui-graph__nodes");
+    const edges = FakeElement.of("ui-graph__edges", {}, "svg");
+    const labels = FakeElement.of("ui-graph__labels");
+    const scene = FakeElement.of("ui-graph__scene").append(groups, edges, labels, nodes);
+    const marquee = FakeElement.of("ui-graph__marquee");
+    const value = FakeElement.of("ui-graph__value", {}, "input");
+    const root = FakeElement.of("ui-graph", {
+        "data-ui-id": "1",
+        "data-ui-graph-kind": "stub"
+    }).append(viewport.append(scene, marquee), value);
+    const ancestor = FakeElement.of("ui-card").append(root);
+    const sibling = FakeElement.of("ui-card");
+
+    fakeDocument.body.children.length = 0;
+    fakeDocument.body.append(ancestor, sibling);
+
+    const item: { id: string; x: number; y: number; width?: number; height?: number } = { id: "n1", x: 64, y: 96 };
+    let pickerOpen = true;
+    const writes: unknown[] = [];
+    type InertObserverInit = { readonly attributeFilter?: readonly string[]; readonly relevant?: (m: MutationRecord) => boolean };
+    const captured: { init: InertObserverInit | null; handler: ((roots: Iterable<HTMLElement>) => void) | null } = { init: null, handler: null };
+
+    const stubKind: CanvasKindDefinition<CanvasDocument> = {
+        name: "stub",
+        readDocument: () => ({ groups: [], key: null }),
+        create: (): CanvasKind => ({
+            items: () => [item],
+            edges: () => [],
+            renderItem: entry => {
+                const grip = FakeElement.of("ui-graph__resize", { "data-ui-graph-resize": "" });
+                const el = FakeElement.of("ui-graph__node", { "data-ui-graph-node": entry.id }).append(grip);
+                el.rect = { left: 0, top: 0, width: 120, height: 60 };
+                return real(el);
+            },
+            itemsDrawn: () => undefined,
+            itemColor: () => "#006E64",
+            edgeEnds: () => null,
+            related: () => ({ edges: [], items: [] }),
+            edgeColor: () => "#006E64",
+            isEditor: () => false,
+            isPanel: () => false,
+            pointerDown: () => false,
+            chrome: () => false,
+            backgroundDoubleClick: () => undefined,
+            escape: () => {
+                pickerOpen = false;
+            },
+            copy: () => undefined,
+            paste: () => null,
+            duplicate: () => null,
+            canDuplicate: () => false,
+            disconnect: () => false,
+            canDisconnect: () => false,
+            remove: () => false,
+            arrange: () => new Map(),
+            runCommand: () => false,
+            canEditItems: () => true,
+            renameItem: () => false,
+            paintItem: () => false,
+            hasEdgeMenu: () => false,
+            syncMenus: () => undefined
+        })
+    };
+
+    const context = {
+        root: fakeDocument.body,
+        names: {
+            componentId: "data-ui-id",
+            readOnlyClass: "ui-readonly",
+            disabledClass: "ui-disabled",
+            buttonClass: "ui-button",
+            menuClass: "ui-menu",
+            menuItemClass: "ui-menu-item",
+            menuSeparatorClass: "ui-menu-separator",
+            menuItemTitleClass: "ui-menu-item__title",
+            menuItemBodyClass: "ui-menu-item__body",
+            menuItemIconClass: "ui-menu-item__icon",
+            menuItemShortcutClass: "ui-menu-item__shortcut",
+            menuItemShortcutAttribute: "data-ui-menu-shortcut",
+            menuItemCheckedClass: "ui-menu-item--checked",
+            menuItemValueClass: "ui-menu-item__value",
+            fileMaxSize: "data-ui-file-max-size",
+            badgeDangerClass: "ui-badge--danger",
+            badgeWarningClass: "ui-badge--warning",
+            badgeSurfaceClass: "ui-badge--surface"
+        },
+        states: {
+            isInert: (el: FakeElement) => el.closest(".ui-disabled, .ui-loading, [inert]") !== null,
+            setDisabled: () => undefined
+        },
+        values: { read: () => null, write: (_el: Element, doc: unknown) => writes.push(doc), isRefused: () => false, hold: () => undefined, release: () => undefined },
+        store: { read: () => null, write: () => undefined, readJson: () => null, writeJson: () => undefined, remove: () => undefined },
+        wheel: { pixels: () => ({ x: 0, y: 0 }) },
+        strings: { text: (k: string) => k, get: (k: string) => k, format: (k: string) => k, write: () => undefined, onChange: () => () => undefined },
+        propertyPatchEngine: { addValueChangeHandler: () => () => undefined },
+        properties: { set: () => undefined },
+        popups: { open: () => () => undefined },
+        focus: { first: () => null },
+        icons: { apply: () => undefined },
+        colors: { count: () => 8, color: () => "#006E64", at: () => "#006E64" },
+        numbers: { format: (v: number) => String(v), readCulture: () => ({}) },
+        temporal: { format: () => "", parse: () => null, toDate: () => new Date(0), readCulture: () => ({}) },
+        urls: { isImageSource: () => false },
+        dom: { ensureId: (el: Element, prefix: string) => (el.id ||= prefix) },
+        roving: { target: () => null, applyTabIndex: () => undefined },
+        shortcuts: { words: () => null, aria: () => null, matches: () => false, isComposing: () => false, isFieldKey: () => false, isPlainKey: () => true, isEscapeClaimed: () => false },
+        badges: { writeCount: () => undefined },
+        renames: { open: () => undefined },
+        tooltips: { escape: (text: string) => text, show: () => undefined, hide: () => undefined },
+        observeSize: () => () => undefined,
+        observeComponents: (_r: ParentNode, _sel: string, init: InertObserverInit, cb: (roots: Iterable<HTMLElement>) => void) => {
+            if (init.attributeFilter?.includes("inert") === true) {
+                captured.init = init;
+                captured.handler = cb;
+            }
+            return { disconnect: () => undefined };
+        }
+    };
+
+    const engine = new GraphEngine(real<PluginEngineContext>(context), [stubKind]);
+
+    try {
+        assert.ok(captured.init !== null && captured.handler !== null);
+        assert.equal(captured.init.relevant!({ target: real(sibling) } as unknown as MutationRecord), false);
+        assert.equal(captured.init.relevant!({ target: real(ancestor) } as unknown as MutationRecord), true);
+
+        const nodeEl = nodes.querySelector("[data-ui-graph-node='n1']");
+        assert.ok(nodeEl !== null);
+        nodeEl.dispatchEvent(Object.assign(new FakeEvent("pointerdown"), { button: 0, pointerId: 1, pointerType: "mouse", clientX: 80, clientY: 110 }));
+        viewport.dispatchEvent(Object.assign(new FakeEvent("pointermove"), { button: 0, pointerId: 1, pointerType: "mouse", clientX: 180, clientY: 210 }));
+        assert.equal(item.x, 164);
+        assert.equal(item.y, 196);
+
+        // Ancestor container turns loading mid-drag: picker closes and dragged node snaps back to (64, 96) without recording an edit.
+        ancestor.classes.add("ui-loading");
+        captured.handler([real(root)]);
+        assert.equal(pickerOpen, false);
+        assert.equal(item.x, 64);
+        assert.equal(item.y, 96);
+
+        viewport.dispatchEvent(Object.assign(new FakeEvent("pointerup"), { button: 0, pointerId: 1, pointerType: "mouse", clientX: 180, clientY: 210 }));
+        assert.equal(item.x, 64);
+        assert.equal(item.y, 96);
+        assert.equal(writes.length, 0);
+
+        // Auto-sized node resize cancelled by ancestor `.ui-disabled` removes inline `--ui-graph-node-w`/`--ui-graph-node-h` and restores `undefined` size.
+        ancestor.classes.delete("ui-loading");
+        const resizeGrip = nodeEl.querySelector("[data-ui-graph-resize]");
+        assert.ok(resizeGrip !== null);
+        resizeGrip.dispatchEvent(Object.assign(new FakeEvent("pointerdown"), { button: 0, pointerId: 2, pointerType: "mouse", clientX: 184, clientY: 156 }));
+        viewport.dispatchEvent(Object.assign(new FakeEvent("pointermove"), { button: 0, pointerId: 2, pointerType: "mouse", clientX: 244, clientY: 216 }));
+        assert.notEqual(nodeEl.style["--ui-graph-node-w"] ?? "", "");
+
+        ancestor.classes.add("ui-disabled");
+        captured.handler([real(root)]);
+        assert.equal(nodeEl.style["--ui-graph-node-w"] ?? "", "");
+        assert.equal(nodeEl.style["--ui-graph-node-h"] ?? "", "");
+        assert.equal(item.width, undefined);
+        assert.equal(item.height, undefined);
+        assert.equal(writes.length, 0);
+
+        // Panning cancelled by ancestor `inert` clears `.ui-graph--panning`.
+        ancestor.classes.delete("ui-disabled");
+        viewport.dispatchEvent(Object.assign(new FakeEvent("pointerdown"), { button: 0, pointerId: 3, pointerType: "mouse", clientX: 400, clientY: 300 }));
+        assert.equal(root.classes.has("ui-graph--panning"), true);
+
+        ancestor.setAttribute("inert", "");
+        captured.handler([real(root)]);
+        assert.equal(root.classes.has("ui-graph--panning"), false);
+    }
+    finally {
+        engine.dispose();
+    }
+});

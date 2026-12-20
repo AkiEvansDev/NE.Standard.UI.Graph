@@ -2,7 +2,7 @@
 import type { WebUIValueChangeRequest } from "../metadata/metadata-index";
 import { ConnectionDropped } from "./attach-gate.ts";
 import type { SignalRTransport } from "./signalr-transport";
-import { HubMessageBytes, largeValueBody, stageValueAsync } from "./value-staging.ts";
+import { HubMessageBytes, measureValueJson, stageValueAsync, utf8ByteLength } from "./value-staging.ts";
 
 /** The calls the dispatcher makes: a change set onto the hub, and a wait for the page to be attached again after a drop. */
 export type ChangeSetSender = Pick<SignalRTransport, "processChangeSetAsync" | "whenAttached"> & Partial<Pick<SignalRTransport, "isReattaching">>;
@@ -146,7 +146,8 @@ export class ValueChangeDispatcher {
      */
     public dispatchAsync(update: WebUIValueChangeRequest, before?: () => void, unchanged?: UnchangedSince): Promise<void> {
         const sequence = ++this.given;
-        const body = largeValueBody(update.value);
+        const measured = measureValueJson(update.value);
+        const body = measured.body;
         // Posted at once rather than in turn: only the order the values reach the hub in matters, not the order of the posts.
         const staged = body === null ? null : stageValueAsync(body);
 
@@ -176,7 +177,10 @@ export class ValueChangeDispatcher {
                 this.queue.splice(replaced, 1);
             }
 
-            const bytes = body === null ? jsonBytes(update) : jsonBytes({ ...update, value: undefined }) + StagedTokenBytes;
+            const envelope = envelopeJsonBytes(update);
+            const bytes = body === null
+                ? envelope + (measured.bytes > 0 ? 9 + measured.bytes : 0)
+                : envelope + StagedTokenBytes;
 
             this.queue.push({ field, sequence: earliest, update, bytes, body, staged, before, settles, suspect: false, unchanged: since, weighed, earlier });
             this.pump();
@@ -372,9 +376,13 @@ export class ValueChangeDispatcher {
     }
 }
 
-/** The update's JSON in UTF-8 bytes, as the hub's message carries it. */
-function jsonBytes(update: WebUIValueChangeRequest): number {
-    return new TextEncoder().encode(JSON.stringify(update)).byteLength;
+/** The update's address envelope JSON in UTF-8 bytes, without re-stringifying `value`. */
+function envelopeJsonBytes(update: WebUIValueChangeRequest): number {
+    return utf8ByteLength(JSON.stringify({
+        componentId: update.componentId,
+        propertyName: update.propertyName,
+        dynamicParameters: update.dynamicParameters
+    }));
 }
 
 /** One field of one rendered component: two values with the same answer are the same field's, the later one standing for both. */

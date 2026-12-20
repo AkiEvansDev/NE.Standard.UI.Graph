@@ -31,8 +31,13 @@ import type {
 const MetadataSelector = `script[type='application/json'][${MetadataAttribute}]`;
 const MaxCachedBaselines = 64;
 
+type InFlightBaseline = {
+    readonly signal: AbortSignal | undefined;
+    readonly promise: Promise<WebUIMetadata>;
+};
+
 const baselineCache = new Map<string, WebUIMetadata>();
-const inFlightBaselines = new Map<string, Promise<WebUIMetadata>>();
+const inFlightBaselines = new Map<string, InFlightBaseline>();
 
 type CompactParameterTuple = readonly [number, (number | null)?, unknown?];
 type CompactOperationTuple = readonly [number, number?, number?, number?, number?, number?, number?];
@@ -88,6 +93,24 @@ export function readWebUIMetadata(documentRoot: ParentNode = document): WebUIMet
     return parseWebUIMetadataJson(script.textContent?.trim() ?? "");
 }
 
+export function prefetchWebUIMetadataBaseline(
+    refHref: string,
+    signal?: AbortSignal,
+    fetcher: typeof fetch = fetch
+): void {
+    const trimmed = refHref.trim();
+
+    if (trimmed.length === 0)
+        return;
+
+    const resolvedUrl = resolveBaselineUrl(trimmed);
+
+    if (baselineCache.has(resolvedUrl))
+        return;
+
+    void fetchBaselineAsync(resolvedUrl, signal, fetcher).catch(() => { });
+}
+
 export async function loadWebUIMetadataAsync(
     documentRoot: ParentNode = document,
     signal?: AbortSignal,
@@ -121,26 +144,12 @@ export function parseWebUIMetadataJson(text: string): WebUIMetadata {
     if (text.length === 0 || text === "{}")
         return createEmptyMetadata();
 
-    const parsed = JSON.parse(text) as Partial<WebUIMetadata> | CompactMetadataPayload;
+    const parsed = JSON.parse(text) as unknown;
 
-    if (isCompactPayload(parsed))
-        return decodeCompactMetadata(parsed);
+    if (!isCompactPayload(parsed))
+        throw new Error("Unsupported view metadata format.");
 
-    return {
-        propertyDefinitions: parsed.propertyDefinitions ?? [],
-        bindings: parsed.bindings ?? [],
-        events: parsed.events ?? [],
-        interactions: parsed.interactions ?? [],
-        validations: parsed.validations ?? [],
-        validationTargets: parsed.validationTargets ?? [],
-        exposedProperties: parsed.exposedProperties ?? [],
-        items: parsed.items ?? [],
-        itemsFilterSort: parsed.itemsFilterSort ?? [],
-        itemValues: parsed.itemValues ?? [],
-        words: parsed.words ?? [],
-        compileWarnings: parsed.compileWarnings ?? [],
-        componentTypes: parsed.componentTypes ?? null
-    };
+    return decodeCompactMetadata(parsed);
 }
 
 export function mergeWebUIMetadata(baseline: WebUIMetadata, delta: WebUIMetadata): WebUIMetadata {
@@ -198,12 +207,10 @@ function touchBaselineCache(url: string, metadata: WebUIMetadata): void {
 }
 
 async function fetchBaselineAsync(url: string, signal: AbortSignal | undefined, fetcher: typeof fetch): Promise<WebUIMetadata> {
-    if (signal === undefined) {
-        const shared = inFlightBaselines.get(url);
+    const shared = inFlightBaselines.get(url);
 
-        if (shared !== undefined)
-            return shared;
-    }
+    if (shared !== undefined && (shared.signal === undefined || shared.signal === signal) && shared.signal?.aborted !== true)
+        return shared.promise;
 
     const request = (async (): Promise<WebUIMetadata> => {
         const response = await fetcher(url, {
@@ -223,23 +230,20 @@ async function fetchBaselineAsync(url: string, signal: AbortSignal | undefined, 
         return decoded;
     })();
 
-    if (signal === undefined) {
-        inFlightBaselines.set(url, request);
+    const entry: InFlightBaseline = { signal, promise: request };
+    inFlightBaselines.set(url, entry);
 
-        try {
-            return await request;
-        }
-        finally {
-            if (inFlightBaselines.get(url) === request)
-                inFlightBaselines.delete(url);
-        }
+    try {
+        return await request;
     }
-
-    return request;
+    finally {
+        if (inFlightBaselines.get(url) === entry)
+            inFlightBaselines.delete(url);
+    }
 }
 
-function isCompactPayload(value: Partial<WebUIMetadata> | CompactMetadataPayload): value is CompactMetadataPayload {
-    return (value as { readonly v?: unknown }).v === 2;
+function isCompactPayload(value: unknown): value is CompactMetadataPayload {
+    return typeof value === "object" && value !== null && (value as { readonly v?: unknown }).v === 2;
 }
 
 function decodeCompactMetadata(payload: CompactMetadataPayload): WebUIMetadata {

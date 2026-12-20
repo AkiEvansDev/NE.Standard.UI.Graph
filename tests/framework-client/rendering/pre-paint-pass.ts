@@ -1,7 +1,7 @@
 // Shared pre-paint DOM pass run both incrementally as the initial HTML parser streams elements in (`boot.ts`) and synchronously on an
 // incoming document's root before `swapDocumentBody` attaches it during cross-route soft navigation (`soft-navigation-dom.ts`).
 
-import { AddressKeyAttribute, ComponentKeyAttribute, ComponentNameAttribute, DrawerTemplateAttribute, FileTileClass, FileTileSizeAttribute, FileTileSizeClass, FrameworkAttributePrefix, MenuRailTiersAttribute, PageWrittenAttribute, pinnedAttribute, RootAttribute, TabActionsAttribute, TabCaptionClass, TabCaptionSelectedClass, TabItemClass, TabItemLabelClass, TabItemPageClass, TabItemSelectedClass, TabKeyAttribute, TabPageAttribute, TabsClass, TabsSelectedAttribute, TabsViewClass, TabTemplateAttribute, TimestampClass, TimestampFormatAttribute, TimestampTextClass, TooltipAttribute, TreeRootClass, TreeRowClass, WordsAttribute, WordsTextTarget, writeAttribute } from "../addressing/dom-attributes.ts";
+import { AddressKeyAttribute, ComponentKeyAttribute, ComponentNameAttribute, DeferredAssetsAttribute, DrawerTemplateAttribute, FileTileClass, FileTileSizeAttribute, FileTileSizeClass, FrameworkAttributePrefix, MenuRailTiersAttribute, PageWrittenAttribute, pinnedAttribute, RootAttribute, TabActionsAttribute, TabCaptionClass, TabCaptionSelectedClass, TabItemClass, TabItemLabelClass, TabItemPageClass, TabItemSelectedClass, TabKeyAttribute, TabPageAttribute, TabsClass, TabsSelectedAttribute, TabsViewClass, TabTemplateAttribute, TimestampClass, TimestampFormatAttribute, TimestampTextClass, TooltipAttribute, TreeRootClass, TreeRowClass, WordsAttribute, WordsTextTarget, writeAttribute } from "../addressing/dom-attributes.ts";
 import { formatFileSize, serverFileSizePaint, tileSizeText } from "./file-size.ts";
 import { PageWrittenMarkSelector, paintedOfMark, readPageTemporal, readPageWrittenAttribute, serverMomentPaint } from "./first-paint-words.ts";
 import type { PaintedValue } from "./first-paint-words.ts";
@@ -158,6 +158,15 @@ export function createPrePaintPass(doc: Document, search = "", streaming = false
 
         if (win === null || typeof win.innerWidth !== "number" || win.innerWidth >= 1280) {
             const parent = template.parentElement;
+
+            if (parent !== null) {
+                const deferredAssets = template.getAttribute(DeferredAssetsAttribute)
+                    ?? doc.querySelector<HTMLScriptElement>(`script[${DeferredAssetsAttribute}]`)?.textContent?.trim()
+                    ?? "";
+
+                if (deferredAssets.length > 0)
+                    writeAttribute(parent, DeferredAssetsAttribute, deferredAssets);
+            }
 
             template.replaceWith(fragment);
 
@@ -423,6 +432,13 @@ export function createPrePaintPass(doc: Document, search = "", streaming = false
                 const fragment = (child as HTMLTemplateElement).content;
 
                 if (fragment !== undefined) {
+                    const deferredAssets = child.getAttribute(DeferredAssetsAttribute)
+                        ?? doc?.querySelector<HTMLScriptElement>(`script[${DeferredAssetsAttribute}]`)?.textContent?.trim()
+                        ?? "";
+
+                    if (deferredAssets.length > 0)
+                        writeAttribute(page, DeferredAssetsAttribute, deferredAssets);
+
                     child.replaceWith(fragment);
                     visit(page);
                 }

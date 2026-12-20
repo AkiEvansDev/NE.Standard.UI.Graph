@@ -84,26 +84,54 @@ export class DialogEngine {
         standOnTop(dialog);
         dialog.removeAttribute("hidden");
         syncLiftedPopups();
-        mountDeferredSurface(surface, this.root, () => this.onMount?.(surface, key));
         activeCapture?.push({ key, surface, mode: resolvedMode, newlyOpened: true });
 
         // A dialog with nothing focusable in it still takes the focus on its surface, or Tab escapes back to the page behind. Its body
         // starts at the top, not where the last opening was scrolled to: the dialog is one per page, reused for every item it shows.
         // In `fresh` mode during a before-command open, stale fields are about to become inert, so focus waits on the surface itself.
         const holdForFreshCommand = activeCapture !== null && resolvedMode === "fresh";
-        const first = holdForFreshCommand ? null : firstFocusable(dialog);
+        let focusSettled = false;
+        const settleFocus = (): void => {
+            if (focusSettled || dialog.hasAttribute("hidden"))
+                return;
 
-        // Opened by a finger, the surface holds the focus rather than a text field: the phone's keyboard would rise at once over the
-        // dialog's own answers (its Save); a tap on the field brings it up when the reader wants it.
-        const holdOnSurface = holdForFreshCommand || (isTouchLast() && isCaretField(first));
+            focusSettled = true;
 
-        if (holdOnSurface && !surface.hasAttribute("tabindex"))
-            surface.tabIndex = -1;
+            if (document.activeElement !== null && document.activeElement !== surface && dialog.contains(document.activeElement))
+                return;
 
-        const previous = moveFocusIntoFromStart(surface, first === null || holdOnSurface ? surface : first);
+            const first = holdForFreshCommand ? null : firstFocusable(dialog);
 
-        if (previous !== null)
-            this.returnFocusByKey.set(key, previous);
+            // Opened by a finger, the surface holds the focus rather than a text field: the phone's keyboard would rise at once over the
+            // dialog's own answers (its Save); a tap on the field brings it up when the reader wants it.
+            const holdOnSurface = holdForFreshCommand || (isTouchLast() && isCaretField(first));
+
+            if (holdOnSurface && !surface.hasAttribute("tabindex"))
+                surface.tabIndex = -1;
+
+            const previous = moveFocusIntoFromStart(surface, first === null || holdOnSurface ? surface : first, true);
+
+            if (previous !== null && !this.returnFocusByKey.has(key))
+                this.returnFocusByKey.set(key, previous);
+        };
+
+        const mounted = mountDeferredSurface(surface, this.root, () => {
+            this.onMount?.(surface, key);
+            settleFocus();
+        });
+
+        if (!mounted) {
+            settleFocus();
+        }
+        else if (!focusSettled) {
+            if (!surface.hasAttribute("tabindex"))
+                surface.tabIndex = -1;
+
+            const previous = moveFocusIntoFromStart(surface, surface);
+
+            if (previous !== null)
+                this.returnFocusByKey.set(key, previous);
+        }
 
         if (isSwipedSheet(dialog))
             this.swipes.set(key, followSwipeDown(surface, surface, () => this.dismiss(key)));
