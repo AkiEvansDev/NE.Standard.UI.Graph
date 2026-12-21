@@ -1,6 +1,6 @@
 // `node --test` loads this module as it is (the validation engine's test): `.ts` on the value imports.
 import { BindingAttributePrefix, ComponentIdAttribute, ComponentSelector, DisabledClass, GroupHeaderAttribute, LoadingClass, RadioBindValueIdAttribute, ReadOnlyClass, ValueBindingAttribute, ValueKindAttribute, ensureElementId } from "./dom-attributes.ts";
-import { closestLogical, collectDynamicParameters, logicalParentOf, matchesDynamicParameters, readNumberAttribute, readParameterCount, startsWithDynamicParameters } from "./dynamic-parameters.ts";
+import { closestLogical, collectDynamicParameters, hasWildcardDynamicParameter, logicalParentOf, matchesDynamicParameters, readNumberAttribute, readParameterCount, startsWithDynamicParameters } from "./dynamic-parameters.ts";
 import { getBindingMode, rowKeysText } from "../metadata/metadata-index.ts";
 import type { ClientEffect, MetadataIndex, WebBindingMode, WebRenderBindingMetadata } from "../metadata/metadata-index.ts";
 
@@ -182,6 +182,9 @@ export class DomRegistry {
 
             return settled !== undefined ? [settled] : [...live];
         }
+
+        if (hasWildcardDynamicParameter(dynamicParameters))
+            return this.liveComponents(componentId).filter(candidate => startsWithDynamicParameters(candidate, dynamicParameters));
 
         const entry = this.keyedComponents(componentId);
         const indexed = entry.byKey.get(rowKeysText(dynamicParameters)) ?? [];

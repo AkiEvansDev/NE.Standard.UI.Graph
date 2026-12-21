@@ -120,7 +120,7 @@ export class UpdateProcessor {
             waitingDialogComponents: this.waitingDialogComponents,
             waitingDialogSinks: this.waitingDialogSinks,
             heldSinkUpdates: this.heldSinkUpdates,
-            refillHost: (host, refill) => this.refillHost(host, refill),
+            refillHost: (host, refill, preserveSurvivingState) => this.refillHost(host, refill, preserveSurvivingState),
             syncItemsHost: (host, componentId) => this.syncItemsHost(host, componentId),
             touchOne: element => this.touched?.add(element),
             readItemValue: element => this.readItemValue(element)
@@ -335,24 +335,39 @@ export class UpdateProcessor {
     }
 
     /** A refill lands on the order the server holds, as any change does: the rows moved ahead stand again on top of it. */
-    private refillHost(host: Element, refill: CollectionRefill): void {
-        this.transfers.around(host, () => this.moves.around(host, NoKeys, () => this.refillHostRows(host, refill)));
+    private refillHost(host: Element, refill: CollectionRefill, preserveSurvivingState = false): void {
+        this.transfers.around(host, () => this.moves.around(host, NoKeys, () => this.refillHostRows(host, refill, preserveSurvivingState)));
     }
 
-    private refillHostRows(host: Element, refill: CollectionRefill): void {
+    private refillHostRows(host: Element, refill: CollectionRefill, preserveSurvivingState = false): void {
+        this.heldSurfaces.clearRowWaiting(host);
+
         // A virtualized host takes the values and draws what is in view itself, as it comes in step.
         const virtualized = resolveHostMode(host) === "virtualized";
 
         try {
             if (virtualized) {
-                const redrawn = this.virtualization.refill(host, refill.items.filter(change => change.key !== null && change.key !== undefined).map(change => ({ key: change.key!, item: change.item })));
+                const { changed, removed } = this.virtualization.refill(host, refill.items.filter(change => change.key !== null && change.key !== undefined).map(change => ({ key: change.key!, item: change.item })));
 
-                this.state.forgetRows(refill.componentId, refill.dynamicParameters, redrawn);
+                if (!preserveSurvivingState && changed.length > 0)
+                    this.state.forgetRows(refill.componentId, refill.dynamicParameters, changed, false);
+
+                if (removed.length > 0) {
+                    this.state.forgetRows(refill.componentId, refill.dynamicParameters, removed, true);
+                    this.heldSurfaces.forgetHeldRows(refill.componentId, refill.dynamicParameters, removed);
+                }
             }
             else {
                 const hadForms = host.querySelector("[form]") !== null;
 
-                reconcileHostRows(host, refill, { metadata: this.metadata, templates: this.itemsTemplates, renderer: this.itemsRenderer }, this.state, (componentId, dynamicParameters, keys) => this.heldSurfaces.forgetHeldRows(componentId, dynamicParameters, keys));
+                reconcileHostRows(
+                    host,
+                    refill,
+                    { metadata: this.metadata, templates: this.itemsTemplates, renderer: this.itemsRenderer },
+                    this.state,
+                    (componentId, dynamicParameters, keys) => this.heldSurfaces.forgetHeldRows(componentId, dynamicParameters, keys),
+                    preserveSurvivingState
+                );
 
                 if (hadForms)
                     this.noteFormOwnerRemoval();
@@ -484,7 +499,7 @@ export class UpdateProcessor {
         const movedKeys = getCollectionUpdateAction(update.action) === "Move" ? movedKeysOf(update.moves ?? []) : NoKeys;
 
         for (const host of hosts) {
-            if (!(holds && this.heldSurfaces.isWaiting(host)))
+            if (!((holds && this.heldSurfaces.isWaiting(host)) || (holdsRow && this.heldSurfaces.isRowWaiting(host))))
                 this.transfers.around(host, () => this.moves.around(host, movedKeys, () => this.applyCollectionChangeToHost(host, componentId, update)));
         }
     }
@@ -510,6 +525,8 @@ export class UpdateProcessor {
     }
 
     private applyCollectionChangeToHost(host: Element, componentId: number, update: ServerCollectionChangeUIUpdate): void {
+        this.heldSurfaces.clearRowWaiting(host);
+
         const virtualized = resolveHostMode(host) === "virtualized";
         const action = getCollectionUpdateAction(update.action);
 

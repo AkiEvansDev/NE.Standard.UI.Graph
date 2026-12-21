@@ -459,7 +459,7 @@ export function getIdValue(value: IdValue | null | undefined): number {
  * a key the server sends as a number and the same key read off the DOM as digits name one row.
  */
 export function rowKeysText(dynamicParameters: readonly unknown[]): string {
-    return JSON.stringify(dynamicParameters.map(parameter => String(parameter ?? "")));
+    return JSON.stringify(dynamicParameters.map(parameter => parameter === null || parameter === undefined ? null : String(parameter)));
 }
 
 /** The name behind a property key, however the server wrote it. */

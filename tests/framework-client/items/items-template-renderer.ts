@@ -9,7 +9,7 @@ import { readComponentId } from "../addressing/dom-registry.ts";
 import type { ConverterRegistry } from "../extensions/converters.ts";
 import type { RowDecoratorRegistry } from "./row-decorators.ts";
 import { getIdValue } from "../metadata/metadata-index.ts";
-import type { MetadataIndex, WebDomOperation, WebRenderBindingMetadata } from "../metadata/metadata-index.ts";
+import type { MetadataIndex, WebDomOperation, WebRenderBindingMetadata, WebRenderItemsTemplateMetadata } from "../metadata/metadata-index.ts";
 import { forEachSubtree, shownValue } from "../rendering/client-strings.ts";
 import { logWarn } from "../metadata/logger.ts";
 import type { PropertyStateStore } from "../state/property-state-store.ts";
@@ -352,15 +352,7 @@ export class ItemsTemplateRenderer {
     private resolveVariantKey(itemsViewComponentId: number, item: unknown): string | null {
         const itemsTemplate = this.metadata.getItemsTemplateMetadata(itemsViewComponentId);
 
-        if (itemsTemplate === undefined)
-            return null;
-
-        const key = resolveTemplateKeyValue(item, itemsTemplate.templateKeyPropertyName);
-
-        if (key !== null && this.templates.getVariantTemplate(itemsViewComponentId, key) !== undefined)
-            return key;
-
-        return itemsTemplate.fallbackTemplateKey ?? null;
+        return itemsTemplate === undefined ? null : resolveEffectiveVariantKey(itemsTemplate, this.templates, itemsViewComponentId, item);
     }
 
     // Hot path, once per rendered row: a walker and the live attribute map, rather than two copied arrays.
@@ -623,4 +615,66 @@ export function resolveTemplateKeyValue(item: unknown, propertyName: string | nu
     const text = typeof value === "string" ? value : String(value);
 
     return text.trim().length === 0 ? null : text;
+}
+
+/** Whether two items of `itemsViewComponentId` wear the exact same row template (and composite slot variants). */
+export function wearsSameItemTemplates(
+    metadata: MetadataIndex,
+    templates: ItemsTemplateRegistry,
+    itemsViewComponentId: number,
+    previousItem: unknown,
+    nextItem: unknown
+): boolean {
+    const itemsTemplate = metadata.getItemsTemplateMetadata(itemsViewComponentId);
+
+    if (itemsTemplate === undefined)
+        return true;
+
+    if (resolveEffectiveVariantKey(itemsTemplate, templates, itemsViewComponentId, previousItem)
+        !== resolveEffectiveVariantKey(itemsTemplate, templates, itemsViewComponentId, nextItem)) {
+        return false;
+    }
+
+    for (const slot of itemsTemplate.composite?.slots ?? []) {
+        const keyProp = slot.variantKeyPropertyName;
+
+        if (keyProp === null || keyProp === undefined || keyProp.length === 0)
+            continue;
+
+        if (resolveEffectiveCompositeSlotKey(slot.variantKey, keyProp, templates, itemsViewComponentId, previousItem)
+            !== resolveEffectiveCompositeSlotKey(slot.variantKey, keyProp, templates, itemsViewComponentId, nextItem)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+function resolveEffectiveVariantKey(
+    itemsTemplate: WebRenderItemsTemplateMetadata,
+    templates: ItemsTemplateRegistry,
+    itemsViewComponentId: number,
+    item: unknown
+): string | null {
+    const key = resolveTemplateKeyValue(item, itemsTemplate.templateKeyPropertyName);
+
+    if (key !== null && templates.getVariantTemplate(itemsViewComponentId, key) !== undefined)
+        return key;
+
+    return itemsTemplate.fallbackTemplateKey ?? null;
+}
+
+function resolveEffectiveCompositeSlotKey(
+    slotVariantKey: string,
+    variantKeyPropertyName: string,
+    templates: ItemsTemplateRegistry,
+    itemsViewComponentId: number,
+    item: unknown
+): string {
+    const typedKey = resolveTemplateKeyValue(item, variantKeyPropertyName);
+
+    if (typedKey !== null && typedKey.length > 0 && templates.getVariantTemplate(itemsViewComponentId, `${slotVariantKey}:${typedKey}`) !== undefined)
+        return `${slotVariantKey}:${typedKey}`;
+
+    return slotVariantKey;
 }

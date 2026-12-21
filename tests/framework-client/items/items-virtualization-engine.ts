@@ -20,7 +20,7 @@ import { BottomSpacer, TopSpacer, bumpItemsVersion, dropMeasured, ensureColumnPr
 import type { VirtualEntry, VirtualHostState } from "./items-spacers.ts";
 import { stampRowIndices } from "./table-row-indices.ts";
 import type { ItemsTemplateRegistry } from "./items-template-registry.ts";
-import { writeItemValuePath } from "./items-template-renderer.ts";
+import { wearsSameItemTemplates, writeItemValuePath } from "./items-template-renderer.ts";
 import type { ItemsTemplateRenderer } from "./items-template-renderer.ts";
 import { hostsOfScrollTarget, itemBox, readHostScroll, resolveScroller, scrollHostTo } from "../addressing/items-viewport.ts";
 import { logWarn } from "../metadata/logger.ts";
@@ -306,18 +306,19 @@ export class ItemsVirtualizationEngine {
 
     // ---- what the host holds
 
-    /** Replaces the host's values, keeping unchanged rows' elements; answers the keys that left or were made afresh. */
-    public refill(host: Element, items: readonly { readonly key: string; readonly item: unknown }[]): string[] {
+    /** Replaces the host's values, keeping unchanged rows' elements; answers the keys whose items changed and the keys that left. */
+    public refill(host: Element, items: readonly { readonly key: string; readonly item: unknown }[]): { readonly changed: readonly string[]; readonly removed: readonly string[] } {
         const state = this.getState(host);
 
         if (state === null)
-            return [];
+            return { changed: [], removed: [] };
 
         const previous = new Map(state.byKey);
         const next: VirtualEntry[] = [];
         const byKey = new Map<string, VirtualEntry>();
         const mounted = new Set<VirtualEntry>();
-        const renewed: string[] = [];
+        const changed: string[] = [];
+        const removed: string[] = [];
 
         for (const { key, item } of items) {
             const kept = previous.get(key);
@@ -334,8 +335,12 @@ export class ItemsVirtualizationEngine {
                 continue;
             }
 
-            if (kept !== undefined)
-                renewed.push(key);
+            if (kept !== undefined) {
+                if (wearsSameItemTemplates(this.options.metadata, this.options.templates, state.componentId, kept.item, item))
+                    changed.push(key);
+                else
+                    removed.push(key);
+            }
 
             const element = this.renewRow(host, kept?.element ?? null);
             const projectedIndex = kept?.projectedIndex ?? -1;
@@ -369,7 +374,7 @@ export class ItemsVirtualizationEngine {
             dropped.element = null;
             dropped.height = null;
             dropped.projectedIndex = -1;
-            renewed.push(dropped.key);
+            removed.push(dropped.key);
         }
 
         state.itemEstimate = state.itemHeights.count > 0 ? state.itemHeights.sum / state.itemHeights.count : DefaultItemSize;
@@ -379,7 +384,7 @@ export class ItemsVirtualizationEngine {
         state.prefixValid = false;
         bumpItemsVersion(host, state);
 
-        return renewed;
+        return { changed, removed };
     }
 
     /**

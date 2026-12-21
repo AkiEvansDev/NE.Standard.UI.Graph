@@ -45,6 +45,11 @@ export class CollectionSinkRegistry {
         this.handlers.set(registration.kind, registration.handler);
     }
 
+    /** Whether a sink handler is registered for `kind`. */
+    public has(kind: string): boolean {
+        return this.handlers.has(kind);
+    }
+
     /** Hands the change to the sink of its kind; false when none is registered. */
     public dispatch(kind: string, change: CollectionChange): boolean {
         const handler = this.handlers.get(kind);

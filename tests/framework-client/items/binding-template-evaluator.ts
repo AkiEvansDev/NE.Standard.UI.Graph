@@ -134,7 +134,7 @@ export function tryResolveItemTemplateValue(
         : { ok: true, value: current, scope };
 }
 
-/** Whether a cloned element reads the scope of a row the server drew inside the template (a static list's), whose item the page never holds. */
+/** Whether a cloned element reads the scope of a row the server drew inside the template (or mounted surface), whose own host hydrates it. */
 export function readsDrawnRow(element: Element, parameters: readonly WebRenderBindingParameterMetadata[] | null | undefined, stack: readonly ItemStackEntry[]): boolean {
     for (const parameter of parameters ?? []) {
         if (getBindingParameterKind(parameter.kind) !== "Dynamic")
@@ -142,7 +142,12 @@ export function readsDrawnRow(element: Element, parameters: readonly WebRenderBi
 
         const componentId = getIdValue(parameter.componentId);
 
-        if (componentId > 0 && !stack.some(entry => entry.scopeComponentId === componentId) && element.closest(`[${ComponentIdAttribute}="${componentId}"][${ComponentKeyAttribute}]`) !== null)
+        if (componentId <= 0 || stack.some(entry => entry.scopeComponentId === componentId))
+            continue;
+
+        const scopeRoot = element.closest(`[${ComponentIdAttribute}="${componentId}"]`);
+
+        if (scopeRoot !== null && (scopeRoot.hasAttribute(ComponentKeyAttribute) || scopeRoot.parentElement?.hasAttribute(ComponentKeyAttribute) === true))
             return true;
     }
 

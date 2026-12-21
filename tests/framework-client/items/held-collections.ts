@@ -4,6 +4,7 @@
 // addressed to, so the part is drawn with it.
 
 // `node --test` loads this module as it is: `.ts` on the value imports, `import type` on the rest.
+import { hasWildcardDynamicParameter, matchesDynamicParameterPrefix } from "../addressing/dynamic-parameters.ts";
 import { getCollectionUpdateAction, getIdValue, rowKeysText } from "../metadata/metadata-index.ts";
 import type { ServerCollectionChangeUIUpdate, ServerCollectionItemChange } from "../metadata/metadata-index";
 
@@ -25,6 +26,7 @@ export class HeldCollections {
     private readonly collections = new Map<number, HeldRow[]>();
     // By component and the rows it stands in: a row's own collection of a part not drawn yet.
     private readonly rowCollections = new Map<string, HeldRowCollection>();
+    private readonly wildcardRowComponents = new Set<number>();
     // A row's host emptied for the collection it shares and not drawn from it yet, by that collection's component.
     private readonly waiting = new WeakMap<object, number>();
     // A row's host waiting for its own row-scoped collection to be drawn once attached to the page, unless hydrated synchronously first.
@@ -51,6 +53,7 @@ export class HeldCollections {
     /** Lets go of the rows held for a component (both shared and row-scoped) once its surface is mounted. */
     public forget(componentId: number): void {
         this.collections.delete(componentId);
+        this.wildcardRowComponents.delete(componentId);
 
         for (const [key, held] of this.rowCollections) {
             if (held.componentId === componentId)
@@ -65,6 +68,9 @@ export class HeldCollections {
 
     /** A row's own collection as it now stands, held for its part drawn later: a refill replaces what was held. */
     public holdRow(componentId: number, dynamicParameters: readonly unknown[], items: readonly ServerCollectionItemChange[]): void {
+        if (hasWildcardDynamicParameter(dynamicParameters))
+            this.wildcardRowComponents.add(componentId);
+
         this.rowCollections.set(rowCollectionKey(componentId, dynamicParameters), { componentId, dynamicParameters, rows: toRows(items) });
     }
 
@@ -72,6 +78,10 @@ export class HeldCollections {
     public applyRow(update: ServerCollectionChangeUIUpdate): void {
         const componentId = getIdValue(update.component?.id);
         const dynamicParameters = update.component?.dynamicParameters ?? [];
+
+        if (hasWildcardDynamicParameter(dynamicParameters))
+            this.wildcardRowComponents.add(componentId);
+
         const key = rowCollectionKey(componentId, dynamicParameters);
         let held = this.rowCollections.get(key);
 
@@ -86,6 +96,39 @@ export class HeldCollections {
     /** The rows a row's own collection holds, or none where nothing was. */
     public getRow(componentId: number, dynamicParameters: readonly unknown[]): readonly HeldRow[] | undefined {
         return this.rowCollections.get(rowCollectionKey(componentId, dynamicParameters))?.rows;
+    }
+
+    /** Finds the most specific held row-scoped or ancestor/scope-wildcard collection matching `dynamicParameters`. */
+    public resolveRow(componentId: number, dynamicParameters: readonly unknown[]): { readonly parameters: readonly unknown[]; readonly items: readonly HeldRow[] } | undefined {
+        for (let length = dynamicParameters.length; length >= 1; length--) {
+            const candidate = length === dynamicParameters.length ? dynamicParameters : dynamicParameters.slice(0, length);
+            const items = this.getRow(componentId, candidate);
+
+            if (items !== undefined)
+                return { parameters: candidate, items };
+        }
+
+        if (!this.wildcardRowComponents.has(componentId))
+            return undefined;
+
+        let best: HeldRowCollection | undefined;
+        let bestConcrete = -1;
+
+        for (const held of this.rowCollections.values()) {
+            if (held.componentId !== componentId || !matchesDynamicParameterPrefix(dynamicParameters, held.dynamicParameters))
+                continue;
+
+            const concrete = countConcreteParameters(held.dynamicParameters);
+
+            if (best === undefined
+                || held.dynamicParameters.length > best.dynamicParameters.length
+                || (held.dynamicParameters.length === best.dynamicParameters.length && concrete > bestConcrete)) {
+                best = held;
+                bestConcrete = concrete;
+            }
+        }
+
+        return best === undefined ? undefined : { parameters: best.dynamicParameters, items: best.rows };
     }
 
     /** Whether any row's own collection is currently held for `componentId`. */
@@ -103,15 +146,29 @@ export class HeldCollections {
         this.rowCollections.delete(rowCollectionKey(componentId, dynamicParameters));
     }
 
+    /** Drops row-scoped collections whose component no longer waits in any unmounted surface, lazy row menu, ancestor-shared template, or virtualized host. */
+    public pruneRows(canDrop: (componentId: number, dynamicParameters: readonly unknown[]) => boolean): void {
+        for (const [key, held] of this.rowCollections) {
+            if (canDrop(held.componentId, held.dynamicParameters))
+                this.rowCollections.delete(key);
+        }
+    }
+
     /**
      * Lets go of the rows' own collections held under rows taken away: those of the components `belongs` names, standing in the row
      * `prefix` keys or in one below it.
      */
-    public forgetRows(prefix: readonly unknown[], belongs: (componentId: number) => boolean): void {
+    public forgetRows(prefix: readonly unknown[], belongs: (componentId: number) => boolean, minLength = prefix.length): boolean {
+        let removed = false;
+
         for (const [key, held] of this.rowCollections) {
-            if (belongs(held.componentId) && startsWith(held.dynamicParameters, prefix))
+            if (belongs(held.componentId) && matchesOwnedPrefix(held.dynamicParameters, prefix, minLength)) {
                 this.rowCollections.delete(key);
+                removed = true;
+            }
         }
+
+        return removed;
     }
 
     /**
@@ -125,7 +182,7 @@ export class HeldCollections {
         if (rows === undefined || at < 0)
             return false;
 
-        rows[at] = { key, item: write(rows[at].item) };
+        rows[at] = { key, item: write(cloneItemValue(rows[at].item)) };
 
         return true;
     }
@@ -168,6 +225,11 @@ export class HeldCollections {
     /** Marks a newly cloned row host to check for a held row-scoped collection once attached, unless hydrated synchronously first. */
     public markRowWaiting(host: object): void {
         this.rowWaiting.add(host);
+    }
+
+    /** Whether a newly cloned row host still waits for its held row-scoped or ancestor-shared collection to hydrate on microtask. */
+    public isRowWaiting(host: object): boolean {
+        return this.rowWaiting.has(host);
     }
 
     /** Clears a pending row-scoped waiting mark when `hydrateMountedHosts` populates the host synchronously. */
@@ -216,16 +278,25 @@ function rowCollectionKey(componentId: number, dynamicParameters: readonly unkno
     return `${componentId}:${rowKeysText(dynamicParameters)}`;
 }
 
-function startsWith(parameters: readonly unknown[], prefix: readonly unknown[]): boolean {
-    if (parameters.length < prefix.length)
+function matchesOwnedPrefix(parameters: readonly unknown[], prefix: readonly unknown[], minLength: number): boolean {
+    if (parameters.length < Math.max(prefix.length, minLength))
         return false;
 
-    for (let index = 0; index < prefix.length; index++) {
-        if (String(parameters[index] ?? "") !== String(prefix[index] ?? ""))
-            return false;
+    if (minLength > prefix.length && (parameters[minLength - 1] === null || parameters[minLength - 1] === undefined))
+        return false;
+
+    return matchesDynamicParameterPrefix(parameters, prefix);
+}
+
+function countConcreteParameters(parameters: readonly unknown[]): number {
+    let count = 0;
+
+    for (let index = 0; index < parameters.length; index++) {
+        if (parameters[index] !== null && parameters[index] !== undefined)
+            count++;
     }
 
-    return true;
+    return count;
 }
 
 function toRows(items: readonly ServerCollectionItemChange[]): HeldRow[] {
@@ -283,4 +354,20 @@ function moveRow(rows: HeldRow[], key: string | null | undefined, newIndex: numb
 
 function clampIndex(index: number | null | undefined, length: number): number {
     return typeof index === "number" && index >= 0 && index < length ? index : length;
+}
+
+function cloneItemValue(value: unknown): unknown {
+    if (Array.isArray(value))
+        return value.map(cloneItemValue);
+
+    if (value !== null && typeof value === "object" && Object.getPrototypeOf(value) === Object.prototype) {
+        const copy: Record<string, unknown> = {};
+
+        for (const [key, entry] of Object.entries(value))
+            copy[key] = cloneItemValue(entry);
+
+        return copy;
+    }
+
+    return value;
 }

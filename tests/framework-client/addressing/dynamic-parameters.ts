@@ -37,6 +37,31 @@ export function readParameterCount(element: Element): number {
     return readNumberAttribute(element, ComponentParameterCountAttribute);
 }
 
+/** Every enclosing row key from `element` up to the root of its current DOM or `<template>` fragment, outermost first. */
+export function collectEnclosingParameters(element: Element): unknown[] {
+    const parameters: unknown[] = [];
+    let current: Element | null = element;
+    let host: Element | null = null;
+
+    while (current !== null) {
+        const parameter = readDynamicParameter(current);
+
+        if (parameter !== undefined) {
+            const own = closestLogical(current, ItemsHostSelector);
+
+            if (own === null || own !== host)
+                parameters.push(parameter);
+
+            host = own;
+        }
+
+        current = logicalParentOf(current);
+    }
+
+    parameters.reverse();
+    return parameters;
+}
+
 export function collectDynamicParameters(element: Element, expectedCount: number): unknown[] {
     if (expectedCount <= 0)
         return [];
@@ -73,6 +98,41 @@ export function collectDynamicParameters(element: Element, expectedCount: number
     return parameters;
 }
 
+/** Whether `parameters` carries at least one `null` or `undefined` wildcard slot for an enclosing skipped row scope. */
+export function hasWildcardDynamicParameter(parameters: readonly unknown[]): boolean {
+    for (let i = 0; i < parameters.length; i++) {
+        if (parameters[i] === null || parameters[i] === undefined)
+            return true;
+    }
+
+    return false;
+}
+
+/** Whether `actual` begins with `expected`, treating `null` or `undefined` in `expected` as a wildcard matching any concrete row key. */
+export function matchesDynamicParameterPrefix(actual: readonly unknown[], expected: readonly unknown[]): boolean {
+    if (actual.length < expected.length)
+        return false;
+
+    for (let i = 0; i < expected.length; i++) {
+        const pattern = expected[i];
+
+        if (pattern !== null && pattern !== undefined && (actual[i] === null || actual[i] === undefined || String(actual[i]) !== String(pattern)))
+            return false;
+    }
+
+    return true;
+}
+
+/** Strips trailing `null` or `undefined` wildcard slots, leaving the owning collection's pushed parameter address. */
+export function trimTrailingWildcardParameters(parameters: readonly unknown[]): readonly unknown[] {
+    let end = parameters.length;
+
+    while (end > 0 && (parameters[end - 1] === null || parameters[end - 1] === undefined))
+        end--;
+
+    return end === parameters.length ? parameters : parameters.slice(0, end);
+}
+
 export function matchesDynamicParameters(element: Element, expectedParameters: readonly unknown[]): boolean {
     const actualCount = readParameterCount(element);
 
@@ -84,15 +144,7 @@ export function matchesDynamicParameters(element: Element, expectedParameters: r
 
     const actualParameters = collectDynamicParameters(element, actualCount);
 
-    if (actualParameters.length !== expectedParameters.length)
-        return false;
-
-    for (let i = 0; i < expectedParameters.length; i++) {
-        if (String(actualParameters[i] ?? "") !== String(expectedParameters[i] ?? ""))
-            return false;
-    }
-
-    return true;
+    return actualParameters.length === expectedParameters.length && matchesDynamicParameterPrefix(actualParameters, expectedParameters);
 }
 
 /** Whether the element's row keys begin with `expectedParameters`, outermost first, so an outer row addresses copies inside nested lists. */
@@ -107,15 +159,7 @@ export function startsWithDynamicParameters(element: Element, expectedParameters
 
     const actualParameters = collectDynamicParameters(element, actualCount);
 
-    if (actualParameters.length < expectedParameters.length)
-        return false;
-
-    for (let i = 0; i < expectedParameters.length; i++) {
-        if (String(actualParameters[i] ?? "") !== String(expectedParameters[i] ?? ""))
-            return false;
-    }
-
-    return true;
+    return matchesDynamicParameterPrefix(actualParameters, expectedParameters);
 }
 
 /** Whether the element's row keys end with `keys`, innermost last, so one in a template matches its inner part; no keys match all. */
@@ -131,7 +175,9 @@ export function endsWithDynamicParameters(element: Element, keys: readonly unkno
             const own = closestLogical(current, ItemsHostSelector);
 
             if (own === null || own !== host) {
-                if (key !== String(keys[index] ?? ""))
+                const expected = keys[index];
+
+                if (expected !== null && expected !== undefined && key !== String(expected))
                     return false;
 
                 index--;

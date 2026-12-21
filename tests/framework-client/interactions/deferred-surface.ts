@@ -1,5 +1,5 @@
 import { DeferredAssetsAttribute } from "../addressing/dom-attributes.ts";
-import { isDeferredSurfaceTemplate } from "../addressing/deferred-surface.ts";
+import { isDeferredSurfaceTemplate, markDeferredAssetsPending } from "../addressing/deferred-surface.ts";
 import { logWarn } from "../metadata/logger.ts";
 import { flushRootMutations } from "./dom-mutations.ts";
 import { beginSurfaceCommandLoading } from "./surface-loading.ts";
@@ -71,6 +71,7 @@ function runDeferredMount(
         return true;
     }
 
+    markDeferredAssetsPending(surface, true);
     const finishLoading = beginSurfaceCommandLoading(surface, "subtle");
 
     void ensureDeferredAssetsAsync(root, rawPayload, pending, importModule)
@@ -78,7 +79,10 @@ function runDeferredMount(
             if (!allLoaded && rawPayload !== null && rawPayload.trim().length > 0)
                 surface.setAttribute(DeferredAssetsAttribute, rawPayload);
         })
-        .finally(finishLoading)
+        .finally(() => {
+            markDeferredAssetsPending(surface, false);
+            finishLoading();
+        })
         .then(() => {
             flushRootMutations(root);
             onMount?.();

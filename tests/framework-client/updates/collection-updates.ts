@@ -1,9 +1,10 @@
 // Collection DOM mutations, row reconciliation, and server-rendered item registration for `UpdateProcessor`.
 
-import { ComponentKeyAttribute, ComponentSelector, ItemsHostAttribute, WindowSpacerAttribute } from "../addressing/dom-attributes.ts";
+import { ComponentKeyAttribute, ComponentSelector, ContextMenuLaterAttribute, ContextMenuTemplateAttribute, GroupHeaderAttribute, ItemsHostAttribute, SplitMenuLaterAttribute, SplitMenuTemplateAttribute, WindowSpacerAttribute } from "../addressing/dom-attributes.ts";
+import { isDeferredSurfaceTemplate } from "../addressing/deferred-surface.ts";
 import { findOwningComponentAddress, readComponentId } from "../addressing/dom-registry.ts";
 import type { DomRegistry } from "../addressing/dom-registry.ts";
-import { startsWithDynamicParameters } from "../addressing/dynamic-parameters.ts";
+import { closestLogical, collectEnclosingParameters, matchesDynamicParameterPrefix, readParameterCount, startsWithDynamicParameters } from "../addressing/dynamic-parameters.ts";
 import { itemsHostOf } from "../addressing/item-reveal.ts";
 import { getRealItemElements } from "../addressing/items-empty-renderer.ts";
 import { resolveHostMode } from "../addressing/items-host-mode.ts";
@@ -15,6 +16,7 @@ import { findSlotRoots } from "../items/composite-slots.ts";
 import type { ItemProjections } from "../items/item-projections.ts";
 import { renderItemRow } from "../items/items-row-renderer.ts";
 import type { ItemsTemplateRegistry } from "../items/items-template-registry.ts";
+import { wearsSameItemTemplates } from "../items/items-template-renderer.ts";
 import type { ItemsTemplateRenderer } from "../items/items-template-renderer.ts";
 import type { ItemsVirtualizationEngine } from "../items/items-virtualization-engine.ts";
 import { logError, logWarn } from "../metadata/logger.ts";
@@ -37,6 +39,8 @@ export type RowRenderContext = {
     readonly renderer: ItemsTemplateRenderer;
 };
 
+const GroupHeaderSelector = `[${GroupHeaderAttribute}]`;
+
 /** Records what every server-rendered row holds, from the render metadata and the pending insert, before anything is applied. */
 export function registerServerRenderedItems(dom: DomRegistry, metadata: MetadataIndex, itemsRenderer: ItemsTemplateRenderer, projections: ItemProjections, changeSet?: ServerChangeSet | null): void {
     const rowsByHost = new Map<Element, Map<string, Element>>();
@@ -53,6 +57,8 @@ export function registerServerRenderedItems(dom: DomRegistry, metadata: Metadata
 
     registerRenderedRows(dom.root, metadata, itemsRenderer, projections, rowsOf);
 
+    const deferredHostsById = registerDeferredRenderedRows(dom.root, metadata, itemsRenderer, projections, rowsOf);
+
     for (const update of changeSet?.updates ?? []) {
         if (getUpdateKind(update) !== "CollectionChange")
             continue;
@@ -63,8 +69,12 @@ export function registerServerRenderedItems(dom: DomRegistry, metadata: Metadata
             continue;
 
         const componentId = getIdValue(insert.component?.id);
+        const dynamicParameters = insert.component?.dynamicParameters ?? [];
+        const deferredHosts = (deferredHostsById.get(componentId) ?? [])
+            .filter(entry => matchesDynamicParameterPrefix(entry.dynamicParameters, dynamicParameters))
+            .map(entry => entry.host);
 
-        for (const host of findItemsHosts(dom, componentId, insert.component?.dynamicParameters ?? [])) {
+        for (const host of [...findItemsHosts(dom, componentId, dynamicParameters), ...deferredHosts]) {
             const rows = rowsOf(host);
 
             for (const change of insert.items ?? [])
@@ -75,8 +85,12 @@ export function registerServerRenderedItems(dom: DomRegistry, metadata: Metadata
 
 /** The items the render published for the server-drawn rows of every host under `root`. */
 export function registerRenderedRows(root: ParentNode, metadata: MetadataIndex, itemsRenderer: ItemsTemplateRenderer, projections: ItemProjections, rowsOf: (host: Element) => ReadonlyMap<string, Element> = host => indexItemElements(host)): void {
+    const hosts = root instanceof Element && root.hasAttribute(ItemsHostAttribute)
+        ? [root, ...root.querySelectorAll<Element>(`[${ItemsHostAttribute}]`)]
+        : [...root.querySelectorAll<Element>(`[${ItemsHostAttribute}]`)];
+
     // By the host's whole address: a list inside every row of another is one host per row, each with values of its own.
-    for (const host of root.querySelectorAll<Element>(`[${ItemsHostAttribute}]`)) {
+    for (const host of hosts) {
         const owner = findOwningComponentAddress(host);
 
         if (owner === null)
@@ -109,6 +123,99 @@ function registerItemValue(itemsRenderer: ItemsTemplateRenderer, rows: ReadonlyM
         itemsRenderer.registerItemScope(root, scopeComponentId, item);
 }
 
+/** Registers metadata-backed rows inside unmounted deferred `<template>` surfaces and indexes their hosts by address for hydration inserts. */
+function registerDeferredRenderedRows(
+    root: ParentNode,
+    metadata: MetadataIndex,
+    itemsRenderer: ItemsTemplateRenderer,
+    projections: ItemProjections,
+    rowsOf: (host: Element) => ReadonlyMap<string, Element>
+): Map<number, { readonly host: Element; readonly dynamicParameters: readonly unknown[] }[]> {
+    const hostsById = new Map<number, { readonly host: Element; readonly dynamicParameters: readonly unknown[] }[]>();
+    const visitSubtree = (subtree: ParentNode, enclosing: readonly unknown[], insideDeferred: boolean): void => {
+        if (insideDeferred) {
+            for (const host of subtree.querySelectorAll<Element>(`[${ItemsHostAttribute}]`)) {
+                if (host.closest(GroupHeaderSelector) !== null)
+                    continue;
+
+                const owner = resolveDeferredOwnerAddress(host, enclosing);
+
+                if (owner === null)
+                    continue;
+
+                const values = metadata.getItemValues(owner.componentId, owner.dynamicParameters);
+
+                if (!projections.isEmpty)
+                    projections.mark(owner.componentId, values);
+
+                for (const value of values)
+                    registerItemValue(itemsRenderer, rowsOf(host), value.key, value.item);
+
+                let bucket = hostsById.get(owner.componentId);
+
+                if (bucket === undefined) {
+                    bucket = [];
+                    hostsById.set(owner.componentId, bucket);
+                }
+
+                bucket.push({ host, dynamicParameters: owner.dynamicParameters });
+            }
+        }
+
+        for (const template of subtree.querySelectorAll<HTMLTemplateElement>("template")) {
+            if (template.content === undefined || !("querySelectorAll" in template.content) || template.closest(GroupHeaderSelector) !== null)
+                continue;
+
+            if (!isDeferredRenderedTemplate(template))
+                continue;
+
+            const ownParameters = collectEnclosingParameters(template);
+            const nextEnclosing = ownParameters.length === 0 ? enclosing : [...enclosing, ...ownParameters];
+
+            visitSubtree(template.content, nextEnclosing, true);
+        }
+    };
+
+    visitSubtree(root, [], false);
+    return hostsById;
+}
+
+function resolveDeferredOwnerAddress(host: Element, enclosing: readonly unknown[]): { readonly componentId: number; readonly dynamicParameters: readonly unknown[] } | null {
+    const owner = closestLogical<Element>(host, ComponentSelector);
+    const componentId = owner === null ? 0 : readComponentId(owner);
+
+    if (owner === null || componentId <= 0)
+        return null;
+
+    const expectedCount = readParameterCount(owner);
+
+    if (expectedCount <= 0)
+        return { componentId, dynamicParameters: [] };
+
+    const own = collectEnclosingParameters(owner);
+    const combined = enclosing.length === 0 ? own : [...enclosing, ...own];
+
+    if (combined.length < expectedCount)
+        return null;
+
+    return { componentId, dynamicParameters: combined.slice(combined.length - expectedCount) };
+}
+
+function isDeferredRenderedTemplate(template: HTMLTemplateElement): boolean {
+    if (isDeferredSurfaceTemplate(template))
+        return true;
+
+    const parent = template.parentElement;
+
+    if (parent === null)
+        return false;
+
+    const parentId = String(readComponentId(parent));
+
+    return (parent.hasAttribute(ContextMenuLaterAttribute) && template.getAttribute(ContextMenuTemplateAttribute) === parentId)
+        || (parent.hasAttribute(SplitMenuLaterAttribute) && template.getAttribute(SplitMenuTemplateAttribute) === parentId);
+}
+
 /** The scope a rendered row records; a wrapped item records it on the child inside the key-carrying element. */
 export function readItemScope(itemsRenderer: ItemsTemplateRenderer, element: Element): ItemStackEntry | undefined {
     const own = itemsRenderer.getItemScope(element);
@@ -122,12 +229,20 @@ export function readItemScope(itemsRenderer: ItemsTemplateRenderer, element: Ele
 }
 
 /** Lays the host's rows out as the refill lists them, keeping each row whose item did not change. */
-export function reconcileHostRows(host: Element, refill: CollectionRefill, context: RowRenderContext, state: PropertyStateStore, forgetHeldRows: (componentId: number, dynamicParameters: readonly unknown[], keys: readonly string[]) => void): void {
+export function reconcileHostRows(
+    host: Element,
+    refill: CollectionRefill,
+    context: RowRenderContext,
+    state: PropertyStateStore,
+    forgetHeldRows: (componentId: number, dynamicParameters: readonly unknown[], keys: readonly string[]) => void,
+    preserveSurvivingState = false
+): void {
     const ancestors = context.renderer.getAncestorStack(host);
     const existing = indexItemElements(host);
     const ordered: Element[] = [];
-    // A row redrawn or gone takes its recorded values with it, as a remove or a replace does.
+    // A row redrawn or gone takes its recorded values with it, as a remove or a replace does; only rows actually gone drop held child collections.
     const forgotten: string[] = [];
+    const removed: string[] = [];
     // A redrawn row's keyboard cursor, given to its new row once that stands in the host.
     let cursor: { readonly row: Element; readonly held: HeldRowCursor } | null = null;
 
@@ -143,8 +258,10 @@ export function reconcileHostRows(host: Element, refill: CollectionRefill, conte
 
         existing.delete(key);
 
+        const previousScope = previous === null ? undefined : readItemScope(context.renderer, previous);
+
         // Kept only when it is the same item: the key alone does not say the value did not move.
-        if (previous !== null && areValuesEqual(readItemScope(context.renderer, previous)?.item, change.item)) {
+        if (previous !== null && areValuesEqual(previousScope?.item, change.item)) {
             ordered.push(previous);
             continue;
         }
@@ -159,7 +276,14 @@ export function reconcileHostRows(host: Element, refill: CollectionRefill, conte
                 cursor = { row: element, held };
 
             previous.remove();
-            forgotten.push(key);
+
+            if (previousScope !== undefined && !wearsSameItemTemplates(context.metadata, context.templates, refill.componentId, previousScope.item, change.item)) {
+                forgotten.push(key);
+                removed.push(key);
+            }
+            else if (!preserveSurvivingState) {
+                forgotten.push(key);
+            }
         }
 
         if (element !== null)
@@ -176,10 +300,15 @@ export function reconcileHostRows(host: Element, refill: CollectionRefill, conte
         leftover.remove();
         giveRowCursor(host, null, held);
         forgotten.push(key);
+        removed.push(key);
     }
 
-    state.forgetRows(refill.componentId, refill.dynamicParameters, forgotten);
-    forgetHeldRows(refill.componentId, refill.dynamicParameters, forgotten);
+    if (forgotten.length > 0)
+        state.forgetRows(refill.componentId, refill.dynamicParameters, forgotten);
+
+    if (removed.length > 0)
+        forgetHeldRows(refill.componentId, refill.dynamicParameters, removed);
+
     placeItemsInOrder(host, ordered);
     // The refill's order is the source order now: merged with the one known, a refill that only reorders would be put back.
     setSourceOrder(host, ordered);
@@ -446,6 +575,9 @@ function trailingWindowSpacer(host: Element): Element | null {
 
 /** The first items host under `part` not drawn from yet, in the page's order: a list drawn may add hosts of its own under it. */
 export function nextHost(part: Element, done: ReadonlySet<Element>): Element | null {
+    if (part.hasAttribute(ItemsHostAttribute) && !done.has(part))
+        return part;
+
     for (const host of part.querySelectorAll(`[${ItemsHostAttribute}]`)) {
         if (!done.has(host))
             return host;

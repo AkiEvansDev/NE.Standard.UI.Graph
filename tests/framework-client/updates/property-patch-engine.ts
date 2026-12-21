@@ -3,10 +3,10 @@ import type { AddressResolver, BoundElement, ResolvedPropertyAddress } from "../
 import { ownMarkedElements, resolveOperationElements } from "../addressing/operation-targets.ts";
 import { ComponentKeyAttribute, ComponentSelector, IntoAttributePrefix, ValueBindingAttribute, toKebabCase } from "../addressing/dom-attributes.ts";
 import { readComponentId, resolveWritableBinding } from "../addressing/dom-registry.ts";
-import { closestLogical, collectDynamicParameters, logicalParentOf, readParameterCount } from "../addressing/dynamic-parameters.ts";
+import { closestLogical, collectDynamicParameters, logicalParentOf, readParameterCount, trimTrailingWildcardParameters } from "../addressing/dynamic-parameters.ts";
 import { clearElementValue } from "../extensions/value-readers.ts";
 import type { ConverterRegistry } from "../extensions/converters.ts";
-import { getIdValue } from "../metadata/metadata-index.ts";
+import { getBindingParameterKind, getIdValue } from "../metadata/metadata-index.ts";
 import type { WebDomOperation, WebRenderBindingMetadata, WebRenderPropertyReferenceMetadata } from "../metadata/metadata-index.ts";
 import { shownValue } from "../rendering/client-strings.ts";
 import { isAuthorText, isPhrase } from "../rendering/words.ts";
@@ -116,7 +116,7 @@ export class PropertyPatchEngine {
         }
 
         // A restore changes no state but must still be heard; a held element hears nothing, or its editor would overwrite the reader's value.
-        if ((!this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component)) && !this.restoring && !forceNotify) || held)
+        if ((!this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component, dynamicParameters)) && !this.restoring && !forceNotify) || held)
             return;
 
         this.notifyValueChanged({
@@ -172,7 +172,7 @@ export class PropertyPatchEngine {
     public recordValue(reference: WebRenderPropertyReferenceMetadata, dynamicParameters: readonly unknown[], value: unknown): PropertyValueChange | null {
         const resolvedAddresses = this.addressResolver.resolveProperties(reference, dynamicParameters);
 
-        if (!this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component)))
+        if (!this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component, dynamicParameters)))
             return null;
 
         return {
@@ -301,7 +301,11 @@ export class PropertyPatchEngine {
         const reference: WebRenderPropertyReferenceMetadata = { componentId: binding.componentId, propertyId: binding.propertyId };
         const hadEdited = this.state.clearEdited(reference, dynamicParameters);
 
-        if (!this.state.hasConfirmed(reference, dynamicParameters)) {
+        const confirmedParameters = this.state.hasConfirmed(reference, dynamicParameters)
+            ? dynamicParameters
+            : resolvePushedBindingParameters(binding, dynamicParameters);
+
+        if (confirmedParameters === null || !this.state.hasConfirmed(reference, confirmedParameters)) {
             clearElementValue(element);
 
             if (hadEdited) {
@@ -324,7 +328,7 @@ export class PropertyPatchEngine {
         this.restoring = true;
 
         try {
-            this.applyPropertyValue(reference, dynamicParameters, this.state.getConfirmed(reference, dynamicParameters), false);
+            this.applyPropertyValue(reference, dynamicParameters, this.state.getConfirmed(reference, confirmedParameters), false);
         }
         finally {
             this.restoring = false;
@@ -344,10 +348,43 @@ export class PropertyPatchEngine {
     }
 }
 
-/** The rows an element stands in, innermost first, each named as a collection update addresses it; none for a static element. */
-function rowsOf(element: Element | undefined): PropertyStateRow[] {
-    const rows: PropertyStateRow[] = [];
-    let row = element === undefined ? null : closestLogical(element, `[${ComponentKeyAttribute}]`);
+function resolvePushedBindingParameters(binding: WebRenderBindingMetadata, dynamicParameters: readonly unknown[]): readonly unknown[] | null {
+    const parameters = binding.itemTemplateParameters ?? [];
+
+    if (parameters.length === 0)
+        return [];
+
+    const resolved: unknown[] = [];
+    let keyIndex = 0;
+
+    for (const parameter of parameters) {
+        const kind = getBindingParameterKind(parameter.kind);
+
+        if (kind === "Dynamic") {
+            if (keyIndex >= dynamicParameters.length)
+                return null;
+
+            resolved.push(dynamicParameters[keyIndex++]);
+        }
+        else if (kind === "Scope") {
+            if (keyIndex >= dynamicParameters.length)
+                return null;
+
+            resolved.push(null);
+            keyIndex++;
+        }
+    }
+
+    return resolved;
+}
+
+/** The owning rows of a property entry, innermost first: root entries own none, and prefix/wildcard pushes skip unaddressed inner depths. */
+function rowsOf(element: Element | undefined, dynamicParameters: readonly unknown[]): PropertyStateRow[] {
+    if (element === undefined || dynamicParameters.length === 0)
+        return [];
+
+    const enclosing: PropertyStateRow[] = [];
+    let row = closestLogical(element, `[${ComponentKeyAttribute}]`);
 
     while (row !== null) {
         const parent = logicalParentOf(row);
@@ -356,9 +393,27 @@ function rowsOf(element: Element | undefined): PropertyStateRow[] {
         const key = row.getAttribute(ComponentKeyAttribute);
 
         if (owner !== null && host > 0 && key !== null)
-            rows.push({ host, hostParameters: collectDynamicParameters(owner, readParameterCount(owner)), key });
+            enclosing.push({ host, hostParameters: collectDynamicParameters(owner, readParameterCount(owner)), key });
 
         row = parent === null ? null : closestLogical(parent, `[${ComponentKeyAttribute}]`);
+    }
+
+    enclosing.reverse();
+
+    const rows: PropertyStateRow[] = [];
+    const limit = Math.min(enclosing.length, dynamicParameters.length);
+
+    for (let depth = limit - 1; depth >= 0; depth--) {
+        if (dynamicParameters[depth] === null || dynamicParameters[depth] === undefined)
+            continue;
+
+        const entry = enclosing[depth];
+        const expectedHostParameters = trimTrailingWildcardParameters(dynamicParameters.slice(0, depth));
+        const hostParameters = expectedHostParameters.length < entry.hostParameters.length
+            ? expectedHostParameters
+            : entry.hostParameters;
+
+        rows.push(hostParameters === entry.hostParameters ? entry : { host: entry.host, hostParameters, key: entry.key });
     }
 
     return rows;

@@ -6,7 +6,7 @@ import {
 import { findOwningComponentId, readComponentId } from "../addressing/dom-registry.ts";
 import { observeComponents } from "../interactions/dom-mutations.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
-import { collectDynamicParameters, readParameterCount } from "../addressing/dynamic-parameters.ts";
+import { collectDynamicParameters, matchesDynamicParameterPrefix, readParameterCount } from "../addressing/dynamic-parameters.ts";
 import { getIdValue, getPropertyKeyName, getUpdateKind } from "../metadata/metadata-index.ts";
 import type { MetadataIndex, ServerChangeSet, ServerUIUpdate, ServerValidationUIUpdate, ServerValueUIUpdate, WebRenderPropertyReferenceMetadata } from "../metadata/metadata-index.ts";
 import type { PropertyPatchTarget, PropertyStateStore, PropertyValueChange } from "../state/property-state-store.ts";
@@ -526,8 +526,7 @@ function answersEdit(update: ServerUIUpdate, edit: PropertyValueChange, rawValue
     return speaks
         && getIdValue(address?.component?.id) === getIdValue(edit.reference.componentId)
         && getPropertyKeyName(address?.property) === edit.propertyName
-        && keys.length <= edit.dynamicParameters.length
-        && keys.every((key, index) => String(key ?? "") === String(edit.dynamicParameters[index] ?? ""));
+        && matchesDynamicParameterPrefix(edit.dynamicParameters, keys);
 }
 
 /** Whether two walks into an item meet: one is the other, or begins it — the whole item meets every part of it. */
@@ -552,7 +551,7 @@ function isAddressedTo(owner: Element, dynamicParameters: readonly unknown[]): b
     if (dynamicParameters.length !== hostParameters.length + 1)
         return false;
 
-    return hostParameters.every((parameter, index) => String(parameter ?? "") === String(dynamicParameters[index] ?? ""));
+    return matchesDynamicParameterPrefix(hostParameters, dynamicParameters.slice(0, hostParameters.length));
 }
 
 /** Whether a rule reading `rulePath` reads at or below what the patch changed. */

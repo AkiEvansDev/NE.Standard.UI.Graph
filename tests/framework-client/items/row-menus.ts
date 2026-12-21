@@ -172,7 +172,16 @@ export class RowMenus {
 
     private drawFrom(owner: HTMLElement, kind: LaterMenuKind): Element | null {
         // A row the server drew holds its own, painted with its values: moved in where it waits, the owner's last child.
-        const own = owner.querySelector<HTMLTemplateElement>(`:scope > template[${templateAttributeOf(kind)}]`);
+        const attribute = templateAttributeOf(kind);
+        const expectedOwner = String(readComponentId(owner));
+        let own: HTMLTemplateElement | null = null;
+
+        for (const child of owner.children) {
+            if (child.localName === "template" && child.getAttribute(attribute) === expectedOwner) {
+                own = child as HTMLTemplateElement;
+                break;
+            }
+        }
 
         if (own !== null) {
             const menu = own.content.firstElementChild;
@@ -200,12 +209,12 @@ export class RowMenus {
             if (template.content === undefined || !("querySelectorAll" in template.content))
                 continue;
 
+            const above = [...hosts, ...rowHostsAbove(template)];
+
             if (isDeferredSurfaceTemplate(template)) {
-                this.scanContainer(template.content, hosts, outermost);
+                this.scanContainer(template.content, above, outermost);
                 continue;
             }
-
-            const above = [...hosts, ...rowHostsAbove(template)];
 
             if (template.hasAttribute(ContextMenuTemplateAttribute)) {
                 this.takeMenu(template, "context", above, outermost);
@@ -257,7 +266,7 @@ export class RowMenus {
         });
 
         // A drawn row's own stays in its owner, for that row alone.
-        if (template.parentElement?.hasAttribute(laterAttributeOf(kind)) === true && outermost === null)
+        if (outermost === null && template.parentElement !== null && template.parentElement.hasAttribute(laterAttributeOf(kind)) && readComponentId(template.parentElement) === ownerId)
             return;
 
         // Out of the row template, beside the outermost one on the page: no row clones it, and a language switch reaches its words.

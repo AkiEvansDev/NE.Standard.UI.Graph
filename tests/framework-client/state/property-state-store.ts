@@ -120,13 +120,13 @@ export class PropertyStateStore {
         return this.values.values();
     }
 
-    /** Forgets what the named rows of one host instance held, once the rows are gone: their next value is a first one again. */
-    public forgetRows(host: number, hostParameters: readonly unknown[], keys: Iterable<string>): void {
+    /** Forgets what the named rows of one host instance held, once the rows are gone (or their own depth alone when surviving child rows remain). */
+    public forgetRows(host: number, hostParameters: readonly unknown[], keys: Iterable<string>, includeDescendants = true): void {
         const scope = scopeKey(host, hostParameters);
 
         for (const key of keys) {
-            this.forgetRow(scope, key);
-            this.forgetUnplaced(rowKeysText([...hostParameters, key]));
+            this.forgetRow(scope, key, includeDescendants);
+            this.forgetUnplaced(rowKeysText(concreteParameters([...hostParameters, key])), includeDescendants);
         }
     }
 
@@ -134,7 +134,7 @@ export class PropertyStateStore {
     public forgetHost(host: number, hostParameters: readonly unknown[]): void {
         this.forgetScope(scopeKey(host, hostParameters));
 
-        const node = this.unplaced.get(rowKeysText(hostParameters));
+        const node = this.unplaced.get(rowKeysText(concreteParameters(hostParameters)));
 
         for (const child of [...node?.children ?? []])
             this.forgetUnplaced(child);
@@ -166,20 +166,29 @@ export class PropertyStateStore {
         }
     }
 
-    private forgetRow(scope: string, key: string): void {
+    private forgetRow(scope: string, key: string, includeDescendants = true): void {
         const byKey = this.scopes.get(scope);
         const state = byKey?.get(key);
 
         if (byKey === undefined || state === undefined)
             return;
 
-        byKey.delete(key);
-
         for (const entry of state.entries) {
             this.values.delete(entry);
             this.editedValues.delete(entry);
             this.removeUnplaced(entry);
         }
+
+        state.entries.clear();
+
+        if (!includeDescendants) {
+            if (state.innerScopes.size === 0)
+                byKey.delete(key);
+
+            return;
+        }
+
+        byKey.delete(key);
 
         for (const inner of state.innerScopes)
             this.forgetScope(inner);
@@ -197,15 +206,20 @@ export class PropertyStateStore {
         this.scopes.delete(scope);
     }
 
-    /** Files the entry under its address's full key path, each shorter path a parent of the next, down from the page's. */
+    /** Files the entry under its address's concrete key path, each shorter path a parent of the next, down from the page's. */
     private recordUnplaced(entry: string, dynamicParameters: readonly unknown[]): void {
+        const concrete = concreteParameters(dynamicParameters);
+
+        if (concrete.length === 0)
+            return;
+
         let parent = this.unplacedNode(rowKeysText([]), null);
         let path = "";
 
-        for (let length = 1; length <= dynamicParameters.length; length++) {
-            path = rowKeysText(dynamicParameters.slice(0, length));
+        for (let length = 1; length <= concrete.length; length++) {
+            path = rowKeysText(concrete.slice(0, length));
             parent.children.add(path);
-            parent = this.unplacedNode(path, rowKeysText(dynamicParameters.slice(0, length - 1)));
+            parent = this.unplacedNode(path, rowKeysText(concrete.slice(0, length - 1)));
         }
 
         parent.entries.add(entry);
@@ -250,8 +264,8 @@ export class PropertyStateStore {
         }
     }
 
-    /** Forgets the entries under an address path and every path below it: a row that left, with the rows nested in it. */
-    private forgetUnplaced(path: string): void {
+    /** Forgets the entries under an address path, and every path below it when the row itself left (`includeDescendants`). */
+    private forgetUnplaced(path: string, includeDescendants = true): void {
         const node = this.unplaced.get(path);
 
         if (node === undefined)
@@ -259,13 +273,16 @@ export class PropertyStateStore {
 
         for (const entry of node.entries) {
             this.values.delete(entry);
+            this.editedValues.delete(entry);
             this.unplacedPathByEntry.delete(entry);
         }
 
         node.entries.clear();
 
-        for (const child of [...node.children])
-            this.forgetUnplaced(child);
+        if (includeDescendants) {
+            for (const child of [...node.children])
+                this.forgetUnplaced(child, true);
+        }
 
         this.pruneUnplaced(path);
     }
@@ -292,6 +309,15 @@ export class PropertyStateStore {
     private createKey(reference: WebRenderPropertyReferenceMetadata, dynamicParameters: readonly unknown[]): string {
         return `${getIdValue(reference.componentId)}:${reference.propertyId}:${rowKeysText(dynamicParameters)}`;
     }
+}
+
+function concreteParameters(parameters: readonly unknown[]): readonly unknown[] {
+    for (let i = 0; i < parameters.length; i++) {
+        if (parameters[i] === null || parameters[i] === undefined)
+            return parameters.filter(parameter => parameter !== null && parameter !== undefined);
+    }
+
+    return parameters;
 }
 
 function scopeKey(host: number, hostParameters: readonly unknown[]): string {
