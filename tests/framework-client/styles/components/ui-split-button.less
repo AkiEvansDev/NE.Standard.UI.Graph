@@ -15,9 +15,9 @@
 
 // An icon-only split button is two parts wide and one row tall: the square an icon-only button keeps would stretch it to its width,
 // and the padding it keeps (ui-button.less, at a higher specificity than the root's zero above) would pad the parts' own twice.
-.ui-split-button.ui-button[data-ui-text-icon]:not([data-ui-text-title]),
+.ui-split-button.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]),
 .ui-split-button.ui-button@{ui-button-inline-badge} {
-    aspect-ratio: auto;
+    .ui-responsive-property(min-width, --ui-min-width, 0);
     .ui-responsive-property(padding, --ui-padding, 0);
 }
 
@@ -47,11 +47,11 @@
     .ui-pressable-body(~".ui-split-button__main"; ~"@{ui-main-part-button} > .ui-split-button__main");
 
     // An icon alone in the main part pads as an icon button does, and without an inline badge keeps a square of its own.
-    @{ui-main-part-button}[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+    @{ui-main-part-button}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
         .ui-responsive-property(padding, --ui-padding, 0.375rem);
     }
 
-    .ui-button--small@{ui-main-part-button}[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+    .ui-button--small@{ui-main-part-button}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
     }
 
@@ -67,15 +67,15 @@
         .ui-responsive-property(padding, --ui-padding, 0.375rem @ui-space-3);
     }
 
-    @{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
+    @{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
         min-width: calc(@ui-control-height - 2 * var(--ui-border-width, 1px));
     }
 
-    .ui-button--small@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
+    .ui-button--small@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
         min-width: calc(@ui-button-height-sm - 2 * var(--ui-border-width, 1px));
     }
 
-    .ui-button--large@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
+    .ui-button--large@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
         min-width: calc(@ui-button-height-lg - 2 * var(--ui-border-width, 1px));
     }
 
@@ -185,15 +185,27 @@
         border-radius: inherit;
     }
 
-    .ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
-        aspect-ratio: 1;
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+        .ui-button-square-floor(@ui-control-height);
     }
 
-    .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+    .ui-button--small.ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+        .ui-button-square-floor(@ui-button-height-sm);
+    }
+
+    .ui-button--large.ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+        .ui-button-square-floor(@ui-button-height-lg);
+    }
+
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button@{ui-button-inline-badge} {
+        .ui-responsive-property(min-width, --ui-min-width, 0);
+    }
+
+    .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
         .ui-responsive-property(padding, --ui-padding, @ui-space-2);
     }
 
-    .ui-button--small.ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+    .ui-button--small.ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
         .ui-responsive-property(padding, --ui-padding, @ui-space-1);
     }
 

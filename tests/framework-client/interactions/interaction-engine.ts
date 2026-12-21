@@ -19,6 +19,7 @@ import { logWarn } from "../metadata/logger.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import type { PropertyPatchTarget, PropertyValueChange } from "../state/property-state-store.ts";
 import { areValuesEqual } from "../state/value-equality.ts";
+import { isCaretField } from "./caret-fields.ts";
 import { focusedElement, handFocusOnIfHidden } from "./focus-handoff.ts";
 import type { InteractionEvaluator } from "./interaction-evaluator.ts";
 import type { InteractionIndex } from "./interaction-index.ts";
@@ -77,9 +78,9 @@ export class InteractionEngine {
         for (const eventName of ValueSyncEventNames)
             listen(root, eventName, domEvent => this.applyEditedValue(domEvent), true);
 
-        // Only a copy follows the reader mid-move; every other rule waits for the committed value, once per value.
-        if (index.hasCopyValues)
-            listen(root, "input", domEvent => this.queueMoved(domEvent), true);
+        // Caret fields preview local SetProperty rules on input (IME composition included); CopyValue previews once per animation frame.
+        if (index.hasCopyValues === true || index.hasPropertyRules === true)
+            listen(root, "input", domEvent => this.handleInput(domEvent), true);
     }
 
     public hasEvent(name: string): boolean {
@@ -156,6 +157,29 @@ export class InteractionEngine {
         return interactions.length === 0 ? null : { interactions, dynamicParameters: resolved.dynamicParameters };
     }
 
+    private handleInput(domEvent: Event): void {
+        if (this.index.hasPropertyRules === true && isCaretField(domEvent.target))
+            this.applyCaretPreview(domEvent.target);
+
+        if (this.index.hasCopyValues === true)
+            this.queueMoved(domEvent);
+    }
+
+    /** Evaluates local property rules on a caret field as the reader types without writing back or firing effects before commit. */
+    private applyCaretPreview(field: HTMLInputElement | HTMLTextAreaElement): void {
+        const edited = this.resolveEdited(field);
+
+        if (edited === null)
+            return;
+
+        const value = this.options.valueReaders.readBound(field);
+
+        for (const interaction of edited.interactions) {
+            if (getInteractionActionKind(interaction.actionKind) === "SetProperty" && isValidTarget(interaction.target))
+                this.writeTarget(interaction.target, edited.dynamicParameters, this.evaluator.evaluate(interaction, value), true);
+        }
+    }
+
     private queueMoved(domEvent: Event): void {
         if (!(domEvent.target instanceof Element))
             return;
@@ -221,7 +245,7 @@ export class InteractionEngine {
         interaction: WebRenderInteractionMetadata,
         dynamicParameters: readonly unknown[],
         local: boolean,
-        sourceValue: unknown = true,
+        sourceValue: unknown,
         source: Element | null = null
     ): void {
         const actionKind = getInteractionActionKind(interaction.actionKind);

@@ -103,7 +103,11 @@
             font-size: var(--ui-text-caption-font-size);
         }
 
-        &[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
+        &:is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher) {
+            .ui-responsive-floor(min-width, --ui-min-width, @ui-button-height-sm, --ui-width);
+        }
+
+        &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
         &.ui-theme-switcher .ui-theme-switcher__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
             font-size: @ui-glyph-md;
         }

@@ -10,6 +10,7 @@ type DeferredAssetsPayload = {
 };
 
 const DeferredStylesheetTimeoutMilliseconds = 3000;
+export const DeferredCssFeedbackDelayMilliseconds = 50;
 const loadedDeferredModules = new Set<string>();
 const loadedDeferredSheets = new Set<string>();
 const inFlightDeferredSheets = new WeakSet<Element>();
@@ -58,6 +59,36 @@ export function mountDeferredSurface(
     return false;
 }
 
+/** Whether `surface` still requires one or more deferred add-on stylesheets not yet loaded in the document. */
+export function hasPendingDeferredStylesheets(surface: Element, root: ParentNode): boolean {
+    const rawPayload = readSurfaceDeferredAssetsText(surface, root);
+
+    if (rawPayload === null)
+        return false;
+
+    return (parsePendingDeferredAssets(rawPayload, resolveDocument(root))?.css.length ?? 0) > 0;
+}
+
+/** Starts loading any deferred add-on stylesheets declared on `surface` ahead of open without unwrapping templates or running JS. */
+export function prefetchDeferredStylesheets(surface: Element | null, root: ParentNode): void {
+    if (surface === null)
+        return;
+
+    const rawPayload = readSurfaceDeferredAssetsText(surface, root);
+
+    if (rawPayload === null)
+        return;
+
+    const doc = resolveDocument(root);
+    const pending = parsePendingDeferredAssets(rawPayload, doc);
+
+    if (pending === null || pending.css.length === 0)
+        return;
+
+    for (const href of pending.css)
+        void ensureSheetLoadedAsync(doc, href).catch(() => undefined);
+}
+
 function runDeferredMount(
     surface: HTMLElement,
     root: ParentNode,
@@ -72,7 +103,7 @@ function runDeferredMount(
     }
 
     markDeferredAssetsPending(surface, true);
-    const finishLoading = beginSurfaceCommandLoading(surface, "subtle");
+    const finishLoading = beginSurfaceCommandLoading(surface, "subtle", DeferredCssFeedbackDelayMilliseconds);
 
     void ensureDeferredAssetsAsync(root, rawPayload, pending, importModule)
         .then(allLoaded => {
@@ -96,6 +127,15 @@ export function clearDeferredAssetCacheForTests(): void {
     loadedDeferredSheets.clear();
     activeSheetLoads.clear();
     activeModuleLoads.clear();
+}
+
+function readSurfaceDeferredAssetsText(surface: Element, root: ParentNode): string | null {
+    for (const child of surface.children) {
+        if (child.localName === "template" && isDeferredSurfaceTemplate(child))
+            return readDeferredAssetsText(child, root);
+    }
+
+    return surface.hasAttribute(DeferredAssetsAttribute) ? surface.getAttribute(DeferredAssetsAttribute) : null;
 }
 
 function readDeferredAssetsText(template: Element, root: ParentNode): string | null {
@@ -264,7 +304,8 @@ function loadDeferredStylesheetAsync(doc: Document | null, href: string): Promis
     }
 
     return new Promise((resolve, reject) => {
-        const link = doc.createElement("link");
+        const existingLink = findUnsettledStylesheetLink(doc, key);
+        const link = existingLink ?? doc.createElement("link");
         let settled = false;
         const scheduleTimeout = typeof window !== "undefined" && typeof window.setTimeout === "function"
             ? window.setTimeout.bind(window)
@@ -294,12 +335,19 @@ function loadDeferredStylesheetAsync(doc: Document | null, href: string): Promis
         };
         const timer = scheduleTimeout(fail, DeferredStylesheetTimeoutMilliseconds);
 
-        link.rel = "stylesheet";
-        link.href = href;
+        if (existingLink === null) {
+            link.setAttribute("rel", "stylesheet");
+            link.setAttribute("href", href);
+        }
+
         link.addEventListener("load", succeed, { once: true });
         link.addEventListener("error", fail, { once: true });
         inFlightDeferredSheets.add(link);
-        doc.head.append(link);
+
+        if (existingLink === null)
+            doc.head.append(link);
+        else if ("sheet" in existingLink && existingLink.sheet !== null)
+            succeed();
     });
 }
 
@@ -346,6 +394,20 @@ function normalizeAssetPath(href: string, doc: Document | null): string {
     return query >= 0 ? href.slice(0, query) : href;
 }
 
+function findUnsettledStylesheetLink(doc: Document, key: string): HTMLLinkElement | null {
+    for (const element of doc.querySelectorAll<HTMLLinkElement>("link[rel='stylesheet'][href]")) {
+        if (inFlightDeferredSheets.has(element))
+            continue;
+
+        const raw = element.getAttribute("href") ?? "";
+
+        if (raw.length > 0 && normalizeAssetPath(raw, doc) === key && "sheet" in element && element.sheet === null)
+            return element;
+    }
+
+    return null;
+}
+
 function collectExistingHrefPaths(doc: Document | null, selector: string): Set<string> {
     const set = new Set<string>();
 
@@ -353,7 +415,7 @@ function collectExistingHrefPaths(doc: Document | null, selector: string): Set<s
         return set;
 
     for (const element of doc.querySelectorAll<HTMLElement>(selector)) {
-        if (inFlightDeferredSheets.has(element))
+        if (inFlightDeferredSheets.has(element) || ("sheet" in element && (element as HTMLLinkElement).sheet === null))
             continue;
 
         const raw = element.getAttribute("href") ?? "";

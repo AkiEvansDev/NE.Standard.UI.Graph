@@ -6,7 +6,7 @@ import { readComponentId, resolveWritableBinding } from "../addressing/dom-regis
 import { closestLogical, collectDynamicParameters, logicalParentOf, readParameterCount, trimTrailingWildcardParameters } from "../addressing/dynamic-parameters.ts";
 import { clearElementValue } from "../extensions/value-readers.ts";
 import type { ConverterRegistry } from "../extensions/converters.ts";
-import { getBindingParameterKind, getIdValue } from "../metadata/metadata-index.ts";
+import { getBindingParameterKind, getIdValue, rowKeysText } from "../metadata/metadata-index.ts";
 import type { WebDomOperation, WebRenderBindingMetadata, WebRenderPropertyReferenceMetadata } from "../metadata/metadata-index.ts";
 import { shownValue } from "../rendering/client-strings.ts";
 import { isAuthorText, isPhrase } from "../rendering/words.ts";
@@ -34,6 +34,7 @@ export class PropertyPatchEngine {
     private readonly extensions: PatchExtensions;
     private readonly state: PropertyStateStore;
     private readonly valueChangeHandlers = new Set<PropertyValueChangeHandler>();
+    private readonly deferredNotifications = new Set<string>();
 
     // The value engine's, set once it exists: it is built after this engine, which half the page's engines need first.
     private held: HeldFields = NoHeldFields;
@@ -115,8 +116,18 @@ export class PropertyPatchEngine {
             }
         }
 
-        // A restore changes no state but must still be heard; a held element hears nothing, or its editor would overwrite the reader's value.
-        if ((!this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component, dynamicParameters)) && !this.restoring && !forceNotify) || held)
+        const notificationKey = deferredNotificationKey(reference, dynamicParameters);
+        const changed = this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component, dynamicParameters));
+
+        // A held element hears nothing while held, or its editor would overwrite the reader's value; remember to notify if that value lands later.
+        if (held) {
+            this.deferredNotifications.add(notificationKey);
+            return;
+        }
+
+        const deferred = this.deferredNotifications.delete(notificationKey);
+
+        if (!changed && !deferred && !this.restoring && !forceNotify)
             return;
 
         this.notifyValueChanged({
@@ -171,6 +182,8 @@ export class PropertyPatchEngine {
      */
     public recordValue(reference: WebRenderPropertyReferenceMetadata, dynamicParameters: readonly unknown[], value: unknown): PropertyValueChange | null {
         const resolvedAddresses = this.addressResolver.resolveProperties(reference, dynamicParameters);
+
+        this.deferredNotifications.delete(deferredNotificationKey(reference, dynamicParameters));
 
         if (!this.state.set(reference, dynamicParameters, value, () => rowsOf(resolvedAddresses[0]?.component, dynamicParameters)))
             return null;
@@ -299,7 +312,7 @@ export class PropertyPatchEngine {
             return;
 
         const reference: WebRenderPropertyReferenceMetadata = { componentId: binding.componentId, propertyId: binding.propertyId };
-        const hadEdited = this.state.clearEdited(reference, dynamicParameters);
+        this.state.clearEdited(reference, dynamicParameters);
 
         const confirmedParameters = this.state.hasConfirmed(reference, dynamicParameters)
             ? dynamicParameters
@@ -307,19 +320,17 @@ export class PropertyPatchEngine {
 
         if (confirmedParameters === null || !this.state.hasConfirmed(reference, confirmedParameters)) {
             clearElementValue(element);
+            this.deferredNotifications.delete(deferredNotificationKey(reference, dynamicParameters));
+            const resolvedAddresses = this.addressResolver.resolveProperties(reference, dynamicParameters);
 
-            if (hadEdited) {
-                const resolvedAddresses = this.addressResolver.resolveProperties(reference, dynamicParameters);
-
-                this.notifyValueChanged({
-                    reference,
-                    propertyName: resolvedAddresses[0]?.propertyName ?? this.addressResolver.getPropertyName(reference.propertyId) ?? "",
-                    dynamicParameters,
-                    value: undefined,
-                    local: false,
-                    components: resolvedAddresses.map(resolved => resolved.component)
-                });
-            }
+            this.notifyValueChanged({
+                reference,
+                propertyName: resolvedAddresses[0]?.propertyName ?? this.addressResolver.getPropertyName(reference.propertyId) ?? "",
+                dynamicParameters,
+                value: undefined,
+                local: false,
+                components: resolvedAddresses.map(resolved => resolved.component)
+            });
 
             return;
         }
@@ -346,6 +357,10 @@ export class PropertyPatchEngine {
             }
         }
     }
+}
+
+function deferredNotificationKey(reference: WebRenderPropertyReferenceMetadata, dynamicParameters: readonly unknown[]): string {
+    return `${getIdValue(reference.componentId)}:${reference.propertyId}:${rowKeysText(dynamicParameters)}`;
 }
 
 function resolvePushedBindingParameters(binding: WebRenderBindingMetadata, dynamicParameters: readonly unknown[]): readonly unknown[] | null {

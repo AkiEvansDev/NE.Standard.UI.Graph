@@ -7,14 +7,17 @@
 // Border, radius, fill and padding come from the shared surface block; what is left here is what a `details` is and a surface is not.
 .ui-expander {
     display: block;
+    contain: style;
 }
 
 // ::details-content transitions height 0 -> auto (needs interpolate-size); allow-discrete keeps content-visibility measurable meanwhile.
+// One shared curve, @ui-motion-ease, both ways: what stands below the expander moves on screen with it (and in an accordion an opening
+// and a closing section cancel frame by frame instead of swelling the page below), in step with the chevron's turn.
 .ui-expander::details-content {
     block-size: 0;
     overflow: clip;
     transition:
-        block-size @ui-motion-normal @ui-motion-exit,
+        block-size @ui-motion-normal @ui-motion-ease,
         content-visibility @ui-motion-normal allow-discrete;
 }
 
@@ -22,15 +25,8 @@
     block-size: auto;
     // content-visibility flips at 0s on open so ::details-content drops layout containment at once and never traps .ui-expander__header-action.
     transition:
-        block-size @ui-motion-normal @ui-motion-enter,
+        block-size @ui-motion-normal @ui-motion-ease,
         content-visibility 0s allow-discrete;
-}
-
-// One shared height curve, @ui-motion-ease (the `linear` is content-visibility's step), so an opening and a closing section in an
-// accordion cancel frame by frame instead of swelling everything below.
-:where(.ui-accordion, .ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item) > .ui-expander::details-content,
-:where(.ui-accordion, .ui-items-view--accordion > [data-ui-items-host] > .ui-items-view__item) > .ui-expander[open]::details-content {
-    transition-timing-function: @ui-motion-ease, linear;
 }
 
 // Collapsed, there is no height to stretch into, so vertical stretch falls back to start alignment.

@@ -20,6 +20,7 @@ export class InteractionIndex {
     private readonly endValueInteractions = new Map<number, WebRenderInteractionMetadata[]>();
     private readonly metadata: MetadataIndex;
     private copiesValues = false;
+    private setsProperties = false;
 
     public constructor(metadata: MetadataIndex) {
         this.metadata = metadata;
@@ -28,9 +29,14 @@ export class InteractionIndex {
             this.addInteraction(interaction);
     }
 
-    /** Whether any interaction copies a value, which alone is heard while the reader drags or types. */
+    /** Whether any interaction copies a value, which is previewed once a frame while the reader drags or types. */
     public get hasCopyValues(): boolean {
         return this.copiesValues;
+    }
+
+    /** Whether any interaction sets a target property, which caret fields also evaluate live on input. */
+    public get hasPropertyRules(): boolean {
+        return this.setsProperties;
     }
 
     public hasEvent(eventName: string): boolean {
@@ -114,8 +120,12 @@ export class InteractionIndex {
 
                 bucket.push(interaction);
 
-                if (getInteractionActionKind(interaction.actionKind) === "CopyValue")
+                const actionKind = getInteractionActionKind(interaction.actionKind);
+
+                if (actionKind === "CopyValue")
                     this.copiesValues = true;
+                else if (actionKind === "SetProperty")
+                    this.setsProperties = true;
 
                 const propertyName = this.metadata.getPropertyDefinition(propertyId)?.propertyName;
                 const byField = propertyName === ValuePropertyName || propertyName === PressedPropertyName || propertyName === SelectedKeyPropertyName ? this.valueInteractions : propertyName === EndValuePropertyName ? this.endValueInteractions : null;

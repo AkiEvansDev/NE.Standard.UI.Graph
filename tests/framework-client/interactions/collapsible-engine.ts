@@ -76,8 +76,17 @@ export class CollapsibleEngine {
 
         const before = measureFold(component, parts);
 
-        this.apply(component, collapsed);
-        this.playFold(component, parts, before, collapsed);
+        // Holds `--ui-visibility-motion: 0s` across the unfolded measurement before `data-ui-folding` takes over, so revealing a
+        // collapsed panel's content spawns zero descendant `visibility` transitions.
+        component.style.setProperty("--ui-visibility-motion", "0s");
+
+        try {
+            this.apply(component, collapsed);
+            this.playFold(component, parts, before, collapsed);
+        }
+        finally {
+            component.style.removeProperty("--ui-visibility-motion");
+        }
 
         // The patch is what the next page applies before its first paint, so a folded panel never arrives open.
         this.store.write(component, CollapsedSlot, collapsed ? "true" : "false", collapsed ? { attributes: { [CollapsedAttribute]: "" } } : null);

@@ -217,6 +217,7 @@
     // A flex item of its entry's column: the automatic minimum (its content's height) would hold `block-size`, and nothing would fold.
     min-block-size: 0;
     overflow-y: clip;
+    contain: style;
 }
 
 // The air over the first entry opens with the section: on a closed one it would stand 2 px outside the fold, and in a folded rail.
@@ -237,8 +238,8 @@
         display @ui-motion-normal allow-discrete;
 }
 
-    // From nothing only once the reader unfolded a section (menu-group-engine.ts): the one a page opens on stands open, not sliding.
-    .ui-menu[data-ui-menu-unfolded] [data-ui-menu-group][data-ui-menu-open] > .ui-menu__submenu:not([data-ui-menu-flyout]) {
+    // From nothing only once the reader unfolded this section (menu-group-engine.ts): the one a page opens on stands open, not sliding.
+    .ui-menu [data-ui-menu-group][data-ui-menu-unfolded][data-ui-menu-open] > .ui-menu__submenu:not([data-ui-menu-flyout]) {
         @starting-style {
             padding-top: 0;
             block-size: 0;
@@ -286,9 +287,9 @@
     .ui-popup-open(flex);
 }
 
-// A glyph-only entry is still a row: a button turns square there, and a square as wide as the rail would be as tall.
-.ui-menu-item[data-ui-text-icon]:not([data-ui-text-title]) {
-    aspect-ratio: auto;
+// A glyph-only entry is still a row: a button's square floor is dropped so the entry takes the rail's or list's row width.
+.ui-menu-item[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+    .ui-responsive-property(min-width, --ui-min-width, 0);
     .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
 }
 

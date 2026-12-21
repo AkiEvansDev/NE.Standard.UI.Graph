@@ -52,7 +52,9 @@ type Track = { readonly start: number; readonly length: number; readonly thumb: 
 /** Where a thumb stands on the viewport. */
 type ThumbBox = { readonly left: number; readonly top: number; readonly width: number; readonly height: number };
 
-type Placement = { readonly view: Box; readonly thumb: ThumbBox };
+type TrackGeometry = { readonly client: Box; readonly start: number; readonly end: number };
+
+type Placement = { readonly view: Box; readonly track: TrackGeometry; readonly thumb: ThumbBox };
 
 type Drag = {
     readonly axis: Axis;
@@ -66,16 +68,24 @@ type Drag = {
 type Point = { readonly x: number; readonly y: number };
 
 /** `view`, the scroller's seen box as the last frame measured it, answers whether the pointer nears the bar between frames. */
-type Bar = { readonly axis: Axis; readonly box: HTMLElement; readonly thumb: HTMLElement; scroller: Element | null; view: Box | null; near: boolean };
+type Bar = {
+    readonly axis: Axis;
+    readonly box: HTMLElement;
+    readonly thumb: HTMLElement;
+    scroller: Element | null;
+    view: Box | null;
+    track: TrackGeometry | null;
+    near: boolean;
+};
 
 export class OverlayScrollbarEngine {
     private readonly doc: Document;
     private readonly layer: HTMLElement;
     private readonly bars: Record<Axis, Bar>;
     private readonly media: MediaQueryList;
-    private readonly resized = new ResizeObserver(() => this.schedule());
+    private readonly resized = new ResizeObserver(entries => this.handleResize(entries));
     // Rows put in or taken out anywhere in the scroller change how much it holds, though no box the observer above watches changes.
-    private readonly changed = new MutationObserver(() => this.schedule());
+    private readonly changed = new MutationObserver(() => this.handleContentChange());
     private active: boolean;
     private target: Element | null = null;
     // Where the pointer last stood: what lies under it changes when a page scrolls under a still pointer.
@@ -83,6 +93,8 @@ export class OverlayScrollbarEngine {
     // What the next frame picks from: the element the pointer moved onto, or whatever stands under it now.
     private pickTarget = false;
     private repick = false;
+    private contentDirty = false;
+    private boxDirty = false;
     private hovered = false;
     private drag: Drag | null = null;
     private frame = 0;
@@ -123,7 +135,10 @@ export class OverlayScrollbarEngine {
         // closing the popup it scrolls in. A drag of its own, not that one: the thumb lives on a layer over the page, and a capture
         // taken away with no release ends it.
         listen(window, "keydown", domEvent => this.cancelDrag(domEvent as KeyboardEvent), true);
-        listen(window, "resize", () => this.schedule());
+        listen(window, "resize", () => {
+            this.boxDirty = true;
+            this.schedule();
+        });
     }
 
     public dispose(): void {
@@ -159,7 +174,82 @@ export class OverlayScrollbarEngine {
         // A wheel over the thumb is the scroller's: the layer is no ancestor of it, so the browser would scroll nothing.
         thumb.addEventListener("wheel", domEvent => this.forwardWheel(domEvent, axis), { passive: false });
 
-        return { axis, box, thumb, scroller: null, view: null, near: false };
+        return { axis, box, thumb, scroller: null, view: null, track: null, near: false };
+    }
+
+    private handleResize(entries: readonly ResizeObserverEntry[]): void {
+        if (!this.active)
+            return;
+
+        let scrollerResized = false;
+
+        for (const entry of entries) {
+            if (entry.target === this.bars.y.scroller || entry.target === this.bars.x.scroller)
+                scrollerResized = true;
+        }
+
+        // Hidden bars do not schedule rAF or force layout while content folds inside the scroller; geometry refreshes lazily when shown.
+        if (!this.wantsShow()) {
+            this.contentDirty = true;
+
+            if (scrollerResized)
+                this.boxDirty = true;
+
+            return;
+        }
+
+        if (scrollerResized || this.boxDirty || this.pickTarget || this.repick) {
+            this.boxDirty = true;
+            this.schedule();
+            return;
+        }
+
+        // Content inside a fixed-box scroller resized: ResizeObserver runs right after layout, so updating the thumb from cached track
+        // bounds reads only integer scroll metrics and schedules no next-frame forced synchronous reflow.
+        if (!this.refreshContentTrack("y") || !this.refreshContentTrack("x"))
+            this.schedule();
+    }
+
+    private wantsShow(): boolean {
+        return this.scrolling || this.bars.y.near || this.bars.x.near || this.drag !== null;
+    }
+
+    /** Updates `axis` thumb along its cached track when only scroll range changed; returns `false` if full measurement is needed. */
+    private refreshContentTrack(axis: Axis): boolean {
+        const bar = this.bars[axis];
+        const scroller = bar.scroller;
+
+        if (scroller === null)
+            return true;
+
+        if (!scroller.isConnected)
+            return false;
+
+        const shown = axis === "y" ? scroller.clientHeight : scroller.clientWidth;
+        const whole = axis === "y" ? scroller.scrollHeight : scroller.scrollWidth;
+        const overflows = whole - shown > 1;
+
+        if (overflows !== (bar.view !== null))
+            return false;
+
+        if (!overflows || bar.view === null || bar.track === null)
+            return true;
+
+        placeIn(bar.thumb, thumbAlongTrack(scroller, axis, bar.track, shown, whole), bar.view);
+
+        return true;
+    }
+
+    private handleContentChange(): void {
+        if (!this.active)
+            return;
+
+        if (!this.wantsShow()) {
+            this.contentDirty = true;
+            return;
+        }
+
+        this.schedule();
     }
 
     /** The overlay starts or stops as the pointer's hover and the forced colours come and go. */
@@ -239,6 +329,10 @@ export class OverlayScrollbarEngine {
         const target = domEvent.target instanceof Element ? domEvent.target : null;
 
         this.point = { x: domEvent.clientX, y: domEvent.clientY };
+
+        if (this.boxDirty || (this.contentDirty && ((this.bars.y.scroller !== null && this.bars.y.view === null) || (this.bars.x.scroller !== null && this.bars.x.view === null))))
+            this.schedule();
+
         this.approach();
 
         // Over a thumb, the scroller it stands for stays the one.
@@ -327,7 +421,9 @@ export class OverlayScrollbarEngine {
             this.scrolling = false;
             this.paint();
         }, SettleDelay);
-        this.paint();
+
+        if (!this.contentDirty && !this.boxDirty)
+            this.paint();
     }
 
     /** Whether the pointer nears each bar, on the box the last frame measured; read on every move, so it lays nothing out. */
@@ -341,8 +437,12 @@ export class OverlayScrollbarEngine {
             bar.near = near;
         }
 
-        if (changed)
-            this.paint();
+        if (changed) {
+            if ((this.contentDirty || this.boxDirty) && this.wantsShow())
+                this.schedule();
+            else
+                this.paint();
+        }
     }
 
     /** Each measured thumb shown or faded as the reader scrolls, nears it or holds it. */
@@ -394,6 +494,10 @@ export class OverlayScrollbarEngine {
         this.changed.disconnect();
         this.bars.y.scroller = null;
         this.bars.x.scroller = null;
+        this.bars.y.track = null;
+        this.bars.x.track = null;
+        this.contentDirty = false;
+        this.boxDirty = false;
     }
 
     private leave(): void {
@@ -444,6 +548,8 @@ export class OverlayScrollbarEngine {
 
         this.repick = false;
         this.pickTarget = false;
+        this.contentDirty = false;
+        this.boxDirty = false;
 
         // Both read, then both written: a write between the reads would lay the page out again for the second.
         const y = this.measure("y");
@@ -478,22 +584,27 @@ export class OverlayScrollbarEngine {
             return null;
 
         const both = this.bars[axis === "y" ? "x" : "y"].scroller === scroller;
-
         const client = axis === "y" ? barBox(scroller) : clientBox(scroller);
+        const stuck = axis === "y" ? stuckRows(scroller) : { top: 0, bottom: 0 };
+        const bounds = trackBounds(scroller, axis, client, stuck, both);
+        const track: TrackGeometry = { client, start: bounds.start, end: bounds.end };
+        const shown = axis === "y" ? scroller.clientHeight : scroller.clientWidth;
+        const whole = axis === "y" ? scroller.scrollHeight : scroller.scrollWidth;
 
-        return { view, thumb: thumbBox(scroller, axis, client, both) };
+        return { view, track, thumb: thumbAlongTrack(scroller, axis, track, shown, whole) };
     }
 
     /** Where the thumb stands; whether it shows is paint's. */
     private apply(bar: Bar, placement: Placement | null): void {
         bar.view = placement?.view ?? null;
+        bar.track = placement?.track ?? null;
 
         if (placement === null)
             return;
 
         const { view, thumb } = placement;
 
-        Object.assign(bar.box.style, { left: `${view.left}px`, top: `${view.top}px`, width: `${view.width}px`, height: `${view.height}px` });
+        writeBoxStyle(bar.box, view.left, view.top, view.width, view.height);
         placeIn(bar.thumb, thumb, view);
     }
 
@@ -761,13 +872,24 @@ function clipBox(element: Element, style: CSSStyleDeclaration): Box {
 
 /** Where the thumb along `axis` stands over the scroller's scrollport `client`, for how far it has scrolled. */
 export function thumbBox(scroller: Element, axis: Axis, client: Box, both: boolean): ThumbBox {
-    const track = trackOf(scroller, axis, client, both);
-    const along = track.max > 0 ? (position(scroller, axis) / track.max) * (track.length - track.thumb) : 0;
+    const stuck = axis === "y" ? stuckRows(scroller) : { top: 0, bottom: 0 };
+    const bounds = trackBounds(scroller, axis, client, stuck, both);
+    const shown = axis === "y" ? scroller.clientHeight : scroller.clientWidth;
+    const whole = axis === "y" ? scroller.scrollHeight : scroller.scrollWidth;
+
+    return thumbAlongTrack(scroller, axis, { client, start: bounds.start, end: bounds.end }, shown, whole);
+}
+
+function thumbAlongTrack(scroller: Element, axis: Axis, track: TrackGeometry, shown: number, whole: number): ThumbBox {
+    const length = Math.max(0, track.end - track.start);
+    const thumb = Math.min(length, Math.max(LeastThumb, whole > 0 ? (length * shown) / whole : length));
+    const max = whole - shown;
+    const along = max > 0 ? (position(scroller, axis) / max) * (length - thumb) : 0;
 
     if (axis === "y")
-        return { left: client.right - Strip, top: track.start + along, width: Strip, height: track.thumb };
+        return { left: track.client.right - Strip, top: track.start + along, width: Strip, height: thumb };
 
-    return { left: track.start + along, top: client.bottom - Strip, width: track.thumb, height: Strip };
+    return { left: track.start + along, top: track.client.bottom - Strip, width: thumb, height: Strip };
 }
 
 function trackOf(scroller: Element, axis: Axis, client: Box, both: boolean): Track {
@@ -903,9 +1025,65 @@ function position(scroller: Element, axis: Axis): number {
     return axis === "y" ? scroller.scrollTop : scroller.scrollLeft;
 }
 
+type AppliedBoxStyle = {
+    left: string;
+    top: string;
+    width: string;
+    height: string;
+};
+
+const writtenBoxStyles = new WeakMap<HTMLElement, AppliedBoxStyle>();
+
+function formatBoxPx(value: number): string {
+    return `${Math.round(value * 100) / 100}px`;
+}
+
+/** Writes `left`, `top`, `width`, `height` in pixels onto `element.style`, skipping axes whose cached pixel value has not changed. */
+export function writeBoxStyle(element: HTMLElement, left: number, top: number, width: number, height: number): number {
+    const nextLeft = formatBoxPx(left);
+    const nextTop = formatBoxPx(top);
+    const nextWidth = formatBoxPx(width);
+    const nextHeight = formatBoxPx(height);
+    let cached = writtenBoxStyles.get(element);
+    let writes = 0;
+
+    if (cached === undefined) {
+        cached = { left: "", top: "", width: "", height: "" };
+        writtenBoxStyles.set(element, cached);
+    }
+
+    const style = element.style;
+
+    if (cached.left !== nextLeft) {
+        cached.left = nextLeft;
+        style.left = nextLeft;
+        writes++;
+    }
+
+    if (cached.top !== nextTop) {
+        cached.top = nextTop;
+        style.top = nextTop;
+        writes++;
+    }
+
+    if (cached.width !== nextWidth) {
+        cached.width = nextWidth;
+        style.width = nextWidth;
+        writes++;
+    }
+
+    if (cached.height !== nextHeight) {
+        cached.height = nextHeight;
+        style.height = nextHeight;
+        writes++;
+    }
+
+    return writes;
+}
+
 /** Stands `part` at `at`, a box on the viewport, inside the bar's box at `view`. */
 function placeIn(part: HTMLElement, at: ThumbBox, view: Box): void {
-    Object.assign(part.style, { left: `${at.left - view.left}px`, top: `${at.top - view.top}px`, width: `${at.width}px`, height: `${at.height}px` });
+    writeBoxStyle(part, at.left - view.left, at.top - view.top, at.width, at.height);
 }
 
 function box(left: number, top: number, right: number, bottom: number): Box {

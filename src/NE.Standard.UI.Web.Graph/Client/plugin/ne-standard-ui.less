@@ -239,7 +239,7 @@
 
 // Every component root's fade for Show and Hide, `visibility` held to its end; an own transition list starts with it, or the root
 // stops fading. No `display`: a collapse goes at once as a show arrives at once, or the page below would jump 200 ms late.
-@ui-root-transition: opacity @ui-motion-normal @ui-motion-ease, visibility @ui-motion-normal allow-discrete;
+@ui-root-transition: opacity @ui-motion-normal @ui-motion-ease, visibility var(--ui-visibility-motion, @ui-motion-normal) allow-discrete;
 
 // --- mixins/glyphs.less ---
 
@@ -1997,12 +1997,12 @@
         font-weight: var(--ui-selected-font-weight, @ui-segmented-segment-weight);
     }
 
-    .ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+    .ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
         .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-button-height-sm} - 4px)");
     }
 
-    :where(&) :where(.ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon) {
+    :where(&) :where(.ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon) {
         font-size: @ui-glyph-md;
     }
 }
@@ -2020,8 +2020,12 @@
         .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
     }
 
-    &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title]), .ui-theme-switcher) {
+    &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher) {
         .ui-responsive-property(padding, --ui-padding, @ui-space-1);
+    }
+
+    &:is(:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher), .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-multi-select--button.ui-select--no-chevron[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description])) {
+        .ui-button-square-floor(@ui-button-height-sm);
     }
 
     &:not(@{ui-part-padded-button})@{ui-button-inline-badge},
@@ -2030,12 +2034,18 @@
         .ui-responsive-property(padding, --ui-padding, @ui-space-1 0.375rem);
     }
 
+    &@{ui-button-inline-badge},
+    &.ui-button--small@{ui-button-inline-badge},
+    &.ui-button--large@{ui-button-inline-badge} {
+        .ui-responsive-property(min-width, --ui-min-width, 0);
+    }
+
     > .ui-split-button__main,
     > .ui-language-switcher__trigger {
         .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
     }
 
-    &[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+    &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
         .ui-responsive-property(padding, --ui-padding, @ui-space-1);
     }
 
@@ -2045,7 +2055,7 @@
         .ui-responsive-property(padding, --ui-padding, @ui-space-1 0.375rem);
     }
 
-    &.ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
+    &.ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
         font-size: @ui-glyph-md-lg;
     }
 
@@ -2061,9 +2071,13 @@
 
     // An icon alone takes a small button's glyph and a hair of padding, square at the line's height: at its own 18 px and 4 px round
     // it stood 28 px tall and stretched the 24 px line. An authored IconSize keeps its own.
-    .ui-input--small &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title]), .ui-theme-switcher),
-    .ui-input--small &[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+    .ui-input--small &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher),
+    .ui-input--small &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
+    }
+
+    .ui-input--small &:is(:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher), .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-multi-select--button.ui-select--no-chevron[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description])) {
+        .ui-button-square-floor(~"calc(@{ui-control-height-sm} - 2 * var(--ui-border-width, 1px))");
     }
 
     .ui-input--small &:not(@{ui-part-padded-button})@{ui-button-inline-badge},
@@ -2071,7 +2085,11 @@
         .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-1);
     }
 
-    .ui-input--small &[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
+    .ui-input--small &@{ui-button-inline-badge} {
+        .ui-responsive-property(min-width, --ui-min-width, 0);
+    }
+
+    .ui-input--small &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
     .ui-input--small &.ui-theme-switcher .ui-theme-switcher__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
         font-size: @ui-glyph-md;
     }

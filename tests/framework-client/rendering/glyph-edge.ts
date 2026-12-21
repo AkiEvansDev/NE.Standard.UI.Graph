@@ -11,7 +11,7 @@ import {
     LinkButtonClass, OrientationHorizontalClass, pinnedAttribute, RootAttribute, SelectClass, SelectQuietClass,
     SideDrawersAttribute, SmallButtonClass, SmallInputClass, StackPanelClass, StackPanelGlyphEndClass,
     StackPanelGlyphStartClass, TabsActionsClass, TabsTabActionsClass, TextBadgeIconAttribute, TextBadgeTitleAttribute,
-    TextIconAttribute, TextTitleAttribute, ThemeSwitcherClass, VisibilityTierAttributes, writeAttribute
+    TextDescriptionAttribute, TextIconAttribute, TextTitleAttribute, ThemeSwitcherClass, VisibilityTierAttributes, writeAttribute
 } from "../addressing/dom-attributes.ts";
 import { observeMutations } from "../interactions/dom-mutations.ts";
 import type { ResponsiveTier } from "./responsive-tier.ts";
@@ -44,6 +44,7 @@ const ObservedAttributes: readonly string[] = [
     "style",
     ...VisibilityTierAttributes,
     TextTitleAttribute,
+    TextDescriptionAttribute,
     TextIconAttribute,
     TextBadgeIconAttribute,
     TextBadgeTitleAttribute,
@@ -344,8 +345,12 @@ function isGlyphHung(element: Element): boolean {
         if (element.classList.contains(ThemeSwitcherClass) || element.classList.contains(LanguageSwitcherClass))
             return true;
 
-        if (element.classList.contains(ButtonClass) && element.hasAttribute(TextIconAttribute) && !element.hasAttribute(TextTitleAttribute))
+        if (element.classList.contains(ButtonClass)
+            && element.hasAttribute(TextIconAttribute)
+            && !element.hasAttribute(TextTitleAttribute)
+            && !element.hasAttribute(TextDescriptionAttribute)) {
             return true;
+        }
     }
 
     if (!element.classList.contains(SelectClass) || !element.classList.contains(SelectQuietClass))

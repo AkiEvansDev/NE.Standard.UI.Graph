@@ -16,20 +16,22 @@
 }
 
 // As a menu entry: an action whose label is only a glyph stays a row, not a square.
-.ui-action[data-ui-text-icon]:not([data-ui-text-title]) {
-    aspect-ratio: auto;
+.ui-action[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+    .ui-responsive-property(min-width, --ui-min-width, 0);
     .ui-responsive-property(padding, --ui-padding, @ui-space-2 @ui-space-3);
 }
 
 // Requires both `.ui-action` and `.ui-button--small`: a single shared class ties in specificity, leaving Size unable to move the height.
 .ui-action.ui-button--small,
-.ui-action.ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) {
+.ui-action.ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+    .ui-responsive-property(min-width, --ui-min-width, 0);
     .ui-responsive-property(min-height, --ui-min-height, @ui-row-height-sm);
     .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
 }
 
 .ui-action.ui-button--large,
-.ui-action.ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) {
+.ui-action.ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+    .ui-responsive-property(min-width, --ui-min-width, 0);
     .ui-responsive-property(min-height, --ui-min-height, @ui-row-height-lg);
     .ui-responsive-property(padding, --ui-padding, @ui-space-3 @ui-space-4);
 }

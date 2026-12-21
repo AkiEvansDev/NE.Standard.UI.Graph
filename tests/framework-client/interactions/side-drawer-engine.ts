@@ -9,7 +9,8 @@
 // parser reaches that id (`boot.ts`), and restored here across soft navigation where `boot.ts` does not run again.
 
 import { BottomBarAttribute, CollapsedAttribute, CollapseToggleAttribute, CollapsibleBarClass, CollapsibleClass, ComponentNameAttribute, ComponentSelector, cssAttributeValue, DrawerBackdropAttribute, DrawerModelessAttribute, DrawerMovingAttribute, DrawerOpenAttribute, DrawerPinAttribute, DrawerSwitchAttribute, DrawerSwitchRowAttribute, DrawerTemplateAttribute, DrawerToggleAttribute, FocusHolderAttribute, MenuItemClass, MenuPopupSelector, pinnedAttribute, RegionAttribute, RootAttribute, SideLeftClass, SideRightClass, SliderClass, SplittingAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
-import { mountDeferredSurface } from "./deferred-surface.ts";
+import { markPending } from "../events/pending-mark.ts";
+import { DeferredCssFeedbackDelayMilliseconds, hasPendingDeferredStylesheets, mountDeferredSurface, prefetchDeferredStylesheets } from "./deferred-surface.ts";
 import { observeComponents } from "./dom-mutations.ts";
 import { isInSight } from "./element-visibility.ts";
 import { escapeIsClaimed } from "./field-escape.ts";
@@ -60,6 +61,7 @@ export class SideDrawerEngine {
     // The button that opened each shell's drawer, which the keyboard goes back to: a side may have more than one.
     private readonly openers = new WeakMap<HTMLElement, HTMLElement>();
     private readonly gestures = new WeakMap<HTMLElement, () => void>();
+    private readonly awaitingCss = new Map<HTMLElement, { readonly side: string; readonly cancel: () => void }>();
 
     // The name each open drawer's own switch had before it was called what it does there, given back as the drawer is put away.
     private readonly switchNames = new Map<HTMLElement, string | null>();
@@ -73,6 +75,7 @@ export class SideDrawerEngine {
         readonly drawerHeight: number;
     }>();
     private readonly restored = new WeakSet<Element>();
+    private readonly movingGenerations = new WeakMap<HTMLElement, number>();
 
     private readonly store = new ClientStore();
 
@@ -84,6 +87,8 @@ export class SideDrawerEngine {
         listen(this.root, "click", domEvent => this.handleClick(domEvent));
         // Capturing, ahead of the field keys' leave: a drawer closes on the first Escape, as a dialog does.
         listen(this.root, "keydown", domEvent => this.handleKeydown(domEvent as KeyboardEvent), true);
+        listen(this.root, "pointerenter", domEvent => this.prefetchToggle(domEvent), true);
+        listen(this.root, "focusin", domEvent => this.prefetchToggle(domEvent), true);
 
         // Across a breakpoint a side may stand in its column again: a drawer left open would hold the page under its backdrop.
         onTierChange(() => this.refit(), DrawerBreakpointTiers);
@@ -123,9 +128,17 @@ export class SideDrawerEngine {
         markPins(shell);
     }
 
-    private ensureMounted(shell: HTMLElement, drawer: HTMLElement): void {
-        if (mountDeferredSurface(drawer, this.root, () => this.onMount?.(drawer)))
+    private ensureMounted(shell: HTMLElement, drawer: HTMLElement, onReady?: () => void): void {
+        const mounted = mountDeferredSurface(drawer, this.root, () => {
+            this.onMount?.(drawer);
             markPins(shell);
+            onReady?.();
+        });
+
+        if (mounted)
+            markPins(shell);
+        else
+            onReady?.();
     }
 
     private handleClick(domEvent: Event): void {
@@ -264,6 +277,13 @@ export class SideDrawerEngine {
     }
 
     private toggle(shell: HTMLElement, side: string, opener: HTMLElement): void {
+        if (this.awaitingCss.get(shell)?.side === side) {
+            this.cancelAwaitingCss(shell);
+            return;
+        }
+
+        this.cancelAwaitingCss(shell);
+
         if (shell.getAttribute(DrawerOpenAttribute) === side) {
             this.close(shell);
             return;
@@ -276,11 +296,31 @@ export class SideDrawerEngine {
         if (drawer === null || drawer.hasAttribute(BottomBarAttribute) || !sideIsDrawer(shell, side))
             return;
 
+        if (hasPendingDeferredStylesheets(drawer, this.root)) {
+            const cancel = markPending(opener, DeferredCssFeedbackDelayMilliseconds);
+
+            this.awaitingCss.set(shell, { side, cancel });
+            this.ensureMounted(shell, drawer, () => {
+                if (this.awaitingCss.get(shell)?.side !== side)
+                    return;
+
+                this.cancelAwaitingCss(shell);
+
+                if (drawer.isConnected && !drawer.hasAttribute(BottomBarAttribute) && sideIsDrawer(shell, side))
+                    this.openDrawerNow(shell, side, drawer, opener);
+            });
+            return;
+        }
+
+        this.ensureMounted(shell, drawer);
+        this.openDrawerNow(shell, side, drawer, opener);
+    }
+
+    private openDrawerNow(shell: HTMLElement, side: string, drawer: HTMLElement, opener: HTMLElement): void {
         // One drawer open at a time: the other side's is put away first, its holder's marks and its switch's name given back.
         if (shell.hasAttribute(DrawerOpenAttribute))
             this.close(shell);
 
-        this.ensureMounted(shell, drawer);
         const fold = candidateDrawerSwitch(drawer, side);
         const foldVisible = fold !== null && isFoldInSightBeforeOpen(fold, drawer);
         const openerBox = !foldVisible ? undefined : opener.getBoundingClientRect();
@@ -289,16 +329,18 @@ export class SideDrawerEngine {
         const active = document.activeElement;
         const pressed = isPointerLast();
 
-        this.markMoving(drawer);
+        // Measured and placed before mutating `data-ui-drawer-open`, avoiding a synchronous double-reflow after opening the drawer.
+        if (fold !== null && foldVisible)
+            this.placeSwitch(drawer, opener, fold, openerBox, drawerBox);
+
+        const moving = this.beginMoving(drawer);
         shell.setAttribute(DrawerOpenAttribute, side);
+        this.settleMoving(drawer, moving);
         this.openers.set(shell, opener);
         this.markToggles(shell);
         this.hold(drawer, side, modal);
         this.armDrawerGestures(shell, drawer, side);
         syncLiftedPopups();
-
-        if (fold !== null && foldVisible)
-            this.placeSwitch(drawer, opener, fold, openerBox, drawerBox);
 
         // Into the drawer, not behind the backdrop; a single next-frame fallback covers a drawer whose visibility transitions in.
         // A press gives it to the drawer itself: a field of it focused at once would raise a phone's on-screen keyboard unasked.
@@ -475,11 +517,13 @@ export class SideDrawerEngine {
 
     /** Puts a shell's open drawer away, and the keyboard back on its button unless `refocus` is off: a pin keeps it where it is. */
     private close(shell: HTMLElement, refocus = true): void {
+        this.cancelAwaitingCss(shell);
         const side = shell.getAttribute(DrawerOpenAttribute);
         const drawer = side === null ? null : drawerOf(shell, side);
 
-        this.markMoving(drawer);
+        const moving = this.beginMoving(drawer);
         shell.removeAttribute(DrawerOpenAttribute);
+        this.settleMoving(drawer, moving);
         this.markToggles(shell);
 
         if (side === null)
@@ -505,13 +549,28 @@ export class SideDrawerEngine {
         syncLiftedPopups();
     }
 
-    /** Promotes the sliding drawer and suppresses descendant root transitions while its `visibility` and `transform` change. */
-    private markMoving(drawer: HTMLElement | null): void {
+    /** Stamps `data-ui-drawer-moving` before `data-ui-drawer-open` changes so descendant root `visibility` transitions stay zeroed. */
+    private beginMoving(drawer: HTMLElement | null): number {
+        if (drawer === null)
+            return 0;
+
+        const generation = (this.movingGenerations.get(drawer) ?? 0) + 1;
+
+        this.movingGenerations.set(drawer, generation);
+        drawer.setAttribute(DrawerMovingAttribute, "");
+
+        return generation;
+    }
+
+    /** Schedules clearing `data-ui-drawer-moving` after `data-ui-drawer-open` has started the drawer's `transform` transition. */
+    private settleMoving(drawer: HTMLElement | null, generation: number): void {
         if (drawer === null)
             return;
 
-        drawer.setAttribute(DrawerMovingAttribute, "");
-        afterTransitions(drawer, motion.normal * 2, () => drawer.removeAttribute(DrawerMovingAttribute));
+        afterTransitions(drawer, motion.normal * 2, () => {
+            if (this.movingGenerations.get(drawer) === generation)
+                drawer.removeAttribute(DrawerMovingAttribute);
+        });
     }
 
     private armDrawerGestures(shell: HTMLElement, drawer: HTMLElement, side: string): void {
@@ -601,6 +660,27 @@ export class SideDrawerEngine {
 
         if (held.addsName)
             drawer.removeAttribute("aria-label");
+    }
+
+    private cancelAwaitingCss(shell: HTMLElement): void {
+        const waiting = this.awaitingCss.get(shell);
+
+        if (waiting !== undefined) {
+            this.awaitingCss.delete(shell);
+            waiting.cancel();
+        }
+    }
+
+    private prefetchToggle(domEvent: Event): void {
+        if (!(domEvent.target instanceof Element))
+            return;
+
+        const toggle = domEvent.target.closest<HTMLElement>(`[${DrawerToggleAttribute}]`);
+        const shell = toggle?.closest<HTMLElement>(RootSelector) ?? null;
+        const side = toggle?.getAttribute(DrawerToggleAttribute) ?? null;
+
+        if (shell !== null && side !== null)
+            prefetchDeferredStylesheets(drawerOf(shell, side), this.root);
     }
 
     /** Gives a drawer put away its switch's own name back: in its column the switch folds the side again. It keeps its place, unread there. */

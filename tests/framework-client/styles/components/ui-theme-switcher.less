@@ -1,5 +1,6 @@
 @import "../core/tokens.less";
 @import "../mixins/glyphs.less";
+@import "../mixins/pressable.less";
 @import "../mixins/responsive.less";
 
 // Both glyphs ship in the markup and CSS picks one, so caching cannot leak a reader's theme; anchored on :root, never on a themed card.
@@ -8,7 +9,7 @@
     align-items: center;
     justify-content: center;
     .ui-responsive-property(padding, --ui-padding, 0.375rem);
-    aspect-ratio: 1;
+    .ui-button-square-floor(@ui-control-height);
     line-height: 1;
     cursor: pointer;
 }
@@ -16,10 +17,12 @@
     // Both classes, or this file's default, after ui-button.less, would outrank the size class by order.
     .ui-theme-switcher.ui-button--small {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
+        .ui-button-square-floor(@ui-button-height-sm);
     }
 
     .ui-theme-switcher.ui-button--large {
         .ui-responsive-property(padding, --ui-padding, 0.375rem);
+        .ui-button-square-floor(@ui-button-height-lg);
     }
 
     // Visually an icon-only button without data-ui-text-icon: non-filled variants rest in 1st-degree muted ink and step up on hover.

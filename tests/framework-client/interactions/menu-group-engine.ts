@@ -193,22 +193,21 @@ export class MenuGroupEngine {
 
         // A fold the reader plays (collapsible-engine.ts) slides the section it opens again in step with it, as it slides the one it
         // closes, rather than drop the entries below it into place on the first frame.
-        if (menu.hasAttribute(FoldingAttribute))
-            menu.setAttribute(MenuUnfoldedAttribute, "");
+        const folding = menu.hasAttribute(FoldingAttribute);
 
         if (!collapsed)
-            this.openResolvedGroup(menu);
+            this.openResolvedGroup(menu, folding);
 
         for (const group of menu.querySelectorAll<HTMLElement>(`[${GroupAttribute}]`))
             describeGroup(group);
     }
 
     /** Opens the group the current page sits in, and only failing that the one this viewer last opened; a select never opens inline. */
-    private openResolvedGroup(menu: HTMLElement): void {
+    private openResolvedGroup(menu: HTMLElement, unfolded = false): void {
         const selected = this.groupOf(menu.querySelector<HTMLElement>(`.${SelectedModifier}`), menu);
 
         if (selected !== null && !isFlyoutGroup(selected)) {
-            this.openInline(selected);
+            this.openInline(selected, unfolded);
             return;
         }
 
@@ -217,7 +216,7 @@ export class MenuGroupEngine {
         const stored = storedKey === null ? null : this.findGroup(menu, storedKey);
 
         if (stored !== null)
-            this.openInline(stored);
+            this.openInline(stored, unfolded);
     }
 
     private handleClick(domEvent: Event): void {
@@ -309,7 +308,7 @@ export class MenuGroupEngine {
     private toggleInline(menu: HTMLElement, group: HTMLElement): void {
         const nested = menu.classList.contains(NestedClass);
 
-        menu.setAttribute(MenuUnfoldedAttribute, "");
+        group.setAttribute(MenuUnfoldedAttribute, "");
 
         // Mid-search the groups stand open on their matches: a press folds or unfolds this one alone and is not remembered.
         if (group.closest(`[${MenuSearchingAttribute}]`) !== null) {
@@ -334,7 +333,10 @@ export class MenuGroupEngine {
             this.store.write(menu, OpenGroupSlot, group.getAttribute(ComponentKeyAttribute));
     }
 
-    private openInline(group: HTMLElement): void {
+    private openInline(group: HTMLElement, unfolded = false): void {
+        if (unfolded)
+            group.setAttribute(MenuUnfoldedAttribute, "");
+
         group.setAttribute(OpenAttribute, "");
     }
 

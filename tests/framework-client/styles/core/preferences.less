@@ -25,11 +25,23 @@
     *,
     *::before,
     *::after,
-    *::backdrop {
+    *::backdrop,
+    *::details-content {
         transition-duration: 0s !important;
         transition-delay: 0s !important;
         animation-duration: 0s !important;
         animation-iteration-count: 1 !important;
+    }
+
+    // Separate rules so an engine that does not know the other's range pseudo-element keeps its own.
+    *::-webkit-slider-thumb {
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
+    }
+
+    *::-moz-range-thumb {
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
     }
 
     // A load of another page goes to it at once: the fade between the two pages is movement too.

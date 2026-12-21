@@ -2,7 +2,13 @@
 @import "./responsive.less";
 
 // A bordered or filled icon-only button with a badge keeps the badge inline beside the glyph rather than in the corner.
-@ui-button-inline-badge: ~"[data-ui-text-icon]:not([data-ui-text-title], .ui-button--ghost, .ui-button--link):is([data-ui-text-badge-icon], [data-ui-text-badge-title])";
+@ui-button-inline-badge: ~"[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description], .ui-button--ghost, .ui-button--link):is([data-ui-text-badge-icon], [data-ui-text-badge-title])";
+
+// Floors an icon-only button's width to its default or authored min-height while letting Width and Horizontal/VerticalAlignment.Stretch size each axis independently.
+.ui-button-square-floor(@height) {
+    @floor: .ui-responsive-chain(--ui-min-height; @height)[@value];
+    .ui-responsive-floor(min-width, --ui-min-width, @floor, --ui-width);
+}
 
 // The body of a press shaped as a button, by its size and what it holds, one rule for both shapes: a button, whose root is its body,
 // and a split button, whose root wears the button's classes while the padding and the label live in its main part. @body is the
@@ -46,7 +52,7 @@
 
     // An icon alone keeps no gap after it: the empty body stood a gap past the glyph and pushed it off the press's centre; a badge on
     // a quiet (ghost or link) icon button stands on the corner of the press, while a bordered or filled one keeps its badge inline.
-    .ui-button[data-ui-text-icon]:not([data-ui-text-title])@{path} > .ui-button__content {
+    .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description])@{path} > .ui-button__content {
         gap: 0;
     }
 
@@ -54,11 +60,11 @@
         gap: 0.375em;
     }
 
-    .ui-button:is(.ui-button--ghost, .ui-button--link):not([data-ui-text-title], .ui-menu-item, .ui-action)@{path} > .ui-button__content > .ui-text__body > .ui-text__header {
+    .ui-button:is(.ui-button--ghost, .ui-button--link):not([data-ui-text-title], [data-ui-text-description], .ui-menu-item, .ui-action)@{path} > .ui-button__content > .ui-text__body > .ui-text__header {
         min-height: 0;
     }
 
-    .ui-button:is(.ui-button--ghost, .ui-button--link):not([data-ui-text-title], .ui-menu-item, .ui-action)@{path} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge {
+    .ui-button:is(.ui-button--ghost, .ui-button--link):not([data-ui-text-title], [data-ui-text-description], .ui-menu-item, .ui-action)@{path} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge {
         position: absolute;
         inset-block-start: 0;
         inset-inline-end: 0;
@@ -67,7 +73,7 @@
         font-size: 0.625rem;
     }
 
-    .ui-button:is(.ui-button--ghost, .ui-button--link):not([data-ui-text-title], .ui-menu-item, .ui-action)@{path} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon]) {
+    .ui-button:is(.ui-button--ghost, .ui-button--link):not([data-ui-text-title], [data-ui-text-description], .ui-menu-item, .ui-action)@{path} > .ui-button__content > .ui-text__body > .ui-text__header > .ui-text__badge[data-ui-badge-set]:not([data-ui-badge-title], [data-ui-badge-icon]) {
         display: inline-flex;
         inset-block-start: 0.125rem;
         inset-inline-end: 0.25rem;

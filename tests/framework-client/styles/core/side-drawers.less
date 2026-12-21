@@ -113,14 +113,10 @@
         .ui-popup-ground-lifted(var(--ui-color-surface));
         .ui-elevation-3();
         visibility: hidden;
+        --ui-visibility-motion: 0s;
         contain: layout style;
         // The dialog's sheet's tempo, for the same motion: a panel entering from an edge.
         transition: transform @ui-motion-normal @ui-motion-exit, visibility 0s linear @ui-motion-normal;
-
-        // Closed descendants must not spawn 200 ms discrete visibility animations when the drawer settles off-screen.
-        [data-ui-id] {
-            transition: none;
-        }
     }
 
     // A side whose root names its width (marked by the render) keeps it slid out, as its column gives it pinned, under the same cap: a drawer of the shell's
@@ -148,11 +144,8 @@
     @{ui-drawers}@{ui-drawers-right}[data-ui-drawer-open="right-side"] > [data-ui-region="right-side"] {
         visibility: visible;
         transform: none;
+        --ui-visibility-motion: @ui-motion-normal;
         transition: transform @ui-motion-normal @ui-motion-enter;
-
-        [data-ui-id] {
-            transition: @ui-root-transition;
-        }
     }
 
     // A pinned side is the drawer standing in its column: its fill kept, its shadow a hairline on the edge facing the page, so on a
@@ -265,13 +258,10 @@
     }
 });
 
-// Scopes GPU layer promotion to the active drawer slide and suppresses inherited `visibility` transition storms on descendants.
+// Scopes GPU layer promotion to the active drawer slide and suppresses inherited `visibility` transition storms without overriding descendant hover transitions.
 [data-ui-region][data-ui-drawer-moving] {
     will-change: transform;
-
-    [data-ui-id] {
-        transition: none !important;
-    }
+    --ui-visibility-motion: 0s !important;
 }
 
 // What an open drawer dims the page under, and a press on it closes the drawer; it fades in and out with the drawer's slide, and

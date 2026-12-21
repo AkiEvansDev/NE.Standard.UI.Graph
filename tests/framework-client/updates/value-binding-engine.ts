@@ -59,6 +59,7 @@ export class ValueBindingEngine {
     // Fields with a send not yet answered, by the number of their latest: a push meanwhile (an attach's snapshot too) is recorded but not
     // written over the edit. The latest's answer lets go, since a value it replaced while waiting settles only after that answer is applied.
     private readonly unanswered = new Map<Element, number>();
+    private readonly reconciledRestored = new WeakSet<Element>();
     private sends = 0;
 
     // The text fields of a submit still waiting or unanswered, by their words at its press and the press: a push is laid under what the
@@ -937,6 +938,44 @@ export class ValueBindingEngine {
         return restored;
     }
 
+    /**
+     * Reconciles writable native form controls whose DOM values the browser natively restored across a reload (including across a new
+     * view fingerprint where `UnsavedStash` carries nothing) while SSR and delta attach left the server holding the rendered default.
+     */
+    public reconcileBrowserRestored(): number {
+        let reconciled = 0;
+
+        for (const raw of this.root.querySelectorAll("input, textarea, select")) {
+            const element = this.resolveBindingElement(raw);
+
+            if (this.reconciledRestored.has(element)
+                || this.typed.has(element)
+                || this.isHeld(element)
+                || isReadOnly(element)
+                || isInert(element)
+                || isSensitive(element)
+                || !hasBrowserRestoredDomValue(raw)) {
+                continue;
+            }
+
+            const writable = resolveWritableBinding(element, this.options.metadata);
+            const resolved = writable?.binding === undefined ? null : this.options.dom.resolveNearestComponent(element, () => true);
+
+            if (writable === null || writable.binding === undefined || resolved === null)
+                continue;
+
+            if (this.options.readRecorded?.(writable.binding, resolved.dynamicParameters) !== undefined)
+                continue;
+
+            this.reconciledRestored.add(element);
+            element.dispatchEvent(new Event("input", { bubbles: true }));
+            element.dispatchEvent(new Event("change", { bubbles: true }));
+            reconciled++;
+        }
+
+        return reconciled;
+    }
+
     private hasUnmountedDialogs(scope: ParentNode = this.root): boolean {
         for (const template of scope.querySelectorAll("template")) {
             if (isDeferredSurfaceTemplate(template))
@@ -970,8 +1009,17 @@ export class ValueBindingEngine {
         if (isReadOnly(field.element) || isInert(field.element) || isSensitive(field.element))
             return false;
 
-        if (areValuesEqual(this.options.valueReaders.readBound(field.element), unsaved.value) || !write(field.element, Number(unsaved.bindingId), unsaved.value))
+        const current = this.options.valueReaders.readBound(field.element);
+        const recorded = this.options.readRecorded?.(binding, unsaved.dynamicParameters);
+        const alreadyInDom = areValuesEqual(current, unsaved.value);
+
+        if (alreadyInDom && (this.reconciledRestored.has(field.element) || (recorded !== undefined ? areValuesEqual(recorded, unsaved.value) : !hasBrowserRestoredDomValue(field.element))))
             return false;
+
+        if (!alreadyInDom && !write(field.element, Number(unsaved.bindingId), unsaved.value))
+            return false;
+
+        this.reconciledRestored.add(field.element);
 
         if (unsaved.conflicted === true || this.changedSince(unsaved, binding)) {
             this.holdConflicted(field.element, field.component);
@@ -1022,6 +1070,28 @@ function writeKeepingCaretFromEnd(field: HTMLInputElement | HTMLTextAreaElement,
 
         field.setSelectionRange(caret, caret);
     }
+}
+
+function hasBrowserRestoredDomValue(element: Element): boolean {
+    if (element instanceof HTMLTextAreaElement || isCaretField(element)) {
+        const defaultValue = (element as Partial<HTMLInputElement | HTMLTextAreaElement>).defaultValue;
+
+        return typeof defaultValue === "string" && element.value !== defaultValue;
+    }
+
+    if (element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio")) {
+        const defaultChecked = (element as Partial<HTMLInputElement>).defaultChecked;
+
+        return typeof defaultChecked === "boolean" && element.checked !== defaultChecked;
+    }
+
+    if (element instanceof HTMLSelectElement) {
+        const options = (element as Partial<HTMLSelectElement>).options;
+
+        return options !== undefined && Array.from(options).some(option => typeof option.defaultSelected === "boolean" && option.selected !== option.defaultSelected);
+    }
+
+    return false;
 }
 
 /** A field the reader may not change: its clear affordance must not change it either. */

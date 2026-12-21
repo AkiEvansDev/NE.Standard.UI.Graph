@@ -231,4 +231,4 @@
 
 // Every component root's fade for Show and Hide, `visibility` held to its end; an own transition list starts with it, or the root
 // stops fading. No `display`: a collapse goes at once as a show arrives at once, or the page below would jump 200 ms late.
-@ui-root-transition: opacity @ui-motion-normal @ui-motion-ease, visibility @ui-motion-normal allow-discrete;
+@ui-root-transition: opacity @ui-motion-normal @ui-motion-ease, visibility var(--ui-visibility-motion, @ui-motion-normal) allow-discrete;

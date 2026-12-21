@@ -26,9 +26,10 @@
     isolation: isolate;
 }
 
-// A corner of what fills the node's border: the node's own corner less its edge, never below square.
+// A corner of a headed node's head or body: outer when `--ui-graph-head-bleed` carries the fill over the edge at rest,
+// inner when a state or forced-colors frames the whole node, never below square.
 .ui-graph-inner-corner(@corner) {
-    @value: ~"max(0px, var(--ui-graph-node-radius-@{corner}) - var(--ui-graph-node-border))";
+    @value: ~"max(0px, var(--ui-graph-node-radius-@{corner}) - var(--ui-graph-node-border) + var(--ui-graph-head-bleed))";
 }
 
 // A corner of the chosen ring: the node's grown by the gap and the ring's line, as an outline's offset grows a corner, and a square
@@ -43,6 +44,7 @@
     --ui-graph-node-ink: var(--ui-graph-node-color);
     // The edge and corner every shape sets here rather than on its own border, so a chosen one's ring follows them.
     --ui-graph-node-border: var(--ui-border-width);
+    --ui-graph-head-bleed: 0px;
     --ui-graph-node-radius: var(--ui-radius-card);
     --ui-graph-node-chosen-gap: 2px;
     // Each corner, the node canvas's NodeCornerRadius over the shape's own: its renderer writes one variable a corner on the root,
@@ -76,6 +78,21 @@
     .ui-elevation-1();
 }
 
+    // At rest, a headed node's tinted head reaches the outer edge with no contour (open or folded); when open, its body frames
+    // its own sides and foot below. In :where(), so every run or missing state frames the whole node.
+    :where(.ui-graph[data-ui-graph-kind="nodes"]) .ui-graph__node:where(:not(.ui-graph__node--compact)) {
+        --ui-graph-head-bleed: var(--ui-graph-node-border);
+        border-color: transparent;
+        background: transparent;
+    }
+
+    // Folded, the node is only as wide as its head's words (min-width belongs to the open body), never narrower than reads as a node;
+    // the engine's grid step floors the width only, the height stays the head's own.
+    .ui-graph__node[data-ui-graph-collapsed] {
+        width: max-content;
+        min-width: max(7.5rem, calc(var(--ui-graph-node-w, 0) * 1px));
+    }
+
     // A chosen node, and so a dragged one, stands over the nodes drawn after it: dropped onto one, it had sunk under it, its
     // pins and fields covered.
     .ui-graph__node[data-ui-graph-selected] {
@@ -95,6 +112,18 @@
         corner-shape: var(--ui-graph-node-corner-shape, @ui-corner-shape);
         box-shadow: @ui-graph-chosen-halo;
         pointer-events: none;
+    }
+
+    :where(.ui-graph[data-ui-graph-kind="nodes"]) .ui-graph__node:where(:not(.ui-graph__node--compact)):is(
+        [data-ui-graph-state="running"],
+        [data-ui-graph-missing],
+        [data-ui-graph-state="error"],
+        [data-ui-graph-state="cached"],
+        [data-ui-graph-state="skipped"]
+    ) {
+        --ui-graph-head-bleed: 0px;
+        border-color: var(--ui-color-border);
+        background: var(--ui-color-surface);
     }
 
     .ui-graph__node[data-ui-graph-state="running"] {
@@ -123,13 +152,13 @@
     }
 
 .ui-graph__node-head {
-    // The folded node's pins hang on this box's own edges.
+    // The folded node's pins hang on this box's own edges; open and at rest, `--ui-graph-head-bleed` carries the tint over the top edge.
     position: relative;
     display: flex;
     align-items: center;
     gap: 0.375rem;
-    padding: 0.375rem @ui-space-3;
-    border-bottom: var(--ui-border-width) solid var(--ui-color-border);
+    margin: calc(-1 * var(--ui-graph-head-bleed)) calc(-1 * var(--ui-graph-head-bleed)) 0;
+    padding: calc(0.375rem + var(--ui-graph-head-bleed)) calc(@ui-space-3 + var(--ui-graph-head-bleed)) calc(0.375rem + var(--ui-graph-node-border));
     border-radius: .ui-graph-inner-corner(tl)[@value] .ui-graph-inner-corner(tr)[@value] 0 0;
     corner-shape: var(--ui-graph-node-corner-shape, @ui-corner-shape);
     background: @ui-graph-node-tint;
@@ -175,29 +204,23 @@
         opacity: 1;
     }
 
-// Folded, the node is only as wide as its head's words (min-width belongs to the open body), never narrower than reads as a node;
-// the engine's grid step floors the width only, the height stays the head's own.
-.ui-graph__node[data-ui-graph-collapsed] {
-    width: max-content;
-    min-width: max(7.5rem, calc(var(--ui-graph-node-w, 0) * 1px));
-}
-
 // A node turned off for a run stands dimmed, its pins and glow with it; it is still chosen, moved and typed into as any other.
 .ui-graph__node[data-ui-graph-off] {
     opacity: @ui-graph-stepped-back;
 }
 
-// Folded, the node is its head alone: no divider, and the head takes the corners the open body rounds.
+// Folded, the node is its head alone: at rest it bleeds over all four edges with no contour, and in a state sits inside the node's frame.
 .ui-graph__node[data-ui-graph-collapsed] > .ui-graph__node-head {
-    border-bottom: none;
+    margin-bottom: calc(-1 * var(--ui-graph-head-bleed));
+    padding-bottom: calc(0.375rem + var(--ui-graph-head-bleed));
     border-radius: .ui-graph-inner-corner(tl)[@value] .ui-graph-inner-corner(tr)[@value] .ui-graph-inner-corner(br)[@value] .ui-graph-inner-corner(bl)[@value];
 }
 
 // Every pin of a folded node on the head's two edges, stacked: the edges that reach them converge on one point a side, which is
-// what folding a node means.
+// what folding a node means. Inset by `--ui-graph-head-bleed` so pins stay anchored to the node's outer edge whether bleeding or framed.
 .ui-graph__node-ports {
     position: absolute;
-    inset: 0;
+    inset: var(--ui-graph-head-bleed);
     pointer-events: none;
 }
 
@@ -270,9 +293,10 @@
     --ui-graph-progress: 0;
 
     position: absolute;
-    top: calc(100% + var(--ui-border-width));
-    left: 0;
-    right: 0;
+    top: 100%;
+    left: var(--ui-graph-head-bleed);
+    right: var(--ui-graph-head-bleed);
+    z-index: 1;
     height: 3px;
     background: color-mix(in srgb, var(--ui-color-on-surface) percentage(@ui-track-share), transparent);
     pointer-events: none;
@@ -288,10 +312,12 @@
 
     .ui-graph__node-progress > i {
         display: block;
-        width: calc(var(--ui-graph-progress) * 100%);
+        width: 100%;
         height: 100%;
         background: var(--ui-color-primary);
-        transition: width @ui-motion-fast @ui-motion-ease;
+        transform-origin: left center;
+        transform: scaleX(clamp(0, var(--ui-graph-progress), 1));
+        transition: transform @ui-motion-fast @ui-motion-ease;
     }
 
 .ui-graph__node-body {
@@ -300,7 +326,13 @@
     flex-direction: column;
     gap: @ui-list-entry-gap;
     min-height: 0;
+    margin: 0 calc(-1 * var(--ui-graph-head-bleed)) calc(-1 * var(--ui-graph-head-bleed));
     padding: 0.375rem 0;
+    border: solid var(--ui-color-border);
+    border-width: 0 var(--ui-graph-head-bleed) var(--ui-graph-head-bleed);
+    border-radius: 0 0 .ui-graph-inner-corner(br)[@value] .ui-graph-inner-corner(bl)[@value];
+    corner-shape: var(--ui-graph-node-corner-shape, @ui-corner-shape);
+    background: var(--ui-color-surface);
 }
 
 .ui-graph__node-body--resizable {
@@ -1162,21 +1194,22 @@ dialog.ui-graph__picker {
 // In the success colour, the one a finished thing wears, so the line never reads as a selection or a control in the brand colour.
 .ui-graph__run-track {
     position: absolute;
-    left: 0;
+    inset-inline: 0;
     height: 50%;
     background: color-mix(in srgb, var(--ui-color-success) 34%, transparent);
-    transition: width @ui-motion-fast @ui-motion-ease;
+    transform-origin: left center;
+    transition: transform @ui-motion-fast @ui-motion-ease;
 }
 
     .ui-graph__run-track--run {
         top: 0;
-        width: calc(var(--ui-graph-run) * 100%);
+        transform: scaleX(clamp(0, var(--ui-graph-run), 1));
     }
 
     // The steps of one node in a paler wash under the run, so the two halves never read as one bar at two lengths.
     .ui-graph__run-track--step {
         bottom: 0;
-        width: calc(var(--ui-graph-run-step) * 100%);
+        transform: scaleX(clamp(0, var(--ui-graph-run-step), 1));
         background: color-mix(in srgb, var(--ui-color-success) 18%, transparent);
     }
 

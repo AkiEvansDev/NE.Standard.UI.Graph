@@ -20,10 +20,15 @@
     overflow-clip-margin: @ui-space-2;
 }
 
-// Collapsed, the content is hidden outright, so nothing in it stays reachable.
+// Collapsed, the content is hidden outright, so nothing in it stays reachable; zeroing `--ui-visibility-motion` while collapsed or
+// folding prevents inherited `visibility` flips from spawning 200ms root transitions on every descendant.
 .ui-collapsible-panel[data-ui-collapsed] > .ui-collapsible-panel__content {
     opacity: 0;
     visibility: hidden;
+}
+
+.ui-collapsible-panel:is([data-ui-collapsed], [data-ui-folding]) > .ui-collapsible-panel__content {
+    --ui-visibility-motion: 0s !important;
 }
 
 // Both axes, or text wraps to a one-word column the rail sizes to; not while folding, when the engine holds the other axis open.

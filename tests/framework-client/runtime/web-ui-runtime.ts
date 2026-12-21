@@ -138,6 +138,7 @@ export class WebUIRuntime {
     private readonly unsaved = new UnsavedStash();
     private readonly readUnsaved: () => UnsavedValue[];
     private readonly restoreUnsaved: (values: readonly UnsavedValue[]) => number;
+    private readonly reconcileBrowserRestored: () => number;
     private readonly holdTypedDuring: (apply: () => void) => void;
     private readonly discardDrafts: () => void;
     private current: Promise<void> = Promise.resolve();
@@ -286,6 +287,7 @@ export class WebUIRuntime {
             this.readUnsaved = () => valueBinding?.unsavedValues() ?? [];
             this.holdTypedDuring = apply => valueBinding === undefined ? apply() : valueBinding.holdTypedDuring(apply);
             this.restoreUnsaved = unsaved => valueBinding?.restoreUnsaved(unsaved, (element, bindingId, value) => propertyPatchEngine.writeBoundValue(element, value, bindingId)) ?? 0;
+            this.reconcileBrowserRestored = () => valueBinding?.reconcileBrowserRestored() ?? 0;
 
             this.leaveGuard = new LeaveGuard(createLeaveGuardOptions(this.navigationProgress, this.sessionKey, this.transport, this.effects, this.dom, this.dialogs, valueChangeDispatcher, valueBinding, () => this.windows, () => this.settleValues(), target => this.followInPlace(target)));
             this.updateProcessor.addPageHandler(update => {
@@ -588,7 +590,7 @@ export class WebUIRuntime {
     }
 
     private putBackUnsaved(): void {
-        const restored = this.restoreUnsaved(this.unsaved.take(this.stashedPage()));
+        const restored = this.restoreUnsaved(this.unsaved.take(this.stashedPage())) + this.reconcileBrowserRestored();
 
         if (restored > 0)
             logDebug(`${restored} unsaved value(s) carried over the reload were put back.`);

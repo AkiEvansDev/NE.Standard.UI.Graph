@@ -3,6 +3,11 @@
 // for its own parts — which a package's rules cannot join. Imported last, so it outranks what it answers.
 
 @media (forced-colors: active) {
+    // High-contrast mode strips the head's tinted ground, so every node frames its whole box with its system edge.
+    .ui-graph__node {
+        --ui-graph-head-bleed: 0px;
+    }
+
     // A chosen node or frame: a plain outline in the selection colour on its edge, where the ring and its glow were.
     .ui-graph__node[data-ui-graph-selected],
     .ui-graph__group[data-ui-graph-selected] {

@@ -1,9 +1,10 @@
 // Switching tabs: a click moves one attribute over strip and pages already in the DOM, and the new key goes back the two-way path.
 
 import { BindSelectedKeyAttribute, TabActionsAttribute, TabCaptionClass, TabCaptionOverflowedClass, TabCaptionSelectedClass, TabKeyAttribute, TabOverflowClass, TabPageAttribute, TabsActionsClass, TabsActionsWrappedClass, TabsBandClass, TabsClass, TabsNoOverflowClass, TabsOverflowingClass, TabsSelectedAttribute, TabsStripClass, VisibilityTierAttributes } from "../addressing/dom-attributes.ts";
+import { markPending } from "../events/pending-mark.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import { isFieldKey } from "./caret-fields.ts";
-import { mountDeferredSurface } from "./deferred-surface.ts";
+import { DeferredCssFeedbackDelayMilliseconds, hasPendingDeferredStylesheets, mountDeferredSurface, prefetchDeferredStylesheets } from "./deferred-surface.ts";
 import { happenedInside, observeComponents } from "./dom-mutations.ts";
 import { isLaidOut } from "./element-visibility.ts";
 import { isInRenameField } from "./inline-rename.ts";
@@ -29,6 +30,7 @@ export class TabsEngine {
     private readonly onMount: ((surface: HTMLElement) => void) | undefined;
     private readonly fitter: StripFitter;
     private readonly initializedAddress = new WeakSet<HTMLElement>();
+    private readonly awaitingCss = new Map<HTMLElement, () => void>();
     private revisitingAddress = false;
 
     public constructor(options: TabsEngineOptions = {}) {
@@ -49,6 +51,8 @@ export class TabsEngine {
 
         listen(this.root, "click", domEvent => this.handleClick(domEvent), true);
         listen(this.root, "keydown", domEvent => this.handleKeydown(domEvent as KeyboardEvent), true);
+        listen(this.root, "pointerenter", domEvent => this.prefetchCaption(domEvent), true);
+        listen(this.root, "focusin", domEvent => this.prefetchCaption(domEvent), true);
 
         // A patch, a caption hidden or shown, or a strip arriving whole with its attribute already written all apply again.
         // What happens inside a page is its own: a table patched there must not force a strip layout on every push.
@@ -137,16 +141,70 @@ export class TabsEngine {
 
         applyRovingTabIndex(visibleHeaders, stop);
 
-        for (const page of this.ownPages(root)) {
-            page.hidden = (page.getAttribute(TabPageAttribute) ?? "") !== selected;
+        const pages = this.ownPages(root);
+        const selectedPage = pages.find(page => (page.getAttribute(TabPageAttribute) ?? "") === selected) ?? null;
+        const switching = previous !== null && previous !== current;
+
+        if (switching && selectedPage !== null && (this.awaitingCss.has(selectedPage) || hasPendingDeferredStylesheets(selectedPage, this.root))) {
+            if (!this.awaitingCss.has(selectedPage)) {
+                const endPending = current === null ? () => undefined : markPending(current, DeferredCssFeedbackDelayMilliseconds);
+
+                this.awaitingCss.set(selectedPage, endPending);
+                mountDeferredSurface(selectedPage, this.root, () => {
+                    this.cancelAwaitingPageCss(selectedPage);
+                    this.onMount?.(selectedPage);
+
+                    if (!root.isConnected || (root.getAttribute(TabsSelectedAttribute) ?? "") !== selected)
+                        return;
+
+                    for (const page of this.ownPages(root))
+                        page.hidden = page !== selectedPage;
+
+                    fadeInPage(selectedPage);
+                });
+            }
+
+            return;
+        }
+
+        for (const page of pages) {
+            if (page !== selectedPage)
+                this.cancelAwaitingPageCss(page);
+
+            page.hidden = page !== selectedPage;
 
             if (!page.hidden) {
                 mountDeferredSurface(page, this.root, () => this.onMount?.(page));
 
-                if (previous !== null && previous !== current)
+                if (switching)
                     fadeInPage(page);
             }
         }
+    }
+
+    private cancelAwaitingPageCss(page: HTMLElement): void {
+        const cancel = this.awaitingCss.get(page);
+
+        if (cancel !== undefined) {
+            this.awaitingCss.delete(page);
+            cancel();
+        }
+    }
+
+    private prefetchCaption(domEvent: Event): void {
+        if (!(domEvent.target instanceof Element))
+            return;
+
+        const header = domEvent.target.closest<HTMLElement>(`.${TabCaptionClass}`);
+        const root = header?.closest<HTMLElement>(`.${TabsClass}`) ?? null;
+        const key = header?.getAttribute(TabKeyAttribute) ?? null;
+
+        if (root === null || key === null)
+            return;
+
+        const targetPage = this.ownPages(root).find(page => page.getAttribute(TabPageAttribute) === key) ?? null;
+
+        prefetchDeferredStylesheets(targetPage, this.root);
     }
 
     /** Hides the captions past the strip's room and shows the "…" control when any is hidden. */

@@ -164,8 +164,10 @@ export function createPrePaintPass(doc: Document, search = "", streaming = false
                     ?? doc.querySelector<HTMLScriptElement>(`script[${DeferredAssetsAttribute}]`)?.textContent?.trim()
                     ?? "";
 
-                if (deferredAssets.length > 0)
+                if (deferredAssets.length > 0) {
+                    preloadDeferredStylesheets(doc, deferredAssets);
                     writeAttribute(parent, DeferredAssetsAttribute, deferredAssets);
+                }
             }
 
             template.replaceWith(fragment);
@@ -436,14 +438,66 @@ export function createPrePaintPass(doc: Document, search = "", streaming = false
                         ?? doc?.querySelector<HTMLScriptElement>(`script[${DeferredAssetsAttribute}]`)?.textContent?.trim()
                         ?? "";
 
-                    if (deferredAssets.length > 0)
+                    if (deferredAssets.length > 0) {
+                        preloadDeferredStylesheets(doc, deferredAssets);
                         writeAttribute(page, DeferredAssetsAttribute, deferredAssets);
+                    }
 
                     child.replaceWith(fragment);
                     visit(page);
                 }
             }
         }
+    }
+
+    function preloadDeferredStylesheets(targetDoc: Document | null, rawPayload: string): void {
+        if (targetDoc === null || targetDoc.head === null || targetDoc.head === undefined || !("createElement" in targetDoc))
+            return;
+
+        let parsed: { readonly css?: readonly string[] | null };
+
+        try {
+            parsed = JSON.parse(rawPayload) as { readonly css?: readonly string[] | null };
+        }
+        catch {
+            return;
+        }
+
+        if (!Array.isArray(parsed.css) || parsed.css.length === 0)
+            return;
+
+        const existing = new Set<string>();
+
+        for (const link of targetDoc.querySelectorAll("link[rel='stylesheet'][href]")) {
+            const href = link.getAttribute("href") ?? "";
+
+            if (href.length > 0)
+                existing.add(stripSheetQuery(href));
+        }
+
+        for (const href of parsed.css) {
+            if (typeof href !== "string" || href.length === 0)
+                continue;
+
+            const key = stripSheetQuery(href);
+
+            if (existing.has(key))
+                continue;
+
+            existing.add(key);
+
+            const link = targetDoc.createElement("link");
+
+            link.setAttribute("rel", "stylesheet");
+            link.setAttribute("href", href);
+            targetDoc.head.append(link);
+        }
+    }
+
+    function stripSheetQuery(href: string): string {
+        const query = href.indexOf("?");
+
+        return query >= 0 ? href.slice(0, query) : href;
     }
 
     function visit(root: Element): void {

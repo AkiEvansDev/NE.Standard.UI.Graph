@@ -48,8 +48,8 @@
 @ui-graph-minimap-phone-height: 4rem;
 
 // One share per meaning across the kinds (the framework's DECISIONS), read by every file after this one.
-// A node's own colour as a ground: a node's head, a reroute's box, a circle's face.
-@ui-graph-node-tint: color-mix(in srgb, var(--ui-graph-node-ink) 16%, var(--ui-color-surface));
+// A node's own colour as an opaque ground — layered over the surface so a translucent ink (`--ui-text-muted`) never lets the grid bleed through.
+@ui-graph-node-tint: linear-gradient(color-mix(in srgb, var(--ui-graph-node-ink) 16%, transparent), color-mix(in srgb, var(--ui-graph-node-ink) 16%, transparent)) var(--ui-color-surface);
 // What is out of play stands back: a node or a pin a pulled link cannot land on, a node off for a run, a node a failure skipped.
 @ui-graph-stepped-back: 0.45;
 // The surface laid over the canvas, the sheet still showing through: the map, a run's bar, an editor's upload veil.
@@ -467,14 +467,15 @@
 .ui-graph__corner {
     position: absolute;
     right: @ui-space-2;
-    bottom: calc(var(--ui-graph-foot-height) + @ui-space-2);
+    bottom: @ui-space-2;
     z-index: 2;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: @ui-space-1;
+    transform: translateY(calc(-1 * var(--ui-graph-foot-height)));
     // In step with what it stands on — a log opening under it moves at the same pace.
-    transition: bottom @ui-motion-fast @ui-motion-ease;
+    transition: transform @ui-motion-fast @ui-motion-ease;
 }
 
 // The whole sheet over the zoom bar, with the part of it now on screen marked: a press anywhere on it takes the view there. Off

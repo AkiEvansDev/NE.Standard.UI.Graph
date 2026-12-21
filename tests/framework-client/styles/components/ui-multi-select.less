@@ -313,12 +313,12 @@
 
 // Drawn as a button (UIMultiSelectVariant.Button): a single button trigger that opens the multi-select popup and shows the chosen
 // count on its badge; its root wears `.ui-button` for the variant, size and hover rules, and `ui-split-button.less` lays out `.ui-split-button__main`.
-.ui-multi-select--button.ui-button, .ui-multi-select--button.ui-button[data-ui-text-icon]:not([data-ui-text-title]), .ui-multi-select--button.ui-button@{ui-button-inline-badge} {
+.ui-multi-select--button.ui-button, .ui-multi-select--button.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-multi-select--button.ui-button@{ui-button-inline-badge} {
     .ui-responsive-property(padding, --ui-padding, 0);
 }
 
-.ui-multi-select--button.ui-button[data-ui-text-icon]:not([data-ui-text-title]):not(.ui-select--no-chevron) {
-    aspect-ratio: auto;
+.ui-multi-select--button.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]):not(.ui-select--no-chevron) {
+    .ui-responsive-property(min-width, --ui-min-width, 0);
 }
 
     .ui-multi-select--button > .ui-split-button__main {

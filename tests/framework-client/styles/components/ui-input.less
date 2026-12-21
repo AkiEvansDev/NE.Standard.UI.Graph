@@ -121,8 +121,12 @@
                 .ui-responsive-property(padding, --ui-padding, @ui-header-action-pad @ui-space-1);
             }
 
-            &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title]), .ui-theme-switcher) {
+            &:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher) {
                 .ui-responsive-property(padding, --ui-padding, @ui-header-action-pad);
+            }
+
+            &:is(:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher), .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-multi-select--button.ui-select--no-chevron[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description])) {
+                .ui-button-square-floor(1rem);
             }
 
             &:not(@{ui-part-padded-button})@{ui-button-inline-badge},
@@ -131,12 +135,18 @@
                 .ui-responsive-property(padding, --ui-padding, @ui-header-action-pad @ui-space-1);
             }
 
+            &@{ui-button-inline-badge},
+            &.ui-button--small@{ui-button-inline-badge},
+            &.ui-button--large@{ui-button-inline-badge} {
+                .ui-responsive-property(min-width, --ui-min-width, 0);
+            }
+
             > .ui-split-button__main,
             > .ui-language-switcher__trigger {
                 .ui-responsive-property(padding, --ui-padding, @ui-header-action-pad @ui-space-1);
             }
 
-            &[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main {
+            &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main {
                 .ui-responsive-property(padding, --ui-padding, @ui-header-action-pad);
             }
 
@@ -152,7 +162,7 @@
                 line-height: 0.875rem;
             }
 
-            &[data-ui-text-icon]:not([data-ui-text-title]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
+            &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
             &.ui-theme-switcher .ui-theme-switcher__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large) {
                 font-size: @ui-glyph-sm;
             }

@@ -548,14 +548,14 @@
 
     .ui-image-input__tile.ui-loading > .ui-image-input__progress {
         position: absolute;
-        left: 0;
+        inset-inline: 0;
         bottom: 0;
         z-index: 3;
         display: block;
-        width: var(--ui-image-progress, 0%);
         height: 0.1875rem;
         background: var(--ui-color-primary);
-        transition: width @ui-motion-fast @ui-motion-ease;
+        transform: translateX(calc(var(--ui-image-progress, 0%) - 100%));
+        transition: transform @ui-motion-fast @ui-motion-ease;
     }
 
 // The square that picks more: the empty surface's dashed edge and glyph, at a square's size.

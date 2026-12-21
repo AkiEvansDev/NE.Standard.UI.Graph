@@ -5,14 +5,14 @@ import { listen } from "../runtime/cleanup-scope.ts";
 import { syncLiftedPopups } from "./anchored-popup.ts";
 import { BackRankDialog, pushBackLayer } from "./back-watcher.ts";
 import { isCaretField } from "./caret-fields.ts";
-import { mountDeferredSurface } from "./deferred-surface.ts";
+import { DeferredCssFeedbackDelayMilliseconds, hasPendingDeferredStylesheets, mountDeferredSurface } from "./deferred-surface.ts";
 import { escapeIsClaimed } from "./field-escape.ts";
 import { isComposing } from "./keyboard-shortcut.ts";
 import { popupHolding } from "./owned-popup.ts";
 import { hasOpenPopups } from "./popup-dismissal.ts";
 import { firstFocusable, isTouchLast, liveFocusReturn, moveFocusIntoFromStart, restoreFocusTo, trapTab } from "./popup-focus.ts";
 import { followSwipeDown } from "./sheet-swipe.ts";
-import { clearSurfaceLoading, defaultSurfaceLoadingMode, notePendingOpenMode } from "./surface-loading.ts";
+import { beginSurfaceCommandLoading, clearSurfaceLoading, defaultSurfaceLoadingMode, notePendingOpenMode } from "./surface-loading.ts";
 import type { SurfaceLoadingMode } from "./surface-loading.ts";
 import type { ComponentIndex } from "./popup-focus.ts";
 import { findTopmostOpenDialog, isBehindModal } from "./open-dialogs.ts";
@@ -44,6 +44,7 @@ export class DialogEngine {
     private readonly swipes = new Map<string, () => void>();
     private readonly backs = new Map<string, () => void>();
     private readonly beforeCloseByKey = new Map<string, () => void>();
+    private readonly awaitingCssByKey = new Map<string, () => void>();
     private captureStack: CapturedDialogOpen[][] | null = null;
 
     public constructor(options: DialogEngineOptions = {}) {
@@ -115,7 +116,40 @@ export class DialogEngine {
                 this.returnFocusByKey.set(key, previous);
         };
 
+        const awaitsCss = hasPendingDeferredStylesheets(surface, this.root);
+        let clearCssHold = (): void => undefined;
+
+        if (awaitsCss) {
+            dialog.style.setProperty("opacity", "0");
+            dialog.style.setProperty("pointer-events", "none");
+
+            let finishFresh: (() => void) | null = null;
+            let cleared = false;
+            const timer = window.setTimeout(() => {
+                if (cleared || dialog.hasAttribute("hidden"))
+                    return;
+
+                dialog.style.removeProperty("opacity");
+                dialog.style.removeProperty("pointer-events");
+                finishFresh = beginSurfaceCommandLoading(surface, "fresh", 0);
+            }, DeferredCssFeedbackDelayMilliseconds);
+
+            clearCssHold = () => {
+                if (cleared)
+                    return;
+
+                cleared = true;
+                window.clearTimeout(timer);
+                this.awaitingCssByKey.delete(key);
+                dialog.style.removeProperty("opacity");
+                dialog.style.removeProperty("pointer-events");
+                finishFresh?.();
+            };
+            this.awaitingCssByKey.set(key, clearCssHold);
+        }
+
         const mounted = mountDeferredSurface(surface, this.root, () => {
+            clearCssHold();
             this.onMount?.(surface, key);
             settleFocus();
         });
@@ -199,6 +233,8 @@ export class DialogEngine {
         if (dialog.hasAttribute("hidden"))
             return true;
 
+        this.awaitingCssByKey.get(key)?.();
+        this.awaitingCssByKey.delete(key);
         this.beforeCloseByKey.get(key)?.();
 
         const returnFocus = this.returnFocusByKey.get(key);

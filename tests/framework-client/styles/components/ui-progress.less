@@ -3,11 +3,15 @@
 @import "../mixins/arc.less";
 @import "../mixins/loading-ring.less";
 
-// The ring's share of its turn, registered so a transition runs through the number rather than through the shape it cuts.
+// The reading's 0..1 share, registered as `<number>` so `0 / 0` (`Min == Max`) censors to `0` before `translateX` and the ring transitions the number.
 @property --ui-progress-share {
     syntax: "<number>";
     inherits: true;
     initial-value: 0;
+}
+
+.ui-progress-reading() {
+    --ui-progress-share: clamp(0, calc((var(--ui-progress-value) - var(--ui-progress-min)) / (var(--ui-progress-max) - var(--ui-progress-min))), 1);
 }
 
 .ui-progress {
@@ -59,12 +63,14 @@
 }
 
 .ui-progress--linear > .ui-progress__track > .ui-progress__fill {
+    .ui-progress-reading();
     display: block;
+    width: 100%;
     height: 100%;
     border-radius: inherit;
     background: currentColor;
-    width: calc((var(--ui-progress-value) - var(--ui-progress-min)) / (var(--ui-progress-max) - var(--ui-progress-min)) * 100%);
-    transition: width @ui-motion-normal @ui-motion-ease;
+    transform: translateX(calc((var(--ui-progress-share) - 1) * 100%));
+    transition: transform @ui-motion-normal @ui-motion-ease;
 }
 
 // The authored size is the ring's, re-declared on its box; stretched across a column, the ring centres rather than growing.
@@ -100,7 +106,7 @@
     // Centre and stroke in the renderer's 36-unit viewBox (ProgressComponentRenderer), not the page's pixels: the two change together.
     --ui-arc-origin: 18px 18px;
     --ui-arc-width: 4px;
-    --ui-progress-share: clamp(0, calc((var(--ui-progress-value) - var(--ui-progress-min)) / (var(--ui-progress-max) - var(--ui-progress-min))), 1);
+    .ui-progress-reading();
     transition: --ui-progress-share @ui-motion-normal @ui-motion-ease;
 }
 
@@ -153,6 +159,7 @@
 .ui-progress--linear:not([aria-valuenow]) > .ui-progress__track > .ui-progress__fill {
     width: 40%;
     margin-inline: auto;
+    transform: none;
     animation: ui-progress-sweep (@ui-loading-ring-turn * 2) @ui-motion-ease infinite;
 }
 

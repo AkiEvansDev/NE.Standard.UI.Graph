@@ -189,13 +189,14 @@ test("a node's corners are the canvas's NodeCornerRadius a corner each, and its 
 
     declares(node, `border-radius: ${corners.map(corner => `var(--ui-graph-node-radius-${corner})`).join(" ")};`);
 
-    // The ring grows each corner by its gap and line, a square one staying square; the head's are the node's less its edge, never
-    // below square, so no rounded inner corner stands out of a square node.
-    const inner = (corner: string): string => `max(0px, var(--ui-graph-node-radius-${corner}) - var(--ui-graph-node-border))`;
+    // The ring grows each corner by its gap and line, a square one staying square; a headed node's head and body follow `--ui-graph-head-bleed`
+    // (outer when bleeding borderless at rest, inner when framed by a state or forced colours), never below square.
+    const inner = (corner: string): string => `max(0px, var(--ui-graph-node-radius-${corner}) - var(--ui-graph-node-border) + var(--ui-graph-head-bleed))`;
     const grown = (corner: string): string => `min(var(--ui-graph-node-radius-${corner}) * 1000, var(--ui-graph-node-radius-${corner}) + var(--ui-graph-node-chosen-gap) + 1px)`;
 
     declares(rule(".ui-graph__node[data-ui-graph-selected]::after"), `border-radius: ${corners.map(grown).join(" ")};`);
     declares(rule(".ui-graph__node-head"), `border-radius: ${inner("tl")} ${inner("tr")} 0 0;`);
+    declares(rule(".ui-graph__node-body"), `border-radius: 0 0 ${inner("br")} ${inner("bl")};`);
     declares(rule(".ui-graph__node[data-ui-graph-collapsed] > .ui-graph__node-head"), `border-radius: ${corners.map(inner).join(" ")};`);
     assert.match(rule(".ui-graph__node[data-ui-graph-collapsed] .ui-graph__node-progress"), /left: var\(--ui-graph-node-radius-bl\);\s*right: var\(--ui-graph-node-radius-br\);/);
 
@@ -380,4 +381,42 @@ test("typed pins and coloured graph cards, bubbles and crafts publish their colo
     assert.match(rules(".ui-graph__card"), /--ui-tooltip-accent: var\(--ui-graph-node-ink\);/);
     assert.match(rules(".ui-graph__bubble"), /--ui-tooltip-accent: var\(--ui-graph-node-ink\);/);
     assert.match(rules(".ui-graph__craft"), /--ui-tooltip-accent: var\(--ui-graph-node-ink\);/);
+});
+
+test("node progress, run tracks and the bottom-right corner animate via compositor transform rather than width or bottom", () => {
+    const rules = (selector: string): string => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => match[1].trim() === selector).map(match => match[2]).join("");
+
+    assert.match(rules(".ui-graph__node-progress > i"), /transform: scaleX\(clamp\(0, var\(--ui-graph-progress\), 1\)\);[\s\S]*?transition: transform 120ms/);
+    assert.match(rules(".ui-graph__run-track"), /transition: transform 120ms/);
+    assert.match(rules(".ui-graph__run-track--run"), /transform: scaleX\(clamp\(0, var\(--ui-graph-run\), 1\)\);/);
+    assert.match(rules(".ui-graph__run-track--step"), /transform: scaleX\(clamp\(0, var\(--ui-graph-run-step\), 1\)\);/);
+    assert.match(rules(".ui-graph__corner"), /bottom: 0\.5rem;[\s\S]*?transform: translateY\(calc\(-1 \* var\(--ui-graph-foot-height\)\)\);[\s\S]*?transition: transform 120ms/);
+});
+
+test("a headed node's coloured head bleeds borderless at rest whether open or folded, its open body frames its sides and foot, and run/missing/forced-colors states frame the whole node", () => {
+    const rules = (selector: string): string => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => match[1].trim() === selector).map(match => match[2]).join("");
+    const atRest = ':where(.ui-graph[data-ui-graph-kind="nodes"]) .ui-graph__node:where(:not(.ui-graph__node--compact))';
+    const head = rules(".ui-graph__node-head");
+    const collapsedHead = rules(".ui-graph__node[data-ui-graph-collapsed] > .ui-graph__node-head");
+    const body = rules(".ui-graph__node-body");
+    const collapsed = rules(".ui-graph__node[data-ui-graph-collapsed]");
+    const ports = rules(".ui-graph__node-ports");
+    const progress = rules(".ui-graph__node-progress");
+
+    assert.match(rules(atRest), /--ui-graph-head-bleed: var\(--ui-graph-node-border\);\s*border-color: transparent;\s*background: transparent;/);
+    assert.doesNotMatch(head, /border-bottom/);
+    assert.doesNotMatch(collapsed, /border-color/);
+    assert.match(head, /margin: calc\(-1 \* var\(--ui-graph-head-bleed\)\) calc\(-1 \* var\(--ui-graph-head-bleed\)\) 0;/);
+    assert.match(collapsedHead, /margin-bottom: calc\(-1 \* var\(--ui-graph-head-bleed\)\);\s*padding-bottom: calc\(0\.375rem \+ var\(--ui-graph-head-bleed\)\);/);
+    assert.match(ports, /inset: var\(--ui-graph-head-bleed\);/);
+    // Layered over `--ui-color-surface` so a translucent node ink (`--ui-text-muted`) stays 100% opaque over the canvas grid.
+    assert.match(head, /background: linear-gradient\(color-mix\(in srgb, var\(--ui-graph-node-ink\) 16%, transparent\), color-mix\(in srgb, var\(--ui-graph-node-ink\) 16%, transparent\)\) var\(--ui-color-surface\);/);
+    assert.match(body, /border-width: 0 var\(--ui-graph-head-bleed\) var\(--ui-graph-head-bleed\);/);
+    assert.match(body, /background: var\(--ui-color-surface\);/);
+    assert.match(progress, /top: 100%;\s*left: var\(--ui-graph-head-bleed\);\s*right: var\(--ui-graph-head-bleed\);\s*z-index: 1;/);
+
+    // Forced-colors resets `--ui-graph-head-bleed` so system borders frame the entire node cleanly.
+    const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
+
+    assert.match(forced, /\.ui-graph__node \{\s*--ui-graph-head-bleed: 0px;\s*\}/);
 });

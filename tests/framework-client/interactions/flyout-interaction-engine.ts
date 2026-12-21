@@ -2,8 +2,9 @@
 import { ensureElementId, FlyoutAnchorClass, FlyoutClass, FlyoutContentClass, FlyoutContentIdPrefix, FlyoutNoBackdropCloseAttribute, FlyoutNoEscapeCloseAttribute, FlyoutOpenClass, FlyoutSheetAttribute, MenuRootClass, SheetBackClass, SheetHandleClass } from "../addressing/dom-attributes.ts";
 import type { AnchoredPopupPlacement } from "./anchored-popup.ts";
 import { isAnchoredPopupPlacement } from "./anchored-popup.ts";
+import { markPending } from "../events/pending-mark.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
-import { mountDeferredSurface } from "./deferred-surface.ts";
+import { DeferredCssFeedbackDelayMilliseconds, hasPendingDeferredStylesheets, mountDeferredSurface, prefetchDeferredStylesheets } from "./deferred-surface.ts";
 import { observeComponents } from "./dom-mutations.ts";
 import { addedAmong, isInSight, observeLine, SightAttributes } from "./element-visibility.ts";
 import { isInert } from "./interactive-state.ts";
@@ -29,6 +30,7 @@ export class FlyoutInteractionEngine {
     // The open flyouts whose owner is only out of sight — a tab's page not shown, a closed dialog, a fold, a tier's Visibility: open
     // still, to their IsOpen and the server, each placed once it is in sight again. Watched only while one waits.
     private readonly waiting = new Set<HTMLElement>();
+    private readonly awaitingCss = new Map<HTMLElement, { cancel: () => void; announceOpen: boolean }>();
     private sightWatch: MutationObserver | null = null;
     private tiersWatched = false;
 
@@ -65,9 +67,15 @@ export class FlyoutInteractionEngine {
         });
 
         listen(this.root, "click", domEvent => this.handleClick(domEvent), true);
+        listen(this.root, "pointerenter", domEvent => this.prefetchAnchor(domEvent), true);
+        listen(this.root, "focusin", domEvent => this.prefetchAnchor(domEvent), true);
     }
 
     public dispose(): void {
+        for (const entry of this.awaitingCss.values())
+            entry.cancel();
+
+        this.awaitingCss.clear();
         this.sightWatch?.disconnect();
         this.sightWatch = null;
         this.waiting.clear();
@@ -87,10 +95,34 @@ export class FlyoutInteractionEngine {
         const opener = describeAnchor(anchor, content);
 
         if (!flyout.classList.contains(FlyoutOpenClass)) {
+            this.cancelAwaitingCss(flyout);
             clearSurfaceLoading(content);
             this.waiting.delete(flyout);
             this.flyouts.close(flyout);
             opener?.setAttribute("aria-expanded", "false");
+            return;
+        }
+
+        if (this.awaitingCss.has(flyout))
+            return;
+
+        if (hasPendingDeferredStylesheets(content, this.root)) {
+            const endPending = opener === null ? () => undefined : markPending(opener, DeferredCssFeedbackDelayMilliseconds);
+
+            this.awaitingCss.set(flyout, { cancel: endPending, announceOpen: false });
+            mountDeferredSurface(content, this.root, () => {
+                const announceOpen = this.awaitingCss.get(flyout)?.announceOpen === true;
+
+                this.cancelAwaitingCss(flyout);
+                this.onMount?.(content);
+
+                if (flyout.isConnected && flyout.classList.contains(FlyoutOpenClass)) {
+                    this.place(flyout);
+
+                    if (announceOpen && this.flyouts.isOpen(flyout))
+                        announce(flyout, true);
+                }
+            });
             return;
         }
 
@@ -164,6 +196,26 @@ export class FlyoutInteractionEngine {
         }
     }
 
+    private cancelAwaitingCss(flyout: HTMLElement): void {
+        const entry = this.awaitingCss.get(flyout);
+
+        if (entry !== undefined) {
+            this.awaitingCss.delete(flyout);
+            entry.cancel();
+        }
+    }
+
+    private prefetchAnchor(domEvent: Event): void {
+        if (!(domEvent.target instanceof Element))
+            return;
+
+        const anchor = domEvent.target.closest(`.${FlyoutAnchorClass}`);
+        const flyout = anchor?.parentElement;
+
+        if (flyout?.classList.contains(FlyoutClass) === true)
+            prefetchDeferredStylesheets(flyout.querySelector(`:scope > .${FlyoutContentClass}`), this.root);
+    }
+
     /** Takes the open class off a flyout the client closes, and says so the way a toggle does; `close` only for a person's dismissal. */
     private markClosed(flyout: HTMLElement, raisesClose = true): void {
         if (!flyout.classList.contains(FlyoutOpenClass))
@@ -188,10 +240,20 @@ export class FlyoutInteractionEngine {
             return;
         }
 
+        if (this.awaitingCss.has(flyout)) {
+            flyout.classList.remove(FlyoutOpenClass);
+            this.place(flyout);
+            return;
+        }
+
         flyout.classList.add(FlyoutOpenClass);
         this.place(flyout);
 
-        if (this.flyouts.isOpen(flyout))
+        const pendingCss = this.awaitingCss.get(flyout);
+
+        if (pendingCss !== undefined)
+            pendingCss.announceOpen = true;
+        else if (this.flyouts.isOpen(flyout))
             announce(flyout, true);
     }
 }

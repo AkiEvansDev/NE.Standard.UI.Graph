@@ -72,20 +72,25 @@
         --ui-text-glyph: @ui-glyph-md-lg;
     }
 
-    // An icon with no title is a square: equal padding and aspect-ratio 1 keep the button's own radius and height, not a circle; a
-    // bordered or filled one with a badge keeps its badge inline and pads its ends to match the glyph's block inset.
-    .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+    // An icon with no title or description is a square at rest: equal padding and a min-width floor matching its height keep the button's
+    // own radius and height without coupling width and height on stretch; an inline badge drops the square floor.
+    .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
         .ui-responsive-property(padding, --ui-padding, 0.375rem);
-        aspect-ratio: 1;
+        .ui-button-square-floor(@ui-control-height);
     }
 
-    .ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) {
+    .ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
+        .ui-button-square-floor(@ui-button-height-sm);
+    }
+
+    .ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
+        .ui-button-square-floor(@ui-button-height-lg);
     }
 
     .ui-button@{ui-button-inline-badge} {
         .ui-responsive-property(padding, --ui-padding, 0.375rem 0.625rem);
-        aspect-ratio: auto;
+        .ui-responsive-property(min-width, --ui-min-width, 0);
     }
 
     .ui-button--small@{ui-button-inline-badge} {
@@ -105,24 +110,24 @@
     }
 
         // Right-pointing triangular marks carry their base on the left, so shift their glyph ink 1px right inside a circle.
-        .ui-button--circle:not(.ui-loading):not([data-ui-pending])[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon:is(.ui-icon-glyph--ne-send, .ui-icon-glyph--ne-play, .ui-icon-glyph--ms-send, .ui-icon-glyph--ms-send-outlined, .ui-icon-glyph--ms-play-arrow, .ui-icon-glyph--ms-play-arrow-outlined)::before {
+        .ui-button--circle:not(.ui-loading):not([data-ui-pending])[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon:is(.ui-icon-glyph--ne-send, .ui-icon-glyph--ne-play, .ui-icon-glyph--ms-send, .ui-icon-glyph--ms-send-outlined, .ui-icon-glyph--ms-play-arrow, .ui-icon-glyph--ms-play-arrow-outlined)::before {
             transform: translateX(0.0625em);
         }
 
         // A step of the icon scale by the button's size, where 1.25em of the label's type stood on half pixels (15, 17.5, 22.5);
         // :where() keeps an authored IconSize winning.
-        :where(.ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon,
-        .ui-button[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+        :where(.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon,
+        .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
             font-size: @ui-glyph-md-lg;
         }
 
-        :where(.ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon,
-        .ui-button--small[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+        :where(.ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon,
+        .ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
             font-size: @ui-glyph-md;
         }
 
-        :where(.ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) > .ui-button__content > .ui-text__icon,
-        .ui-button--large[data-ui-text-icon]:not([data-ui-text-title]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+        :where(.ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon,
+        .ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
             font-size: @ui-glyph-xl;
         }
 
@@ -275,8 +280,8 @@
         overflow-clip-margin: (unit(@ui-space-5) * 16px + @ui-keyboard-frame-reach);
     }
 
-    // An icon with no title has nothing to align, so it stays centred regardless of TextAlignment.
-    .ui-button[data-ui-text-icon]:not([data-ui-text-title]) {
+    // An icon with no title or description has nothing to align, so it stays centred regardless of TextAlignment.
+    .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
         justify-content: center;
     }
 
@@ -338,7 +343,7 @@
     --ui-button-surface-share: 20%;
 }
 
-:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)[data-ui-text-icon]:not([data-ui-text-title]) {
+:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
     color: @ui-text-muted;
 }
 
