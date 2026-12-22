@@ -1,4 +1,6 @@
 import {
+    BindingAttributePrefix,
+    ComponentSelector,
     FirstVisibleKeyAttribute,
     FirstVisibleKeyValueKind,
     FlyoutOpenClass,
@@ -7,6 +9,7 @@ import {
     LastVisibleKeyAttribute,
     LastVisibleKeyValueKind,
     PaneLayoutAttribute,
+    RadioBindValueIdAttribute,
     RadioValueAttribute,
     SelectedKeyAttribute,
     SelectedKeysAttribute,
@@ -18,6 +21,8 @@ import {
     TreeDropTargetAttribute,
     TreeTitleAttribute,
     TrimInputAttribute,
+    ValueBindingAttribute,
+    ValueEndAttribute,
     ValueHolderAttribute,
     ValueKindAttribute
 } from "../addressing/dom-attributes.ts";
@@ -154,7 +159,7 @@ function readNativeValue(element: Element): unknown {
     return null;
 }
 
-const NativeValueSelector = "input, textarea, select";
+const NativeValueSelector = "input, textarea, select, details";
 
 /** The element a component keeps its value on: the one given if it names a kind or is a field, else its value holder. */
 export function resolveValueHolder(element: Element): Element | null {
@@ -162,6 +167,28 @@ export function resolveValueHolder(element: Element): Element | null {
         return element;
 
     return element.querySelector(`[${ValueHolderAttribute}]`) ?? element.querySelector(`[${ValueKindAttribute}], ${NativeValueSelector}`);
+}
+
+/** Maps a native radio input inside a `checked-radio` group to the group root that owns the group's value. */
+export function resolveEditedValueElement(target: Element): Element {
+    if (typeof HTMLInputElement !== "undefined" && target instanceof HTMLInputElement && target.type === "radio") {
+        const group = target.closest(ComponentSelector);
+
+        if (group?.getAttribute(ValueKindAttribute) === "checked-radio")
+            return group;
+    }
+
+    return target;
+}
+
+/** Whether `target` is a value carrier of `component` rather than a popup or auxiliary inner control (such as a select's search box). */
+export function isComponentValueTarget(target: Element, component: Element): boolean {
+    return target.hasAttribute(ValueEndAttribute)
+        || target.hasAttribute(ValueKindAttribute)
+        || target.hasAttribute(ValueBindingAttribute)
+        || target.hasAttribute(RadioBindValueIdAttribute)
+        || target.getAttributeNames().some(name => name.startsWith(BindingAttributePrefix))
+        || resolveValueHolder(component) === target;
 }
 
 // The kind names are WebValueKinds on the server; the attributes each reads are written by the engine named.

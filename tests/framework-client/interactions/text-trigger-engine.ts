@@ -732,7 +732,7 @@ export class TextTriggerEngine {
         }
 
         const activeScope = state.scope;
-        const insertText = typeof item.insertText === "string" && item.insertText.length > 0
+        const insertText = typeof item.insertText === "string"
             ? item.insertText
             : `${token.trigger.prefix}${item.title} `;
         const tokenText = resolveTokenText(token.trigger.prefix, item);
@@ -746,7 +746,7 @@ export class TextTriggerEngine {
             });
         }
 
-        const paddedInsert = insertText.startsWith(tokenText) && state.knownTokens.has(tokenText)
+        const paddedInsert = tokenText.length > 0 && insertText.startsWith(tokenText) && state.knownTokens.has(tokenText)
             ? `${TriggerTokenPad}${tokenText}${TriggerTokenPad}${insertText.slice(tokenText.length)}`
             : insertText;
 

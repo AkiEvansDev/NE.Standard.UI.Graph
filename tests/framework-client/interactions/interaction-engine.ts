@@ -1,8 +1,9 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import { ValueEndAttribute } from "../addressing/dom-attributes.ts";
-import { resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
+import { isPopoverToggle, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
 import type { DomRegistry, EffectRunner } from "../addressing/dom-registry.ts";
 import { matchesDynamicParameters } from "../addressing/dynamic-parameters.ts";
+import { isComponentValueTarget, resolveEditedValueElement } from "../extensions/value-readers.ts";
 import type { ValueReaderRegistry } from "../extensions/value-readers.ts";
 import { getIdValue, getInteractionActionKind, isRowsOwn, rowKeysText } from "../metadata/metadata-index.ts";
 import type {
@@ -116,15 +117,16 @@ export class InteractionEngine {
 
     /** Runs the rules reading the field the reader changed, with the value it now holds; a bound field is sent on by the value engine. */
     private applyEditedValue(domEvent: Event): void {
-        if (!(domEvent.target instanceof Element))
+        if (!(domEvent.target instanceof Element) || isPopoverToggle(domEvent))
             return;
 
-        const edited = this.resolveEdited(domEvent.target);
+        const target = resolveEditedValueElement(domEvent.target);
+        const edited = this.resolveEdited(target);
 
         if (edited === null)
             return;
 
-        const value = this.options.valueReaders.readBound(domEvent.target);
+        const value = this.options.valueReaders.readBound(target);
         const key = sourceKey(edited.interactions[0].source, edited.dynamicParameters);
 
         if (this.heard.has(key) && areValuesEqual(this.heard.get(key), value))
@@ -147,12 +149,18 @@ export class InteractionEngine {
         const writable = resolveWritableBinding(field, this.options.metadata);
         let interactions: readonly WebRenderInteractionMetadata[];
 
-        if (writable === null)
+        if (writable === null) {
+            if (!isComponentValueTarget(field, resolved.element))
+                return null;
+
             interactions = field.hasAttribute(ValueEndAttribute) ? this.index.getEndValueInteractions(resolved.componentId) : this.index.getValueInteractions(resolved.componentId);
-        else if (writable.binding === undefined)
+        }
+        else if (writable.binding === undefined) {
             return null;
-        else
+        }
+        else {
             interactions = this.index.getPropertyInteractions(getIdValue(writable.binding.componentId), writable.binding.propertyId);
+        }
 
         return interactions.length === 0 ? null : { interactions, dynamicParameters: resolved.dynamicParameters };
     }
@@ -184,7 +192,7 @@ export class InteractionEngine {
         if (!(domEvent.target instanceof Element))
             return;
 
-        this.moved.add(domEvent.target);
+        this.moved.add(resolveEditedValueElement(domEvent.target));
 
         if (this.frameRequested)
             return;

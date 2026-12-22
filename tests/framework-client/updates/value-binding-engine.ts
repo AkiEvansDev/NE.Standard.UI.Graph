@@ -1,6 +1,6 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import { ClearAttribute, ClearTargetAttribute, ComponentSelector, cssAttributeValue, DraftDroppedEventName, FormIdAttribute, SecretFieldAttribute, TemporalEndAttribute, ValueBindingAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
-import { isBufferedMode, isWritableMode, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
+import { isBufferedMode, isPopoverToggle, isWritableMode, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
 import type { ComponentResolveResult, DomRegistry, FormValues, PressedForm } from "../addressing/dom-registry.ts";
 import { clearElementValue } from "../extensions/value-readers.ts";
 import type { ValueReaderRegistry } from "../extensions/value-readers.ts";
@@ -431,7 +431,7 @@ export class ValueBindingEngine {
     }
 
     private async handleValueEventAsync(domEvent: Event): Promise<void> {
-        if (!(domEvent.target instanceof Element))
+        if (!(domEvent.target instanceof Element) || isPopoverToggle(domEvent))
             return;
 
         // Whatever raised it, an engine's clamp included: a field the reader may not change sends nothing. A `toggle` still goes, as

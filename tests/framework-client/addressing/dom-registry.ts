@@ -1,5 +1,5 @@
 // `node --test` loads this module as it is (the validation engine's test): `.ts` on the value imports.
-import { BindingAttributePrefix, ComponentIdAttribute, ComponentSelector, DisabledClass, GroupHeaderAttribute, LoadingClass, RadioBindValueIdAttribute, ReadOnlyClass, ValueBindingAttribute, ValueKindAttribute, ensureElementId } from "./dom-attributes.ts";
+import { BindingAttributePrefix, ComponentIdAttribute, ComponentSelector, DisabledClass, GroupHeaderAttribute, LoadingClass, PopupLiftedAttribute, RadioBindValueIdAttribute, ReadOnlyClass, ValueBindingAttribute, ValueKindAttribute, ensureElementId } from "./dom-attributes.ts";
 import { closestLogical, collectDynamicParameters, hasWildcardDynamicParameter, logicalParentOf, matchesDynamicParameters, readNumberAttribute, readParameterCount, startsWithDynamicParameters } from "./dynamic-parameters.ts";
 import { getBindingMode, rowKeysText } from "../metadata/metadata-index.ts";
 import type { ClientEffect, MetadataIndex, WebBindingMode, WebRenderBindingMetadata } from "../metadata/metadata-index.ts";
@@ -497,6 +497,18 @@ export function isReadOnly(element: Element): boolean {
 }
 
 export const ValueSyncEventNames: readonly string[] = ["change", "toggle"];
+
+/** Whether a `toggle` event came from the browser's top-layer Popover API rather than a `<details>` fold or a component's own `toggle`. */
+export function isPopoverToggle(domEvent: Event): boolean {
+    if (domEvent.type !== "toggle")
+        return false;
+
+    if (typeof HTMLDetailsElement !== "undefined" && domEvent.target instanceof HTMLDetailsElement)
+        return false;
+
+    return typeof (domEvent as { readonly newState?: unknown }).newState === "string"
+        || (domEvent.target instanceof Element && (domEvent.target.hasAttribute("popover") || domEvent.target.hasAttribute(PopupLiftedAttribute)));
+}
 
 // The pipeline's longer list: each of these is a `toggle` read again, so a command on one waits for that sync.
 export const ValueSettleEventNames: readonly string[] = [...ValueSyncEventNames, "expand", "collapse", "open", "close"];

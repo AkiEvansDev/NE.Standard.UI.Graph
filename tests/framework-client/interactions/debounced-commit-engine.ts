@@ -54,6 +54,16 @@ export class CommitPauses {
     public constructor(root: ParentNode) {
         listen(root, "compositionstart", domEvent => this.mark(domEvent, true), true);
         listen(root, "compositionend", domEvent => this.mark(domEvent, false), true);
+        // Programmatic replacements (`setRangeText`, clear, insert effects) abort an active IME composition without firing `compositionend`.
+        listen(root, "input", domEvent => {
+            if ((domEvent as Partial<InputEvent>).isComposing !== true)
+                this.mark(domEvent, false);
+        }, true);
+        listen(root, "change", domEvent => this.mark(domEvent, false), true);
+        listen(root, "focusout", domEvent => {
+            if (domEvent.target instanceof Element && (typeof document === "undefined" || document.activeElement !== domEvent.target))
+                this.composing.delete(domEvent.target);
+        }, true);
         pauses.add(this);
         registerRuntimeCleanup(() => {
             pauses.delete(this);
@@ -91,6 +101,7 @@ export class CommitPauses {
 
     /** Lets the field's pause go; answers whether one was waiting. */
     public drop(field: Element): boolean {
+        this.composing.delete(field);
         const held = this.waits.get(field);
 
         if (held === undefined)

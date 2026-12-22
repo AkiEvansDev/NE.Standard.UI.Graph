@@ -1,7 +1,8 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
-import { ComponentIdAttribute, ComponentSelector, ValueEndAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
-import { findOwningComponentId } from "../addressing/dom-registry.ts";
-import { resolveValueHolder } from "../extensions/value-readers.ts";
+import { ComponentIdAttribute, ComponentSelector, ValueEndAttribute } from "../addressing/dom-attributes.ts";
+import { isPopoverToggle, readComponentId } from "../addressing/dom-registry.ts";
+import { closestLogical } from "../addressing/dynamic-parameters.ts";
+import { isComponentValueTarget, resolveEditedValueElement, resolveValueHolder } from "../extensions/value-readers.ts";
 import type { ValueReaderRegistry } from "../extensions/value-readers.ts";
 import { isInert, isReadOnly } from "../interactions/interactive-state.ts";
 import { getIdValue } from "../metadata/metadata-index.ts";
@@ -114,17 +115,18 @@ export class ReactiveSourceRegistry {
      * handler — the interaction engine, which hears the edit itself, would run the field's interactions a second time.
      */
     private applyEditedValue(domEvent: Event, edits: ReactiveSourceEdits): void {
-        if (!(domEvent.target instanceof Element))
+        if (!(domEvent.target instanceof Element) || isPopoverToggle(domEvent))
             return;
 
         if (domEvent.type === "change" && (isReadOnly(domEvent.target) || isInert(domEvent.target)))
             return;
 
-        const target = resolveEditedTarget(domEvent.target);
-        const componentId = findOwningComponentId(target);
-        const sources = componentId === null ? undefined : this.sourcesByComponent.get(componentId);
+        const target = resolveEditedValueElement(domEvent.target);
+        const owner = closestLogical<Element>(target, ComponentSelector);
+        const componentId = owner === null ? 0 : readComponentId(owner);
+        const sources = componentId > 0 ? this.sourcesByComponent.get(componentId) : undefined;
 
-        if (sources === undefined)
+        if (sources === undefined || owner === null || !isComponentValueTarget(target, owner))
             return;
 
         if (domEvent.type === "change" && edits.refuses?.(target) === true)
@@ -159,17 +161,6 @@ export class ReactiveSourceRegistry {
         for (const callback of callbacks)
             callback(change);
     }
-}
-
-function resolveEditedTarget(target: Element): Element {
-    if (typeof HTMLInputElement !== "undefined" && target instanceof HTMLInputElement && target.type === "radio") {
-        const group = target.closest(ComponentSelector);
-
-        if (group?.getAttribute(ValueKindAttribute) === "checked-radio")
-            return group;
-    }
-
-    return target;
 }
 
 /** Whether a source is a period's end, which its end field holds; unknown without the metadata, it is not. */

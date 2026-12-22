@@ -206,9 +206,10 @@ export function collectKnownTriggerTokens(
 }
 
 export function resolveTokenText(prefix: string, item: TextTriggerItem): string {
-    return typeof item.insertText === "string" && item.insertText.trim().length > 0
-        ? item.insertText.trimEnd()
-        : `${prefix}${item.title}`;
+    if (typeof item.insertText === "string")
+        return item.insertText.trim().length > 0 ? item.insertText.trimEnd() : "";
+
+    return `${prefix}${item.title}`;
 }
 
 /** Finds all completed trigger tokens in `text` from `knownTokens`, longest match first at each word boundary. */

@@ -1,5 +1,6 @@
 // `.ts` on the value imports: `node --test` loads this module as it is.
 import { RenameFieldAttribute, RowPressEventName, TextRenamableAttribute, TextTitleClass } from "../addressing/dom-attributes.ts";
+import { isPopoverToggle } from "../addressing/dom-registry.ts";
 import { normalizeEventName } from "../metadata/metadata-index.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 
@@ -119,7 +120,13 @@ export function registerBuiltInEvents(catalog: EventCatalog): void {
     catalog.registerNative("blur");
     catalog.registerNative("mouse-enter", "mouseenter");
     catalog.registerNative("mouse-leave", "mouseleave");
-    catalog.registerNative("toggle");
+    catalog.register({
+        name: "toggle",
+        attach: context => listen(context.root, "toggle", domEvent => {
+            if (!isPopoverToggle(domEvent))
+                context.dispatch(domEvent);
+        }, { capture: true, ...context.options })
+    });
 
     // `<details>` has one event for both directions, so these two are that event read twice. A fold is the folded component's own: an
     // expander folded inside a panel raises nothing of the panel's.
