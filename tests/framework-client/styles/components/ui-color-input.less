@@ -72,7 +72,8 @@
 }
 
 // Without the palette, only the free picker stands in the popup, so the segmented switcher and palette pane hide together.
-.ui-color-input[data-ui-color-no-palette] :is(.ui-color-input__tabs, [data-ui-color-pane="palette"]),
+.ui-color-input[data-ui-color-no-palette] .ui-color-input__tabs,
+.ui-color-input[data-ui-color-no-palette] [data-ui-color-pane="palette"],
 .ui-color-input[data-ui-color-no-opacity] .ui-color-input__slider--opacity {
     display: none;
 }
@@ -119,7 +120,8 @@
         height: 1.5rem;
     }
 
-.ui-color-input.ui-readonly :is(.ui-color-input__row, .ui-color-input__swatch) {
+.ui-color-input.ui-readonly .ui-color-input__row,
+.ui-color-input.ui-readonly .ui-color-input__swatch {
     cursor: default;
 }
 

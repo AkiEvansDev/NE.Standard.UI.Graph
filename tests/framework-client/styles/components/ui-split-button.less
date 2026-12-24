@@ -129,7 +129,8 @@
 
     // A link's brighter ink on the hovered part alone, as ui-button.less brightens a link's parts rather than its root.
     @media @{ui-can-hover} {
-        @{ui-split-parts}.ui-button--link@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        @{ui-split-parts}.ui-button--link@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}.ui-button--link@{ui-button-live} > .ui-split-button__toggle:hover {
             .ui-brighten-hover();
         }
     }
@@ -145,12 +146,14 @@
     }
 
     @media @{ui-can-hover} {
-        @{ui-split-parts}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        @{ui-split-parts}@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}@{ui-button-live} > .ui-split-button__toggle:hover {
             background-color: var(--ui-wash-hover);
         }
     }
 
-    @{ui-split-parts}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+    @{ui-split-parts}@{ui-button-live} > .ui-split-button__main:active,
+    @{ui-split-parts}@{ui-button-live} > .ui-split-button__toggle:active {
         background-color: var(--ui-wash-active);
     }
 
@@ -163,12 +166,14 @@
 
     // A filled split button's parts darken as a filled button does, not by the wash, which lightens them on a dark palette.
     @media @{ui-can-hover} {
-        @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > .ui-split-button__toggle:hover {
             background-color: @ui-filled-hover-shade;
         }
     }
 
-    @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+    @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > .ui-split-button__main:active,
+    @{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > .ui-split-button__toggle:active {
         background-color: @ui-filled-active-shade;
     }
 

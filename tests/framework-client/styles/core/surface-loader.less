@@ -2,7 +2,8 @@
 @import "../mixins/loading-ring.less";
 
 // Pinned side columns and tab pages sit in normal flow; giving them a positioning context at zero specificity keeps `position: fixed` on overlay drawers untouched.
-:where([data-ui-region][data-ui-surface-loading], .ui-tabs__page[data-ui-surface-loading]) {
+:where([data-ui-region][data-ui-surface-loading]),
+:where(.ui-tabs__page[data-ui-surface-loading]) {
     position: relative;
 }
 

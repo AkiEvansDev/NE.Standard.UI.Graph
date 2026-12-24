@@ -34,7 +34,9 @@
 }
 
     // The gutter is reserved, or a sidebar whose section unfolds past the fold shifts sideways as its scrollbar comes and goes.
-    [data-ui-root][data-ui-scroll-content] > :is([data-ui-region="content"], [data-ui-region="left-side"], [data-ui-region="right-side"]) {
+    [data-ui-root][data-ui-scroll-content] > [data-ui-region="content"],
+    [data-ui-root][data-ui-scroll-content] > [data-ui-region="left-side"],
+    [data-ui-root][data-ui-scroll-content] > [data-ui-region="right-side"] {
         overflow: auto;
         scrollbar-gutter: stable;
     }
@@ -107,11 +109,13 @@
 }
 
 // UIShellLayout.FullHeightSides: the sides run from the top of the page to its bottom, the header and footer between them.
-[data-ui-root][data-ui-full-height-sides] > :is([data-ui-region="left-side"], [data-ui-region="right-side"]) {
+[data-ui-root][data-ui-full-height-sides] > [data-ui-region="left-side"],
+[data-ui-root][data-ui-full-height-sides] > [data-ui-region="right-side"] {
     grid-row: 1 / 4;
 }
 
-[data-ui-root][data-ui-full-height-sides] > :is([data-ui-region="header"], [data-ui-region="footer"]) {
+[data-ui-root][data-ui-full-height-sides] > [data-ui-region="header"],
+[data-ui-root][data-ui-full-height-sides] > [data-ui-region="footer"] {
     grid-column: 2;
 }
 
@@ -491,12 +495,13 @@ body {
 // drag (a caption's, a tab's), and a double press must not light a word of a label.
 @ui-control-hosts: ~".ui-button, .ui-action, .ui-tabs__strip, .ui-tabs-view__host, .ui-tab-item, .ui-steps, .ui-menu, .ui-context-menu, .ui-action-bar, .ui-tree__row, .ui-table__header, .ui-select__trigger, .ui-select__popup, .ui-command-bar, .ui-button-group, .ui-split-button, .ui-breadcrumbs, .ui-collapsible__toggle, .ui-expander__header, .ui-key-value-action__action";
 
-:is(@{ui-control-hosts}) {
+@{ui-control-hosts} {
     touch-action: manipulation;
 }
 
-:is(@{ui-control-hosts}),
-:is(@{ui-control-hosts}) :is(.ui-content-text, [data-ui-text-select]) {
+@{ui-control-hosts},
+:is(@{ui-control-hosts}) .ui-content-text,
+:is(@{ui-control-hosts}) [data-ui-text-select] {
     .ui-user-select(none);
 }
 
@@ -505,8 +510,9 @@ body {
 // open detail); a host dragged by grips leaves its rows to the place, but for a wrapped tile, which draws no grip and drags whole.
 @ui-dragged-rows: ~".ui-items-view:is([data-ui-rows-draggable], [data-ui-drag-kind]):is(:not([data-ui-rows-drag-handle]), .ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item:not([data-ui-undraggable]), .ui-table:is([data-ui-rows-draggable], [data-ui-drag-kind]):not([data-ui-rows-drag-handle]) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row:not([data-ui-undraggable])";
 
-:is(@{ui-dragged-rows}),
-:is(@{ui-dragged-rows}) :is(.ui-content-text, [data-ui-text-select]):not([data-ui-no-row-drag] *) {
+@{ui-dragged-rows},
+:is(@{ui-dragged-rows}) .ui-content-text:not([data-ui-no-row-drag] *),
+:is(@{ui-dragged-rows}) [data-ui-text-select]:not([data-ui-no-row-drag] *) {
     .ui-user-select(none);
 }
 
@@ -522,13 +528,17 @@ body {
 
 @media (hover: none) and (pointer: coarse) {
     [data-ui-context-menu-owner],
-    [data-ui-context-menu-owner] :is(.ui-content-text, [data-ui-text-select]) {
+    [data-ui-context-menu-owner] .ui-content-text,
+    [data-ui-context-menu-owner] [data-ui-text-select] {
         .ui-user-select(none);
     }
 }
 
 // Last, to win every tie above: a field's value is always the reader's to select, and inside a menu's owner keeps its callout.
-:is(input, textarea, [contenteditable=""], [contenteditable="true"]) {
+input:is(input, [contenteditable]),
+textarea:is(textarea, [contenteditable]),
+[contenteditable=""],
+[contenteditable="true"] {
     -webkit-touch-callout: default;
     .ui-user-select(text);
 }

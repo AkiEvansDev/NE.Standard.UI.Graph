@@ -1,8 +1,17 @@
 // A quiet icon button, switcher or quiet select: a ghost or link icon button, the theme switcher, the language switcher or an uncaptioned
 // (or inside-captioned) quiet select shows at rest only its glyph or its words, which a glyph edge (`StackPanel.GlyphEdge` and the core's
 // own bands, fitted pre-paint and kept live by `glyph-edge.ts`) stands on the content's edge (`ui-button.less`).
-@ui-quiet-select-hung: ~".ui-select.ui-select--quiet:is(.ui-input--title-inside, :not([data-ui-text-title], [data-ui-text-icon], [data-ui-text-badge-icon], [data-ui-text-badge-title]))";
-@ui-glyph-hung: ~":is(:is(.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher, .ui-language-switcher):is(.ui-button--ghost, .ui-button--link), @{ui-quiet-select-hung})";
+@ui-quiet-select-hung: ~".ui-select.ui-select--quiet:is(.ui-select.ui-input--title-inside, .ui-select:not([data-ui-text-title], [data-ui-text-icon], [data-ui-text-badge-icon], [data-ui-text-badge-title]))";
+@ui-glyph-button-hung: ~":is(.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher, .ui-language-switcher)";
+@ui-glyph-hung: ~":is(@{ui-glyph-button-hung}:is(.ui-button--ghost, .ui-button--link), @{ui-quiet-select-hung})";
+
+.ui-on-glyph-hung(@prefix: ~""; @rules) {
+    @{prefix}.ui-button--ghost@{ui-glyph-button-hung},
+    @{prefix}.ui-button--link@{ui-glyph-button-hung},
+    @{prefix}@{ui-quiet-select-hung} {
+        @rules();
+    }
+}
 
 // The edges a band names: a panel's own (`GlyphEdge`), which a preset sets on the panels it builds since only it knows the panel is a
 // band's end; and the core's own bands, which take it by default where they end in a quiet control: a card header's far end, an input's

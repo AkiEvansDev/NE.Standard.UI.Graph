@@ -3,6 +3,7 @@ import {
     ActionBarClass, EmptyPlaceholderAttribute, GroupHeaderAttribute, HostModeAttribute, NonItemAttribute, PopupRoleSelector, ScrollAnchorAttribute, ScrollAnchorSmoothAttribute,
     VisibilityTierAttributes, WindowMoreAfterAttribute, WindowSpacerAttribute
 } from "../addressing/dom-attributes.ts";
+import { componentParts } from "../addressing/dom-registry.ts";
 import { observeMutations } from "./dom-mutations.ts";
 import { letGoOfRowsUnder } from "../addressing/item-reveal.ts";
 import { readWindowFlag } from "../addressing/items-host-mode.ts";
@@ -21,7 +22,6 @@ const EndThreshold = 4;
 // Exponential smoothing time constant (~168 ms to 95% settle, frame-rate independent) and snap epsilon for `ScrollAnchorSmooth`.
 const ChaseTauMs = 56;
 const ChaseSnapEpsilon = 0.75;
-const RegenerateShrinkThreshold = 24;
 
 // What the reader does to scroll a list themselves, which lets go of a list held at its end, and of a row held in view (`item-reveal.ts`).
 const ReaderScrollEvents = ["wheel", "touchstart", "pointerdown", "keydown"];
@@ -36,6 +36,7 @@ type ChaseState = {
 const heldAtEnd = new WeakSet<Element>();
 const pinnedToEnd = new WeakSet<Element>();
 const unpinnedFromEnd = new WeakSet<Element>();
+const clampGuarded = new WeakSet<Element>();
 const activeChases = new Map<Element, ChaseState>();
 
 /** Holds an end-anchored container at its end until the reader scrolls it themselves: what a Scroll effect to the end asks for. */
@@ -53,6 +54,7 @@ export function releaseScrollHolds(element: Element): void {
 
     for (let container = element.closest(EndAnchoredSelector); container !== null; container = container.parentElement?.closest(EndAnchoredSelector) ?? null) {
         heldAtEnd.delete(container);
+        clampGuarded.delete(container);
         activeChases.delete(container);
     }
 }
@@ -73,6 +75,9 @@ export function followsEndAnchor(container: Element): boolean {
 
 export type ScrollAnchorEngineOptions = {
     readonly root?: ParentNode;
+    readonly propertyPatchEngine?: {
+        addValueChangeHandler(handler: (change: { readonly components: readonly Element[] }) => void): () => void;
+    };
 };
 
 /**
@@ -94,17 +99,29 @@ export class ScrollAnchorEngine {
     private readonly lastItems = new WeakMap<Element, Element | null>();
     // The containers whose own box is watched: a padding grown inside the scroll (what stands over the end) moves the end too.
     private readonly watchedContainers = new WeakSet<Element>();
+    private readonly clientHeights = new WeakMap<Element, number>();
     private readonly heights = new WeakMap<Element, number>();
+    private readonly configuredReserves = new WeakMap<Element, number>();
     private readonly reserves = new WeakMap<Element, number>();
+    private readonly clampedContainers = new Set<Element>();
+    private readonly unsubscribePatches: (() => void) | null;
     private chaseFrame = 0;
+    private clampGuardFrame = 0;
 
     public constructor(options: ScrollAnchorEngineOptions = {}) {
         this.root = options.root ?? document;
 
         listen(this.root, "scroll", domEvent => this.handleScroll(domEvent), { capture: true, passive: true });
+        listen(this.root, "beforeinput", domEvent => this.handleEditableInput(domEvent), { capture: true, passive: true });
+        listen(this.root, "input", domEvent => this.handleEditableInput(domEvent), { capture: true, passive: true });
 
         for (const type of ReaderScrollEvents)
             listen(this.root, type, domEvent => this.handleReaderGesture(domEvent), { capture: true, passive: true });
+
+        this.unsubscribePatches = options.propertyPatchEngine?.addValueChangeHandler(change => {
+            for (const container of componentParts(change.components, EndAnchoredSelector))
+                this.syncConfiguredReserve(container);
+        }) ?? null;
 
         // Visibility watched too: revealing a component inside an anchored pane is content arriving, and it touches no node or character.
         observeMutations(
@@ -117,11 +134,18 @@ export class ScrollAnchorEngine {
     }
 
     public dispose(): void {
+        this.unsubscribePatches?.();
         this.resizes?.disconnect();
+        this.clearClampGuards();
 
         if (this.chaseFrame !== 0 && typeof cancelAnimationFrame === "function") {
             cancelAnimationFrame(this.chaseFrame);
             this.chaseFrame = 0;
+        }
+
+        if (this.clampGuardFrame !== 0 && typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(this.clampGuardFrame);
+            this.clampGuardFrame = 0;
         }
     }
 
@@ -143,7 +167,27 @@ export class ScrollAnchorEngine {
             return;
         }
 
+        // Replacing multi-line text in an auto-growing field can collapse the field for one layout pass, clamping `scrollTop` before the
+        // field restores its height and fires the queued `scroll` event: keep the feed pinned and snap back unless the reader scrolled.
+        if (!heldAtEnd.has(container) && clampGuarded.has(container) && !holdsOlderWindow(container)) {
+            if (!isAtEnd(container))
+                scrollToEnd(container);
+
+            this.setPinned(container, true);
+            return;
+        }
+
         this.setPinned(container, heldAtEnd.has(container) || (isAtEnd(container) && !holdsOlderWindow(container)));
+    }
+
+    private handleEditableInput(domEvent: Event): void {
+        if (!isEditableTarget(domEvent.target))
+            return;
+
+        for (const container of this.root.querySelectorAll(EndAnchoredSelector)) {
+            if (this.followsEnd(container) && !holdsOlderWindow(container))
+                this.armClampGuard(container);
+        }
     }
 
     private handleReaderGesture(domEvent: Event): void {
@@ -155,6 +199,11 @@ export class ScrollAnchorEngine {
             return;
 
         heldAtEnd.delete(container);
+
+        if (domEvent.type !== "keydown" || !isEditableTarget(domEvent.target)) {
+            clampGuarded.delete(container);
+            this.clampedContainers.delete(container);
+        }
 
         if (domEvent.type === "wheel" && "deltaY" in domEvent && (domEvent as WheelEvent).deltaY < 0) {
             activeChases.delete(container);
@@ -277,6 +326,7 @@ export class ScrollAnchorEngine {
     private watchRows(container: Element): boolean {
         if (this.resizes !== null && !this.watchedContainers.has(container)) {
             this.watchedContainers.add(container);
+            this.clientHeights.set(container, container.getBoundingClientRect().height);
             this.resizes.observe(container);
         }
 
@@ -314,6 +364,10 @@ export class ScrollAnchorEngine {
         this.watchedItems.set(container, currentItems);
         this.lastItems.set(container, lastItem);
 
+        const configured = readConfiguredReserve(container);
+
+        this.configuredReserves.set(container, configured);
+
         if (previousItems === undefined) {
             this.writeReserve(container, 0);
             return true;
@@ -338,12 +392,8 @@ export class ScrollAnchorEngine {
         }
 
         // New trailing row(s) appended to a live list standing at its end arm the absorbing cushion for incoming streamed growth.
-        if (lastItem !== null && !previousItems.has(lastItem) && this.followsEnd(container)) {
-            const configured = readConfiguredReserve(container);
-
-            if (configured > 0)
-                this.writeReserve(container, configured);
-        }
+        if (lastItem !== null && !previousItems.has(lastItem) && this.followsEnd(container) && configured > 0)
+            this.writeReserve(container, configured);
 
         return false;
     }
@@ -375,26 +425,17 @@ export class ScrollAnchorEngine {
             if (before === box.height)
                 continue;
 
-            if (before !== undefined && row === this.lastItems.get(container) && this.followsEnd(container)) {
-                const configured = readConfiguredReserve(container);
+            if (before !== undefined && box.height > before && row === this.lastItems.get(container) && this.followsEnd(container)) {
+                const active = this.reserves.get(container) ?? 0;
 
-                if (configured > 0) {
-                    if (box.height > before) {
-                        const active = this.reserves.get(container) ?? 0;
+                if (active > 0) {
+                    const delta = box.height - before;
+                    const absorbed = Math.min(active, delta);
 
-                        if (active > 0) {
-                            const delta = box.height - before;
-                            const absorbed = Math.min(active, delta);
+                    this.writeReserve(container, active - absorbed);
 
-                            this.writeReserve(container, active - absorbed);
-
-                            if (delta <= active)
-                                continue;
-                        }
-                    }
-                    else if (before - box.height >= RegenerateShrinkThreshold) {
-                        this.writeReserve(container, configured);
-                    }
+                    if (delta <= active)
+                        continue;
                 }
             }
 
@@ -417,16 +458,81 @@ export class ScrollAnchorEngine {
         }
     }
 
-    /** A container's own box changed — its padding, its size — which moves its end without a row changing. */
+    /**
+     * A container's own box changed — its padding, its size (a composer growing under it) — which moves its end without a row changing:
+     * followed at once even when smooth, since no content arrived to glide over and a glide would leave the last row under what grew.
+     */
     private followOwnBox(container: Element): void {
         if (!container.isConnected || !isEndAnchored(container)) {
             this.watchedContainers.delete(container);
+            this.clientHeights.delete(container);
             this.resizes?.unobserve(container);
             return;
         }
 
-        if (this.followsEnd(container))
+        const height = container.getBoundingClientRect().height;
+        const previousHeight = this.clientHeights.get(container);
+
+        this.clientHeights.set(container, height);
+
+        if (this.followsEnd(container)) {
+            if (previousHeight !== undefined && height > previousHeight && !holdsOlderWindow(container))
+                this.armClampGuard(container);
+
+            this.scrollEnd(container, true);
+        }
+    }
+
+    /** Updates active tail reserve when `BindEndReserve` transitions (`0 -> N` arms an in-place stream; `N -> 0` clears leftover room). */
+    private syncConfiguredReserve(container: Element): void {
+        const previous = this.configuredReserves.get(container) ?? 0;
+        const configured = readConfiguredReserve(container);
+
+        this.configuredReserves.set(container, configured);
+
+        if (configured <= 0) {
+            this.writeReserve(container, 0);
+            return;
+        }
+
+        const active = this.reserves.get(container) ?? 0;
+
+        if (previous <= 0 && this.followsEnd(container)) {
+            this.writeReserve(container, configured);
             this.scrollEnd(container, false);
+        }
+        else if (active > configured) {
+            this.writeReserve(container, configured);
+        }
+    }
+
+    private armClampGuard(container: Element): void {
+        clampGuarded.add(container);
+        this.clampedContainers.add(container);
+
+        if (this.clampGuardFrame !== 0)
+            return;
+
+        if (typeof requestAnimationFrame === "function") {
+            this.clampGuardFrame = requestAnimationFrame(() => {
+                this.clampGuardFrame = 0;
+                this.clearClampGuards();
+            });
+        }
+        else {
+            this.clampGuardFrame = 1;
+            queueMicrotask(() => {
+                this.clampGuardFrame = 0;
+                this.clearClampGuards();
+            });
+        }
+    }
+
+    private clearClampGuards(): void {
+        for (const container of this.clampedContainers)
+            clampGuarded.delete(container);
+
+        this.clampedContainers.clear();
     }
 
     /** Whether a change in the container keeps it at its end: held there, or standing there and showing the source's newest window. */
@@ -595,6 +701,15 @@ export function holdsOlderWindow(container: Element): boolean {
 
 export function isAtEnd(container: Element): boolean {
     return container.scrollHeight - container.scrollTop - container.clientHeight <= EndThreshold;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof Element))
+        return false;
+
+    const tag = target.localName;
+
+    return tag === "textarea" || tag === "input" || (target as HTMLElement).isContentEditable === true || target.hasAttribute("contenteditable");
 }
 
 function isAnchoredOverlayMutation(mutation: MutationRecord, target: Element, container: Element): boolean {

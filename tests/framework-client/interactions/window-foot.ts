@@ -20,7 +20,10 @@ const EdgeSelector = `[${WindowFootEdgeAttribute}]`;
 const FootTreeChangeSelector = `[${WindowFootAttribute}], [${SheetAttribute}], [${DialogAttribute}], dialog, [${DrawerBackdropAttribute}], [${RootAttribute}]`;
 const OpenPopupSheetSelector = `[${SheetAttribute}][popover]:popover-open:not([${SheetCoveredAttribute}])`;
 const OpenDrawerBackdropSelector = `[${RootAttribute}][${DrawerOpenAttribute}] > [${DrawerBackdropAttribute}]`;
-const FootProperty = "--ui-window-foot";
+// Written as `background-color` on `<html>`, never as a custom property: any custom property set on `<html>` restyles every node under
+// it on each write (every modal open and close), registered `inherits: false` or not, where `background-color` restyles `<html>` alone.
+// The foot's own bottom-edge ink stays a non-inherited custom property so an authored border-color on the foot is never overwritten.
+const FootProperty = "background-color";
 const FootInkProperty = "--ui-window-foot-ink";
 const InsetProperty = "--ui-safe-area-bottom";
 const DarkSchemeQuery = "(prefers-color-scheme: dark)";

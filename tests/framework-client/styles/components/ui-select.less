@@ -73,7 +73,9 @@
 .ui-select[data-ui-select-locked] > .ui-select__trigger {
     cursor: default;
 
-    > :is(.ui-select__trigger-content, .ui-select__placeholder, .ui-select__chevron) {
+    > .ui-select__trigger-content,
+    > .ui-select__placeholder,
+    > .ui-select__chevron {
         opacity: var(--ui-disabled-opacity);
     }
 }
@@ -82,7 +84,9 @@
 .ui-select.ui-readonly > .ui-select__trigger {
     cursor: default;
 
-    :is(.ui-select__clear, .ui-select__chevron, .ui-multi-select__chip-remove) {
+    .ui-select__clear,
+    .ui-select__chevron,
+    .ui-multi-select__chip-remove {
         display: none;
     }
 }
@@ -236,7 +240,8 @@
         display: none;
     }
 
-    .ui-select--quiet > .ui-select__trigger > :is(.ui-select__trigger-content, .ui-select__placeholder),
+    .ui-select--quiet > .ui-select__trigger > .ui-select__trigger-content,
+    .ui-select--quiet > .ui-select__trigger > .ui-select__placeholder,
     .ui-select--quiet > .ui-select__trigger > .ui-select__trigger-content > * {
         flex: 0 1 auto;
     }

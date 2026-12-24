@@ -175,7 +175,8 @@ html {
         }
 
         // The outermost scroller takes it, unless it is framed or filled itself; one inside a row takes none.
-        [data-ui-scrollbar-air] :is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll:not(@{ui-scroll-hang-frame})):is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+        [data-ui-scrollbar-air] .ui-scroll-y--auto:is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll:not(@{ui-scroll-hang-frame})),
+        [data-ui-scrollbar-air] .ui-scroll-y--always:is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll:not(@{ui-scroll-hang-frame})) {
             --ui-scroll-hung: var(--ui-scroll-hang);
             --ui-scroll-room-y: calc(var(--ui-scrollbar-room) - var(--ui-scroll-hung));
             margin-inline-end: calc(-1 * var(--ui-scroll-hung));
@@ -190,14 +191,16 @@ html {
         }
 
         // A bleeding stack's rows already reach 8px into the air: only what the air has past that hangs as border.
-        [data-ui-scrollbar-air] .ui-items-view--row-bleed.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection="one"], [data-ui-selection="many"], .ui-items-view--row-hover) > :is(.ui-items-view__host, [data-ui-items-host]):is(.ui-scroll-y--auto, .ui-scroll-y--always) {
+        [data-ui-scrollbar-air] .ui-items-view--row-bleed.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection="one"], [data-ui-selection="many"], .ui-items-view--row-hover) > .ui-scroll-y--auto:is(.ui-items-view__host, [data-ui-items-host]),
+        [data-ui-scrollbar-air] .ui-items-view--row-bleed.ui-items-view--stack.ui-orientation--vertical:is([data-ui-selection="one"], [data-ui-selection="many"], .ui-items-view--row-hover) > .ui-scroll-y--always:is(.ui-items-view__host, [data-ui-items-host]) {
             --ui-scroll-hung: max(0px, calc(var(--ui-scroll-hang) - @ui-space-2));
         }
 
         // The grids and stacks between, which clip, let the hung room through; one protruding a contour or hung glyph (`LayoutClipReachRenderer`)
         // keeps that reach past its edge as well (core/runtime.less, components/ui-button.less).
         [data-ui-scrollbar-air]:is(.ui-container, .ui-stack-panel),
-        [data-ui-scrollbar-air] :is(.ui-container, .ui-stack-panel) {
+        [data-ui-scrollbar-air] .ui-container,
+        [data-ui-scrollbar-air] .ui-stack-panel {
             overflow-clip-margin: var(--ui-scroll-hang);
 
             // Through a registered length: Chrome takes no math function in overflow-clip-margin, and a max() there clipped at 0.
@@ -279,7 +282,8 @@ html {
 
     > .ui-items-view@{unfilled} > :is(.ui-items-view__host, [data-ui-items-host]).ui-scroll-y--disabled,
     > .ui-tree@{unfilled} > .ui-tree__host.ui-scroll-y--disabled,
-    > .ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]),
+    > .ui-items-view:not(@{ui-scroll-bound}) > .ui-items-view__host,
+    > .ui-items-view:not(@{ui-scroll-bound}) > [data-ui-items-host],
     > .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host {
         .ui-scroll-room-y();
     }
@@ -449,7 +453,7 @@ html {
 
         // Under the pointer, or held, it darkens and keeps its width; the engine runs only where a pointer hovers.
         @media @{ui-can-hover} {
-            :is(.ui-overlay-scrollbar__thumb:hover, .ui-overlay-scrollbar__thumb--held)::before {
+            .ui-overlay-scrollbar__thumb:is(:hover, .ui-overlay-scrollbar__thumb--held)::before {
                 background: @ui-scroll-ink-hover;
             }
         }

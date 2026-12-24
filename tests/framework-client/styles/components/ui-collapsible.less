@@ -31,7 +31,8 @@
 }
 
     @media @{ui-can-hover} {
-        :is(.ui-collapsible__toggle, .ui-collapsible__pin):hover {
+        .ui-collapsible__toggle:hover,
+        .ui-collapsible__pin:hover {
             color: @ui-text-ink;
         }
     }
@@ -100,7 +101,8 @@
 
 // Folded, the panel is its switch alone: what stood beside it, the pin too, comes back with the panel. Never a menu's rail, here and
 // below, which keeps the fold of the list it is on another width (MenuComponent.Display) without drawing it.
-.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail) > .ui-collapsible__bar > :is(.ui-collapsible__bar-content, .ui-collapsible__pin) {
+.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail) > .ui-collapsible__bar > .ui-collapsible__bar-content,
+.ui-collapsible[data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail) > .ui-collapsible__bar > .ui-collapsible__pin {
     display: none;
 }
 

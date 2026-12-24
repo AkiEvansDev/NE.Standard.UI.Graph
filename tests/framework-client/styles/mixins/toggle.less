@@ -41,7 +41,8 @@
 
     // No words, no gap: a box alone (a grid's select column) stands centred in its room, not ahead of an empty text's gap. A badge
     // shown alone keeps the gap, as a word would.
-    &@{ui-toggle-labelled} > :is(.ui-text, .ui-validation-message) {
+    &@{ui-toggle-labelled} > .ui-text,
+    &@{ui-toggle-labelled} > .ui-validation-message {
         margin-inline-start: @ui-space-2;
     }
 

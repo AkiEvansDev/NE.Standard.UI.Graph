@@ -99,7 +99,7 @@
     }
 }
 
-@ui-on-line-panels: ~":is(.ui-stack-panel--on-line-display, .ui-stack-panel--on-line-title, .ui-stack-panel--on-line-subtitle, .ui-stack-panel--on-line-body, .ui-stack-panel--on-line-caption, .ui-stack-panel--on-line-overline)";
+@ui-on-line-panels: ~".ui-stack-panel:is(.ui-stack-panel--on-line-display, .ui-stack-panel--on-line-title, .ui-stack-panel--on-line-subtitle, .ui-stack-panel--on-line-body, .ui-stack-panel--on-line-caption, .ui-stack-panel--on-line-overline)";
 
 // Once the trailing block wraps onto its own line (`ends-wrap.ts`), drop single-row vertical alignment offsets against the first row.
 .ui-container[data-ui-ends-wrap][data-ui-ends-wrapped] {
@@ -148,7 +148,8 @@
     @{property}: .ui-responsive-chain(~"--ui-placement-@{axis}"; auto)[@value] / span .ui-responsive-chain(~"--ui-placement-@{axis}-span"; @span-default)[@value];
 }
 
-:is(@{ui-placement-hosts}) > :is([data-ui-id], .ui-pane-container__place) {
+:is(@{ui-placement-hosts}) > [data-ui-id],
+:is(@{ui-placement-hosts}) > .ui-pane-container__place {
     &:where([data-ui-r]) {
         @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
             --ui-placement-column-sm: initial !important;
@@ -192,7 +193,8 @@
 // Positioned, as a list with a loading ring or a button already is, a static child would paint under every positioned one whatever
 // its order. Weightless, so a component's own position (a dialog's fixed, a sticky band) stands; no z-index, so a popup inside is
 // still drawn over the page, which a stacking context per child would hold under its later siblings.
-:where(@{ui-placement-hosts}) > :where([data-ui-id], .ui-pane-container__place) {
+:where(@{ui-placement-hosts}) > :where([data-ui-id]),
+:where(@{ui-placement-hosts}) > :where(.ui-pane-container__place) {
     position: relative;
 }
 

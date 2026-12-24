@@ -21,15 +21,24 @@ const PressableSelector = "button, a, summary, [role='button']";
  * chevron or checkbox, `data-ui-no-row-open`) and a control it hides are not what the row is, nor is anything inside the control itself.
  */
 export function soleControlOf(row: Element): HTMLElement | null {
-    const controls: Element[] = [];
-    // Evaluated lazily only when an eligible control exists: rows with no own pressable control (plain text/badge cells or controls
-    // already claimed via `data-ui-no-row-open`) never force a layout pass via `getClientRects()`.
-    let drawn: boolean | undefined;
+    const candidates: Element[] = [];
 
     for (const control of row.querySelectorAll(ControlSelector)) {
-        if (control.classList.contains(RowGripClass) || !isOwnControlOf(row, control) || isOwnPress(row, control) || controls.some(outer => outer.contains(control)))
+        if (control.classList.contains(RowGripClass) || !isOwnControlOf(row, control) || isOwnPress(row, control) || candidates.some(outer => outer.contains(control)))
             continue;
 
+        candidates.push(control);
+    }
+
+    // Rows holding only fields (inputs, selects, sliders) or no own pressable control can never resolve to a sole button, so skip
+    // `getClientRects()` instead of forcing a synchronous layout pass across newly mounted form panels and drawers.
+    if (candidates.length === 0 || !candidates.some(candidate => candidate instanceof HTMLElement && candidate.matches(PressableSelector)))
+        return null;
+
+    const controls: Element[] = [];
+    let drawn: boolean | undefined;
+
+    for (const control of candidates) {
         drawn ??= row.getClientRects().length > 0;
 
         if (drawn && control.getClientRects().length === 0)

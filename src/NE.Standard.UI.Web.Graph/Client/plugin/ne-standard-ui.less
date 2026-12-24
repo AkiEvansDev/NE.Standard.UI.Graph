@@ -712,6 +712,21 @@
     filter: brightness(1.25);
 }
 
+// Brightens a button's visible face parts without filtering the root (which would confine any popup inside it) and without a
+// featureless `> :not(...)` or `:is(...)` subject (which forces Blink subtree invalidation and universal-bucket matching).
+.ui-brighten-button-parts() {
+    > .ui-button__content,
+    > .ui-action__trailing,
+    > .ui-menu-item__shortcut,
+    > .ui-menu-item__value,
+    > .ui-split-button__main,
+    > .ui-split-button__toggle,
+    > .ui-language-switcher__trigger,
+    > .ui-theme-switcher__icon {
+        .ui-brighten-hover();
+    }
+}
+
 // --- mixins/responsive.less ---
 
 // A responsive value's tier chain, widest first, read through a lookup: `.ui-responsive-chain(--ui-x; 0px)[@value]`, ending at
@@ -1051,13 +1066,15 @@
 // A box's sides with no Padding of its author's — a scroller's, a region's root's; 0 on any other box, which keeps no room.
 @ui-scroll-room-padding: ~"0 max(var(--ui-scroll-room-right), var(--ui-scroll-cap)) var(--ui-scroll-room-x) var(--ui-scroll-cap)";
 
-@ui-scrollers-y: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll):is(.ui-scroll-y--auto, .ui-scroll-y--always), .ui-text-area__field";
-@ui-scrollers-x: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll):is(.ui-scroll-x--auto, .ui-scroll-x--always)";
+@ui-scroller-hosts: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll)";
+@ui-scrollers-y: ~".ui-scroll-y--auto@{ui-scroller-hosts}, .ui-scroll-y--always@{ui-scroller-hosts}, .ui-text-area__field";
+@ui-scrollers-x: ~".ui-scroll-x--auto@{ui-scroller-hosts}, .ui-scroll-x--always@{ui-scroller-hosts}";
 
 // What bounds a scroller by its own size: a Height, a MaxHeight or a Fill on its root, at any tier. One without grows with its rows
 // unless an outer box bounds it.
 @ui-scroll-bound: ~"[data-ui-has-height], [data-ui-has-max-height]";
-@ui-scrollers-y-unbounded: ~":is(.ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]), .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host, .ui-scroll:not(@{ui-scroll-bound})):is(.ui-scroll-y--auto, .ui-scroll-y--always)";
+@ui-scroller-hosts-unbounded: ~":is(.ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]), .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host, .ui-scroll:not(@{ui-scroll-bound}))";
+@ui-scrollers-y-unbounded: ~".ui-scroll-y--auto@{ui-scroller-hosts-unbounded}, .ui-scroll-y--always@{ui-scroller-hosts-unbounded}";
 
 // Keeps the room down the box's right side, where an upright bar stands.
 .ui-scroll-room-y() {
@@ -2065,7 +2082,8 @@
     }
 
     .ui-input--small &:not(@{ui-part-padded-button}),
-    .ui-input--small & > :is(.ui-split-button__main, .ui-language-switcher__trigger) {
+    .ui-input--small & > .ui-split-button__main,
+    .ui-input--small & > .ui-language-switcher__trigger {
         .ui-responsive-property(padding, --ui-padding, 0 @ui-space-1);
     }
 
@@ -2300,6 +2318,53 @@
 @ui-input-field-state: ~"@{ui-input-field}, .ui-field-box, .ui-image-input__surface";
 @ui-field-divided-end: ~".ui-number-input__stepper, .ui-temporal-input__stepper, .ui-temporal-input__toggle, .ui-file-input__pick, .ui-select__chevron";
 
+// Direct-child helpers so every field row/surface rule lands in Blink's class buckets instead of the universal `:is(...)` bucket.
+.ui-on-input-fields(@suffix: ~""; @rules) {
+    > .ui-text-input__row@{suffix},
+    > .ui-number-input__row@{suffix},
+    > .ui-temporal-input__row@{suffix},
+    > .ui-file-input__row@{suffix},
+    > .ui-color-input__row@{suffix},
+    > .ui-select__trigger@{suffix} {
+        @rules();
+    }
+}
+
+.ui-on-input-boxes(@suffix: ~""; @rules) {
+    > .ui-text-input__row@{suffix},
+    > .ui-number-input__row@{suffix},
+    > .ui-temporal-input__row@{suffix},
+    > .ui-file-input__row@{suffix},
+    > .ui-color-input__row@{suffix},
+    > .ui-select__trigger@{suffix},
+    > .ui-field-box@{suffix} {
+        @rules();
+    }
+}
+
+.ui-on-input-field-states(@suffix: ~""; @rules) {
+    > .ui-text-input__row@{suffix},
+    > .ui-number-input__row@{suffix},
+    > .ui-temporal-input__row@{suffix},
+    > .ui-file-input__row@{suffix},
+    > .ui-color-input__row@{suffix},
+    > .ui-select__trigger@{suffix},
+    > .ui-field-box@{suffix},
+    > .ui-image-input__surface@{suffix} {
+        @rules();
+    }
+}
+
+.ui-on-field-divided-ends(@rules) {
+    > .ui-number-input__stepper,
+    > .ui-temporal-input__stepper,
+    > .ui-temporal-input__toggle,
+    > .ui-file-input__pick,
+    > .ui-select__chevron {
+        @rules();
+    }
+}
+
 // A field standing where a value's text stood (a key-value row's editor, a grid cell's) is set back by `--ui-field-inset`, its own
 // border and start padding, so its first glyph lands on the value's: a fixed or capped set-back moved the text by the difference.
 // A host short of room narrows the inset with this, padding and variable together; Underline has no inset to narrow.
@@ -2307,9 +2372,9 @@
     &:not(.ui-input--underline) {
         --ui-field-inset: @inset;
 
-        > :is(@{ui-input-field}) {
+        .ui-on-input-fields(~""; {
             padding-left: calc(@inset - var(--ui-border-width, 1px));
-        }
+        });
     }
 }
 
@@ -2387,7 +2452,7 @@
 
 // The floating layers and spanning detail sub-panels a row may hold — its action bar, a right-click menu, a control's popup in its
 // template, or a grid's row detail. They stand on their own ground, so the row's quiet-button rules stop at them.
-@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup, [role='gridcell'][aria-colspan]:not([data-ui-table-column])";
+@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup, .ui-table__row > [aria-colspan]:not([data-ui-table-column])";
 @ui-row-own: ~":not(:is(@{ui-row-floating}) *)";
 
 // A row under the pointer: a wash, since the host may have no surface of its own. `@buttons` defaults to true for external/add-on
@@ -2417,21 +2482,33 @@
     }
 
     @media @{ui-can-hover} {
-        :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
-        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        .ui-button--ghost@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--outline@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--link@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__toggle:hover {
             background-color: transparent;
         }
 
         // The parts, never a root (a two-part split button's hovered part alone): a filter makes the root the containing block of a popup
         // inside it, which would jump.
-        :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover > :not([role="menu"], [role="listbox"], .ui-split-button__menu),
-        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        .ui-button--ghost@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--outline@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--link@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover {
+            .ui-brighten-button-parts();
+        }
+
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__toggle:hover {
             .ui-brighten-hover();
         }
     }
 
-    :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
-    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+    .ui-button--ghost@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    .ui-button--outline@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    .ui-button--link@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__main:active,
+    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__toggle:active {
         background-color: var(--ui-wash-active);
     }
 }

@@ -1,8 +1,7 @@
 @import "../mixins/focus.less";
 
-// Non-inheriting so updating `--ui-window-foot` on `<html>` (window-foot.ts) restyles only the document background, never walking every DOM node.
-@property --ui-window-foot {
-    syntax: "*";
+@property --ui-window-foot-ink {
+    syntax: "<color>";
     inherits: false;
     initial-value: transparent;
 }
@@ -31,8 +30,9 @@ html {
     // touched before the control's own pressed and hover states, which answer the press. Keyboard focus rings are untouched.
     -webkit-tap-highlight-color: transparent;
 
-    // A phone's browser paints its system bar under the page in the document's background, not the body's (window-foot.ts).
-    background-color: var(--ui-window-foot, transparent);
+    // A phone's browser paints its system bar under the page in the document's background, not the body's: window-foot.ts writes the
+    // foot's colour inline as `background-color`, transparent without one.
+    background-color: transparent;
 }
 
 // A load of another of the application's pages keeps this one drawn until the next has painted, then fades across to it, so the
@@ -62,7 +62,8 @@ body {
     font-weight: var(--ui-text-body-font-weight);
 }
 
-// On a phone, a foot touching the window's bottom edge keeps its content above the system bar while its background runs under it.
+// On a phone, a foot touching the window's bottom edge keeps its content above the system bar while its background runs under it; the
+// edge's colour is the foot's, written inline on `--ui-window-foot-ink` (window-foot.ts) so an authored border-color stays untouched.
 [data-ui-window-foot][data-ui-window-foot-edge] {
     border-bottom: env(safe-area-inset-bottom, 0px) solid var(--ui-window-foot-ink, transparent);
 }

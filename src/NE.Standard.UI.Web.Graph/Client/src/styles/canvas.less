@@ -102,10 +102,41 @@
         .ui-user-select(text);
     }
 
-    // While a connection is pulled, the crosshair stays over cursor-bearing parts without restyling every descendant via `*`.
-    .ui-graph--connecting .ui-graph__viewport,
-    .ui-graph--connecting .ui-graph__viewport :is(.ui-graph__node-head, .ui-graph__node--compact, .ui-graph__card, .ui-graph__bubble, .ui-graph__craft, .ui-graph__edge, .ui-graph__edge-label, .ui-graph__reroute, .ui-graph__group-band, .ui-graph__resize, .ui-graph__minimap, .ui-graph__menu-panel, .ui-graph__plan, .ui-graph__rename, .ui-graph__editor, button, input, textarea, select, a, label, [role="button"], .ui-button, .ui-select__trigger, .ui-color-input__row, .ui-file-input__row, .ui-image-input__surface, .ui-checkbox, .ui-switch) {
+    // While a connection is pulled, the crosshair stays over cursor-bearing parts without restyling every descendant via `*` or `:is(...)`.
+    .ui-graph--connecting .ui-graph__viewport {
         cursor: crosshair;
+
+        .ui-graph__node-head,
+        .ui-graph__node--compact,
+        .ui-graph__card,
+        .ui-graph__bubble,
+        .ui-graph__craft,
+        .ui-graph__edge,
+        .ui-graph__edge-label,
+        .ui-graph__reroute,
+        .ui-graph__group-band,
+        .ui-graph__resize,
+        .ui-graph__minimap,
+        .ui-graph__menu-panel,
+        .ui-graph__plan,
+        .ui-graph__rename,
+        .ui-graph__editor,
+        button,
+        input,
+        textarea,
+        select,
+        a,
+        label,
+        [role="button"],
+        .ui-button,
+        .ui-select__trigger,
+        .ui-color-input__row,
+        .ui-file-input__row,
+        .ui-image-input__surface,
+        .ui-checkbox,
+        .ui-switch {
+            cursor: crosshair;
+        }
     }
 
     // While the sheet is panned the hand holds it, over whatever the pointer crosses; the scene steps out of hit-testing so toggling
@@ -360,7 +391,17 @@
 
 // What a drag will not move stops saying it will: every part of a read-only sheet, and a pinned item or frame. A press there still
 // chooses, so the hand says that; a reroute point on a wire chooses nothing — pressed on a read-only sheet, it pans.
-.ui-graph.ui-readonly :is(.ui-graph__node-head, .ui-graph__node--compact, .ui-graph__card, .ui-graph__bubble, .ui-graph__craft, .ui-graph__group-band),
+.ui-graph.ui-readonly {
+    .ui-graph__node-head,
+    .ui-graph__node--compact,
+    .ui-graph__card,
+    .ui-graph__bubble,
+    .ui-graph__craft,
+    .ui-graph__group-band {
+        cursor: pointer;
+    }
+}
+
 .ui-graph__node[data-ui-graph-pinned]:is(.ui-graph__node--compact, .ui-graph__card, .ui-graph__bubble, .ui-graph__craft),
 .ui-graph__node[data-ui-graph-pinned] > .ui-graph__node-head,
 .ui-graph__group[data-ui-graph-pinned] > .ui-graph__group-band {

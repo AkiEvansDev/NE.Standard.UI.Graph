@@ -117,7 +117,7 @@
 @ui-wrap-items: ~".ui-items-view--wrap > .ui-items-view__host > .ui-items-view__item > [data-ui-id], .ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item > [data-ui-id], .ui-items-view--wrap > .ui-items-view__host > [data-ui-id], .ui-items-view--wrap > [data-ui-items-host] > [data-ui-id]";
 
 // With no span the calc is invalid and the basis falls back to auto, the content's width.
-:is(@{ui-wrap-items}) {
+@{ui-wrap-items} {
     .ui-placement-span(--ui-items-view-span);
 
     flex-grow: 0;
@@ -457,21 +457,24 @@
 @ui-row-drop: ~".ui-items-view > [data-ui-items-host] > [data-ui-row-drop], .ui-items-view > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]";
 @ui-row-drop-across: ~".ui-items-view:is(.ui-orientation--horizontal, .ui-items-view--wrap) > [data-ui-items-host] > [data-ui-row-drop], .ui-items-view:is(.ui-orientation--horizontal, .ui-items-view--wrap) > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]";
 
-:where(@{ui-row-drop}) {
+:where(.ui-items-view > [data-ui-items-host] > [data-ui-row-drop]),
+:where(.ui-items-view > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]) {
     position: relative;
 }
 
-:is(@{ui-row-drop})::after {
-    --ui-row-drop-at: calc(-1px - var(--ui-row-drop-offset, -1px));
+@{ui-row-drop} {
+    &::after {
+        --ui-row-drop-at: calc(-1px - var(--ui-row-drop-offset, -1px));
 
-    content: "";
-    position: absolute;
-    left: 0;
-    right: 0;
-    height: 2px;
-    z-index: 1;
-    background: @ui-drop-mark;
-    pointer-events: none;
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        height: 2px;
+        z-index: 1;
+        background: @ui-drop-mark;
+        pointer-events: none;
+    }
 }
 
 :is(@{ui-row-drop})[data-ui-row-drop="before"]::after {
@@ -483,13 +486,15 @@
 }
 
     // Rows that run across: the line stands at the left or the right of the tile.
-    :is(@{ui-row-drop-across})::after {
-        top: 0;
-        bottom: 0;
-        left: auto;
-        right: auto;
-        width: 2px;
-        height: auto;
+    @{ui-row-drop-across} {
+        &::after {
+            top: 0;
+            bottom: 0;
+            left: auto;
+            right: auto;
+            width: 2px;
+            height: auto;
+        }
     }
 
     :is(@{ui-row-drop-across})[data-ui-row-drop="before"]::after {

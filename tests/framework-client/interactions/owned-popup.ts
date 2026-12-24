@@ -314,8 +314,8 @@ export class OwnedPopups {
 
         this.entries.set(opening.owner, entry);
         this.options.show(opening);
-        this.place(entry);
         describe(opening, true);
+        this.place(entry);
         watch(this, opening.owner);
         trackPointerIn(opening);
 

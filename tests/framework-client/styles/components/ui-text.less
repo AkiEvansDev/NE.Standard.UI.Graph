@@ -134,7 +134,7 @@
 }
 
 // The icon's column exists in both modes; gated on an icon actually being drawn, else the single-track layout above applies.
-@{ui-text-with-icon} {
+.ui-text@{ui-text-with-icon} {
     grid-template-columns: auto minmax(0, 1fr);
 }
 
@@ -374,11 +374,13 @@
     }
 
 // Tracks must be content-sized here too: a `1fr` column fills the element and leaves `justify-content` no free space to move into.
-:is(.ui-text--align-center, .ui-text--align-end) {
+.ui-text--align-center,
+.ui-text--align-end {
     grid-template-columns: minmax(0, max-content);
 }
 
-@{ui-text-with-icon}:is(.ui-text--align-center, .ui-text--align-end) {
+@{ui-text-with-icon}.ui-text--align-center,
+@{ui-text-with-icon}.ui-text--align-end {
     grid-template-columns: auto minmax(0, max-content);
 }
 

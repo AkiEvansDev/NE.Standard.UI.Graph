@@ -7,7 +7,9 @@
 @import "../mixins/surface-image.less";
 
 // One fill, one edge, one radius, shared by surface, card and expander; the three variants restate it in order so the last one wins.
-:is(.ui-surface, .ui-card, .ui-expander) {
+.ui-surface,
+.ui-card,
+.ui-expander {
     --ui-surface-fill: var(--ui-surface-color, transparent);
     .ui-authored-border(~"var(--ui-border-width, 1px)"; var(--ui-radius-card); var(--ui-color-border));
     background-color: var(--ui-surface-fill);
@@ -21,7 +23,8 @@
 
 // A surface or a card that links to an address is an anchor (Url): its words keep the ink around them, never a link's blue underline.
 // At no weight, so an ink an author or a style gives it still wins.
-:where(a.ui-surface, a.ui-card) {
+:where(a.ui-surface),
+:where(a.ui-card) {
     color: inherit;
     text-decoration: none;
 }
@@ -45,7 +48,8 @@
     .ui-responsive-property(border-radius, --ui-border-radius, ~"@{ui-list-entry-radius} @{ui-list-entry-radius} 0 0");
 }
 
-:is(.ui-surface, .ui-card) {
+.ui-surface,
+.ui-card {
     .ui-responsive-local-reset(--ui-aspect-ratio);
     .ui-responsive-property(aspect-ratio, --ui-aspect-ratio, auto);
 }
@@ -167,7 +171,8 @@
     .ui-surface-step-reset();
 }
 
-.ui-card.ui-surface--tinted > :is(.ui-card__header, .ui-card__footer),
+.ui-card.ui-surface--tinted > .ui-card__header,
+.ui-card.ui-surface--tinted > .ui-card__footer,
 .ui-expander.ui-surface--tinted:not(.ui-expander--quiet) > .ui-expander__content,
 .ui-key-value-action.ui-surface--tinted > .ui-key-value-action__host > .ui-key-value-action__row {
     @ui-tint-color: var(--ui-surface-color, var(--ui-color-primary));

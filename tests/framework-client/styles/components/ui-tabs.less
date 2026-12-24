@@ -60,11 +60,13 @@
 
     // The last quiet icon action stands its glyph on the band's end (mixins/glyph-edge.less), its box a field action's small one at any
     // size, so it hangs past by what that box leaves round the glyph.
-    .ui-tabs__actions > @{ui-glyph-hung},
-    .ui-tabs__actions > .ui-tabs__tab-actions > @{ui-glyph-hung},
-    .ui-tabs__actions > .ui-flyout > .ui-flyout__anchor > @{ui-glyph-hung},
-    .ui-tabs__actions > .ui-tabs__tab-actions > .ui-flyout > .ui-flyout__anchor > @{ui-glyph-hung} {
-        --ui-glyph-box: @ui-button-height-sm;
+    .ui-tabs__actions,
+    .ui-tabs__actions > .ui-tabs__tab-actions,
+    .ui-tabs__actions > .ui-flyout > .ui-flyout__anchor,
+    .ui-tabs__actions > .ui-tabs__tab-actions > .ui-flyout > .ui-flyout__anchor {
+        .ui-on-glyph-hung(~"> "; {
+            --ui-glyph-box: @ui-button-height-sm;
+        });
     }
 
 .ui-tabs__pages {

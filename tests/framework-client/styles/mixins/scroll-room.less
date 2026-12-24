@@ -6,13 +6,15 @@
 // A box's sides with no Padding of its author's — a scroller's, a region's root's; 0 on any other box, which keeps no room.
 @ui-scroll-room-padding: ~"0 max(var(--ui-scroll-room-right), var(--ui-scroll-cap)) var(--ui-scroll-room-x) var(--ui-scroll-cap)";
 
-@ui-scrollers-y: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll):is(.ui-scroll-y--auto, .ui-scroll-y--always), .ui-text-area__field";
-@ui-scrollers-x: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll):is(.ui-scroll-x--auto, .ui-scroll-x--always)";
+@ui-scroller-hosts: ~":is(.ui-items-view__host, .ui-items-view > [data-ui-items-host], .ui-tree__host, .ui-scroll)";
+@ui-scrollers-y: ~".ui-scroll-y--auto@{ui-scroller-hosts}, .ui-scroll-y--always@{ui-scroller-hosts}, .ui-text-area__field";
+@ui-scrollers-x: ~".ui-scroll-x--auto@{ui-scroller-hosts}, .ui-scroll-x--always@{ui-scroller-hosts}";
 
 // What bounds a scroller by its own size: a Height, a MaxHeight or a Fill on its root, at any tier. One without grows with its rows
 // unless an outer box bounds it.
 @ui-scroll-bound: ~"[data-ui-has-height], [data-ui-has-max-height]";
-@ui-scrollers-y-unbounded: ~":is(.ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]), .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host, .ui-scroll:not(@{ui-scroll-bound})):is(.ui-scroll-y--auto, .ui-scroll-y--always)";
+@ui-scroller-hosts-unbounded: ~":is(.ui-items-view:not(@{ui-scroll-bound}) > :is(.ui-items-view__host, [data-ui-items-host]), .ui-tree:not(@{ui-scroll-bound}) > .ui-tree__host, .ui-scroll:not(@{ui-scroll-bound}))";
+@ui-scrollers-y-unbounded: ~".ui-scroll-y--auto@{ui-scroller-hosts-unbounded}, .ui-scroll-y--always@{ui-scroller-hosts-unbounded}";
 
 // Keeps the room down the box's right side, where an upright bar stands.
 .ui-scroll-room-y() {

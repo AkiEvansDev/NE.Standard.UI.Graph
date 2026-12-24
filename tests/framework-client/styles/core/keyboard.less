@@ -16,10 +16,7 @@
 .ui-button.ui-button--link:not(.ui-tab-caption, .ui-tab-item__label, .ui-menu-item, .ui-split-button, [aria-pressed="true"], [aria-current="page"])@{ui-button-live}@{ui-keyboard-focus},
 .ui-split-button[data-ui-split-mode="menu"].ui-button--link@{ui-button-live}@{ui-keyboard-within} {
     background-color: var(--ui-wash-hover);
-
-    > :not([role="menu"], [role="listbox"], .ui-split-button__menu) {
-        .ui-brighten-hover();
-    }
+    .ui-brighten-button-parts();
 }
 
 .ui-button:is([aria-pressed="true"], [aria-current="page"])@{ui-button-live}@{ui-keyboard-focus},
@@ -62,17 +59,20 @@
     }
 }
 
-@{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle)@{ui-keyboard-focus} {
+@{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)@{ui-button-live} > .ui-split-button__main@{ui-keyboard-focus},
+@{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--surface)@{ui-button-live} > .ui-split-button__toggle@{ui-keyboard-focus} {
     background-color: var(--ui-wash-hover);
     color: @ui-text-ink;
 }
 
-@{ui-split-parts}.ui-button--link@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle)@{ui-keyboard-focus} {
+@{ui-split-parts}.ui-button--link@{ui-button-live} > .ui-split-button__main@{ui-keyboard-focus},
+@{ui-split-parts}.ui-button--link@{ui-button-live} > .ui-split-button__toggle@{ui-keyboard-focus} {
     background-color: var(--ui-wash-hover);
     .ui-brighten-hover();
 }
 
-@{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle)@{ui-keyboard-focus} {
+@{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > .ui-split-button__main@{ui-keyboard-focus},
+@{ui-split-parts}:is(.ui-button--primary, .ui-button--accent, .ui-button--danger)@{ui-button-live} > .ui-split-button__toggle@{ui-keyboard-focus} {
     background-color: @ui-filled-hover-shade;
 }
 
@@ -112,6 +112,7 @@
     filter: brightness(1.15);
 }
 
-:is(.ui-link, .ui-text__link) {
+.ui-link,
+.ui-text__link {
     scroll-margin: @ui-keyboard-frame-reach;
 }

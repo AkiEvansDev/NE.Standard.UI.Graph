@@ -171,13 +171,15 @@
 
     // Compacted to a 16 px box round a 14 px glyph, the last quiet icon action stands its pill flush with the field box's right border
     // (--ui-glyph-inset: 0px) while staying 2 px clear of the field box's top border.
-    .ui-input__header-action > @{ui-glyph-hung},
-    .ui-input__header-action > .ui-stack-panel.ui-orientation--horizontal > @{ui-glyph-hung},
-    .ui-input__header-action > .ui-flyout > .ui-flyout__anchor > @{ui-glyph-hung},
-    .ui-input__header-action > .ui-stack-panel.ui-orientation--horizontal > .ui-flyout > .ui-flyout__anchor > @{ui-glyph-hung} {
-        --ui-glyph-box: 1rem;
-        --ui-glyph-size: @ui-glyph-sm;
-        --ui-glyph-inset: 0px;
+    .ui-input__header-action,
+    .ui-input__header-action > .ui-stack-panel.ui-orientation--horizontal,
+    .ui-input__header-action > .ui-flyout > .ui-flyout__anchor,
+    .ui-input__header-action > .ui-stack-panel.ui-orientation--horizontal > .ui-flyout > .ui-flyout__anchor {
+        .ui-on-glyph-hung(~"> "; {
+            --ui-glyph-box: 1rem;
+            --ui-glyph-size: @ui-glyph-sm;
+            --ui-glyph-inset: 0px;
+        });
     }
 
 // The word at either end of a value; hidden while empty so a bound affix can appear with the data.
@@ -363,13 +365,17 @@
     outline: none;
 }
 
-[data-ui-file-drop-over] > :is(@{ui-input-field-state}),
-[data-ui-item-drop-over] > :is(@{ui-input-field-state}) {
-    .ui-drop-edge();
+[data-ui-file-drop-over],
+[data-ui-item-drop-over] {
+    .ui-on-input-field-states(~""; {
+        .ui-drop-edge();
+    });
 }
 
-[data-ui-file-drop-over="refused"] > :is(@{ui-input-field-state}) {
-    .ui-drop-edge(var(--ui-color-danger-ink));
+[data-ui-file-drop-over="refused"] {
+    .ui-on-input-field-states(~""; {
+        .ui-drop-edge(var(--ui-color-danger-ink));
+    });
 }
 
 // Filled is the elevated ground alone, rounded all round; Outline has no fill and a border all the way round in the mark.
@@ -379,22 +385,26 @@
     --ui-field-ground-share: 14%;
 }
 
-.ui-input--filled.ui-disabled:not(.ui-select--quiet, @{ui-validation-marked}) > :is(@{ui-input-field-state}) {
-    border-color: color-mix(in srgb, var(--ui-color-on-surface) 22%, var(--ui-field-ground));
+.ui-input--filled.ui-disabled:not(.ui-select--quiet, @{ui-validation-marked}) {
+    .ui-on-input-field-states(~""; {
+        border-color: color-mix(in srgb, var(--ui-color-on-surface) 22%, var(--ui-field-ground));
+    });
 }
 
-.ui-input--outline > :is(@{ui-input-field}),
-.ui-input--outline > .ui-field-box {
-    --ui-field-fill: var(--ui-field-ground);
-    .ui-field-unfilled-edges();
-    border-color: var(--ui-color-mark);
-    background: none;
+.ui-input--outline {
+    .ui-on-input-boxes(~""; {
+        --ui-field-fill: var(--ui-field-ground);
+        .ui-field-unfilled-edges();
+        border-color: var(--ui-color-mark);
+        background: none;
+    });
 }
 
 // Where the field's text stands, its border and start padding, by appearance and size: what an editor set back in place,
 // a field's actions-below grid, leading chips and a line-numberless code field read.
 .ui-field-insets() {
-    :is(.ui-input--filled, .ui-input--outline) {
+    .ui-input--filled,
+    .ui-input--outline {
         --ui-field-inset: calc(@ui-space-3 + var(--ui-border-width, 1px));
     }
 
@@ -426,47 +436,54 @@
 .ui-input--underline {
     --ui-input-focus-ring: 0;
     --ui-field-top-edge: 0px;
-}
 
-.ui-input--underline > :is(@{ui-input-field}),
-.ui-input--underline > .ui-field-box {
-    --ui-field-fill: var(--ui-field-ground);
-    .ui-field-unfilled-edges();
-    // The rule is all that says a field is there, so it is the mark's, not a divider's.
-    .ui-authored-border(~"0 0 var(--ui-border-width, 1px) 0"; 0; var(--ui-color-mark); none none solid none);
-    background: none;
-    padding-left: 0;
-    padding-right: 0;
-}
+    .ui-on-input-boxes(~""; {
+        --ui-field-fill: var(--ui-field-ground);
+        .ui-field-unfilled-edges();
+        // The rule is all that says a field is there, so it is the mark's, not a divider's.
+        .ui-authored-border(~"0 0 var(--ui-border-width, 1px) 0"; 0; var(--ui-color-mark); none none solid none);
+        background: none;
+        padding-left: 0;
+        padding-right: 0;
+    });
 
-// An underlined field has no box, so it needs just enough height to keep the rule under the text rather than drifting away from it.
-.ui-input--underline > :is(@{ui-input-field}) {
-    min-height: @ui-button-height-sm;
+    // An underlined field has no box, so it needs just enough height to keep the rule under the text rather than drifting away from it.
+    .ui-on-input-fields(~""; {
+        min-height: @ui-button-height-sm;
+    });
 }
 
 // Underline has no side padding for a divided end to give back (mixins/field.less), so it stays flush; Ghost and Small give back their own padding.
-.ui-input--underline > :is(@{ui-input-field}) > :is(@{ui-field-divided-end}, .ui-text-input__action),
+.ui-input--underline > :is(@{ui-input-field}) {
+    .ui-on-field-divided-ends({
+        margin-right: 0;
+    });
+}
+
+.ui-input--underline > :is(@{ui-input-field}) > .ui-text-input__action,
 .ui-input--underline > .ui-text-input__row > .ui-text-input__below > .ui-text-input__action {
     margin-right: 0;
 }
 
-.ui-input--ghost:not(.ui-select--quiet) > :is(@{ui-input-field}) > :is(@{ui-field-divided-end}) {
-    margin-right: -@ui-space-2;
+.ui-input--ghost:not(.ui-select--quiet) > :is(@{ui-input-field}) {
+    .ui-on-field-divided-ends({
+        margin-right: -@ui-space-2;
+    });
 }
 
 // No ring on focus either (below): the variable is zeroed for the box's outline and the row's inset shadow alike.
 .ui-input--ghost {
     --ui-input-focus-ring: 0;
-}
 
-// No box until touched; focus shows as a wash. Sized like a small button, so it fits a row of a list.
-.ui-input--ghost > :is(@{ui-input-field}) {
-    .ui-field-unfilled-edges();
-    border-color: transparent;
-    background: none;
-    min-height: @ui-button-height-sm;
-    padding-left: @ui-space-2;
-    padding-right: @ui-space-2;
+    // No box until touched; focus shows as a wash. Sized like a small button, so it fits a row of a list.
+    .ui-on-input-fields(~""; {
+        .ui-field-unfilled-edges();
+        border-color: transparent;
+        background: none;
+        min-height: @ui-button-height-sm;
+        padding-left: @ui-space-2;
+        padding-right: @ui-space-2;
+    });
 }
 
 // Small and large move a field's height, its side padding and its text. After Ghost and Underline, whose own heights a size overrides.
@@ -474,37 +491,43 @@
     font-size: var(--ui-text-caption-font-size);
     line-height: var(--ui-text-caption-line-height);
     --ui-text-glyph: @ui-glyph-sm;
+
+    .ui-on-input-fields(~""; {
+        min-height: @ui-control-height-sm;
+        padding-left: @ui-field-padding-sm;
+        padding-right: @ui-field-padding-sm;
+        gap: @ui-field-padding-sm;
+    });
+}
+
+.ui-input--small:not(.ui-input--underline, .ui-select--quiet) > :is(@{ui-input-field}) {
+    .ui-on-field-divided-ends({
+        margin-right: -@ui-field-padding-sm;
+    });
 }
 
 .ui-input--small > :is(@{ui-input-field}) {
-    min-height: @ui-control-height-sm;
-    padding-left: @ui-field-padding-sm;
-    padding-right: @ui-field-padding-sm;
-    gap: @ui-field-padding-sm;
+    .ui-on-field-divided-ends({
+        margin-left: 0;
+    });
 }
 
-.ui-input--small:not(.ui-input--underline, .ui-select--quiet) > :is(@{ui-input-field}) > :is(@{ui-field-divided-end}) {
-    margin-right: -@ui-field-padding-sm;
-}
-
-.ui-input--small > :is(@{ui-input-field}) > :is(@{ui-field-divided-end}) {
-    margin-left: 0;
-}
-
-.ui-input--underline.ui-input--small > :is(@{ui-input-field}) {
-    min-height: 1.375rem;
-    padding-left: 0;
-    padding-right: 0;
+.ui-input--underline.ui-input--small {
+    .ui-on-input-fields(~""; {
+        min-height: 1.375rem;
+        padding-left: 0;
+        padding-right: 0;
+    });
 }
 
 .ui-input--large {
     font-size: var(--ui-text-subtitle-font-size);
     line-height: var(--ui-text-subtitle-line-height);
     --ui-text-glyph: @ui-glyph-md-lg;
-}
 
-.ui-input--large > :is(@{ui-input-field}) {
-    min-height: @ui-control-height-lg;
+    .ui-on-input-fields(~""; {
+        min-height: @ui-control-height-lg;
+    });
 }
 
 // A box keeps its own height under Ghost, unlike a row, but still loses its edge and half the side padding as a row does.
@@ -521,25 +544,44 @@
 // as a box round the words. When hovered while focused, its text steps up to the selected ink. A text area's box, not every box:
 // a package's editor is read, not filled in, and keeps its rest.
 @media @{ui-can-hover} {
-    :where(.ui-input--filled:not(.ui-select--quiet)@{ui-field-live}@{ui-field-edged}) > :is(@{ui-input-field}, .ui-field-box):hover {
-        border-color: var(--ui-color-mark);
+    :where(.ui-input--filled:not(.ui-select--quiet)@{ui-field-live}@{ui-field-edged}) {
+        .ui-on-input-boxes(~":hover"; {
+            border-color: var(--ui-color-mark);
+        });
     }
 
-    :where(.ui-input--outline:not(.ui-select--quiet)@{ui-field-live}@{ui-field-edged}) > :is(@{ui-input-field}, .ui-field-box):hover {
-        border-color: color-mix(in srgb, var(--ui-color-on-surface) 10%, var(--ui-color-mark));
+    :where(.ui-input--outline:not(.ui-select--quiet)@{ui-field-live}@{ui-field-edged}) {
+        .ui-on-input-boxes(~":hover"; {
+            border-color: color-mix(in srgb, var(--ui-color-on-surface) 10%, var(--ui-color-mark));
+        });
     }
 
-    :where(.ui-input--underline:not(.ui-select--quiet)@{ui-field-live}@{ui-field-edged}) > :is(@{ui-input-field}, .ui-field-box):hover {
-        border-bottom-color: color-mix(in srgb, var(--ui-color-on-surface) 10%, var(--ui-color-mark));
+    :where(.ui-input--underline:not(.ui-select--quiet)@{ui-field-live}@{ui-field-edged}) {
+        .ui-on-input-boxes(~":hover"; {
+            border-bottom-color: color-mix(in srgb, var(--ui-color-on-surface) 10%, var(--ui-color-mark));
+        });
     }
 
-    :where(.ui-input--ghost@{ui-field-live}@{ui-field-edged}) > :is(@{ui-input-field}):hover,
+    :where(.ui-input--ghost@{ui-field-live}@{ui-field-edged}) {
+        .ui-on-input-fields(~":hover"; {
+            background: var(--ui-wash-hover);
+        });
+    }
+
     :where(.ui-text-area.ui-input--ghost@{ui-field-live}@{ui-field-edged}) > .ui-field-box:hover {
         background: var(--ui-wash-hover);
     }
 
-    :where(.ui-input--ghost@{ui-field-live}@{ui-field-edged}) > :is(@{ui-input-field})@{ui-field-focus}:hover :is(.ui-field, .ui-select__trigger-content, .ui-language-switcher__label, .ui-theme-switcher__label),
-    :where(.ui-input--ghost@{ui-field-live}):is(@{ui-input-open}) > :is(@{ui-input-field}):hover :is(.ui-field, .ui-select__trigger-content, .ui-language-switcher__label, .ui-theme-switcher__label),
+    :where(.ui-input--ghost@{ui-field-live}@{ui-field-edged}) > :is(@{ui-input-field})@{ui-field-focus}:hover,
+    :where(.ui-input--ghost@{ui-field-live}):is(@{ui-input-open}) > :is(@{ui-input-field}):hover {
+        .ui-field,
+        .ui-select__trigger-content,
+        .ui-language-switcher__label,
+        .ui-theme-switcher__label {
+            color: var(--ui-text-selected);
+        }
+    }
+
     :where(.ui-text-area.ui-input--ghost@{ui-field-live}@{ui-field-edged}) > .ui-field-box@{ui-field-focus}:hover,
     :where(.ui-text-area.ui-input--ghost@{ui-field-live}@{ui-field-edged}) > .ui-field-box@{ui-field-focus}:hover .ui-field {
         color: var(--ui-text-selected);
@@ -547,8 +589,10 @@
 }
 
 // An open popup's control reads as active, since opening moves no focus into it; a ghost, having no edge, reuses its focus wash.
-:is(@{ui-input-open}):not(.ui-disabled) > :is(@{ui-input-field}) {
-    .ui-field-edge-active();
+:is(@{ui-input-open}):not(.ui-disabled) {
+    .ui-on-input-fields(~""; {
+        .ui-field-edge-active();
+    });
 }
 
 // The text-carrying part of a field, stripped of its own chrome so the surrounding box draws border, background and padding.
@@ -566,7 +610,8 @@
 
 // Every caret field's placeholder in the one placeholder ink a select's wears: left to the browser, a text field's was its own grey
 // beside a select's. `opacity` too, which Firefox lowers on its own. A bare text area's field is its box, not a `.ui-field`.
-:is(.ui-field, textarea.ui-field-box)::placeholder {
+.ui-field::placeholder,
+textarea.ui-field-box::placeholder {
     color: var(--ui-text-placeholder);
     opacity: 1;
 }
@@ -580,7 +625,9 @@ input.ui-field {
 
 // A field that takes no typing offers no caret's place; a box only where it is a real field (`:read-only` holds for any element).
 // Weightless, so a field whose whole row is a press target (the file input's names) takes its own cursor back.
-:where(.ui-field, input.ui-field-box, textarea.ui-field-box):read-only {
+:where(.ui-field):read-only,
+:where(input.ui-field-box):read-only,
+:where(textarea.ui-field-box):read-only {
     cursor: default;
 }
 
@@ -594,36 +641,65 @@ input.ui-field {
 }
 
 // Every message colours the field's edge, each in its own colour: an error, a warning and an info alike.
-:is(@{ui-validation-marked}) > :is(@{ui-input-field-state}) {
-    border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+:is(@{ui-validation-marked}) {
+    .ui-on-input-field-states(~""; {
+        border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+    });
 }
 
 // :focus-within covers a row, a box and a directly focused field alike; a focus the pointer handed back lights nothing (@ui-field-focus).
-:not(.ui-disabled)@{ui-field-edged} > :is(@{ui-input-field-state})@{ui-field-focus} {
-    .ui-field-edge-active();
+:not(.ui-disabled)@{ui-field-edged} {
+    .ui-on-input-field-states(@ui-field-focus; {
+        .ui-field-edge-active();
+    });
 }
 
-:is(@{ui-validation-marked}):not(.ui-disabled)@{ui-field-edged} > :is(@{ui-input-field-state})@{ui-field-focus} {
-    .ui-field-edge-active(var(--ui-validation-color, var(--ui-color-danger-ink)));
+:is(@{ui-validation-marked}):not(.ui-disabled)@{ui-field-edged} {
+    .ui-on-input-field-states(@ui-field-focus; {
+        .ui-field-edge-active(var(--ui-validation-color, var(--ui-color-danger-ink)));
+    });
 }
 
 // Underline's focus and open list colour its bottom rule alone. A message's colour still outranks the focus mark.
-.ui-input--underline:not(.ui-disabled, .ui-select--quiet)@{ui-field-edged}@{ui-field-focus} > :is(@{ui-input-field}),
-.ui-input--underline:not(.ui-disabled)@{ui-field-edged} > .ui-field-box@{ui-field-focus},
-.ui-input--underline:is(@{ui-input-open}):not(.ui-disabled, .ui-select--quiet) > :is(@{ui-input-field}) {
+.ui-input--underline:not(.ui-disabled, .ui-select--quiet)@{ui-field-edged}@{ui-field-focus},
+.ui-input--underline:is(@{ui-input-open}):not(.ui-disabled, .ui-select--quiet) {
+    .ui-on-input-fields(~""; {
+        --ui-field-line: var(--ui-mark-field);
+        border-bottom-color: var(--ui-field-line);
+    });
+}
+
+.ui-input--underline:not(.ui-disabled)@{ui-field-edged} > .ui-field-box@{ui-field-focus} {
     --ui-field-line: var(--ui-mark-field);
     border-bottom-color: var(--ui-field-line);
 }
 
-.ui-input--underline:is(@{ui-validation-marked}):not(.ui-disabled, .ui-select--quiet)@{ui-field-focus} > :is(@{ui-input-field}),
-.ui-input--underline:is(@{ui-validation-marked}):not(.ui-disabled) > .ui-field-box@{ui-field-focus},
-.ui-input--underline:is(@{ui-validation-marked}):is(@{ui-input-open}):not(.ui-disabled, .ui-select--quiet) > :is(@{ui-input-field}) {
+.ui-input--underline:is(@{ui-validation-marked}):not(.ui-disabled, .ui-select--quiet)@{ui-field-focus},
+.ui-input--underline:is(@{ui-validation-marked}):is(@{ui-input-open}):not(.ui-disabled, .ui-select--quiet) {
+    .ui-on-input-fields(~""; {
+        --ui-field-line: var(--ui-validation-color, var(--ui-color-danger-ink));
+    });
+}
+
+.ui-input--underline:is(@{ui-validation-marked}):not(.ui-disabled) > .ui-field-box@{ui-field-focus} {
     --ui-field-line: var(--ui-validation-color, var(--ui-color-danger-ink));
 }
 
 // A ghost's or quiet select's focus is a ghost button's wash, since a ring would read as a smaller Outline; the same @ui-field-focus as the edges.
-.ui-input--ghost:not(.ui-disabled)@{ui-field-edged} > :is(@{ui-input-field-state})@{ui-field-focus},
-.ui-input--ghost:is(@{ui-input-open}):not(.ui-disabled) > :is(@{ui-input-field}),
+.ui-input--ghost:not(.ui-disabled)@{ui-field-edged} {
+    .ui-on-input-field-states(@ui-field-focus; {
+        border-color: transparent;
+        background: var(--ui-wash-hover);
+    });
+}
+
+.ui-input--ghost:is(@{ui-input-open}):not(.ui-disabled) {
+    .ui-on-input-fields(~""; {
+        border-color: transparent;
+        background: var(--ui-wash-hover);
+    });
+}
+
 .ui-select--quiet:not(.ui-disabled)@{ui-field-edged} > .ui-select__trigger@{ui-field-focus},
 .ui-select--quiet.ui-select--open:not(.ui-disabled) > .ui-select__trigger {
     border-color: transparent;
@@ -631,14 +707,29 @@ input.ui-field {
 }
 
 // No edge for any focus, a press's too: opening and closing a list focus the trigger, which would paint the primary edge.
-.ui-input--ghost:not(.ui-disabled) > :is(@{ui-input-field-state}):focus-within,
+.ui-input--ghost:not(.ui-disabled) {
+    .ui-on-input-field-states(~":focus-within"; {
+        border-color: transparent;
+    });
+}
+
 .ui-select--quiet:not(.ui-disabled) > .ui-select__trigger:focus-within {
     border-color: transparent;
 }
 
 // Except the edge of a ghost or quiet select with a message, which says something about the value and stays through focus and an open list.
-.ui-input--ghost:is(@{ui-validation-marked}):not(.ui-disabled) > :is(@{ui-input-field-state}):focus-within,
-.ui-input--ghost:is(@{ui-validation-marked}):is(@{ui-input-open}):not(.ui-disabled) > :is(@{ui-input-field}),
+.ui-input--ghost:is(@{ui-validation-marked}):not(.ui-disabled) {
+    .ui-on-input-field-states(~":focus-within"; {
+        border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+    });
+}
+
+.ui-input--ghost:is(@{ui-validation-marked}):is(@{ui-input-open}):not(.ui-disabled) {
+    .ui-on-input-fields(~""; {
+        border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
+    });
+}
+
 .ui-select--quiet:is(@{ui-validation-marked}):not(.ui-disabled) > .ui-select__trigger:focus-within,
 .ui-select--quiet:is(@{ui-validation-marked}).ui-select--open:not(.ui-disabled) > .ui-select__trigger {
     border-color: var(--ui-validation-color, var(--ui-color-danger-ink));
@@ -662,7 +753,8 @@ input.ui-field {
 @ui-below-end-tools: ~":is(.ui-text-area__action:not(.ui-text-area__action--leading, .ui-text-area__action--in-field, .ui-text-area__action--below-start), .ui-text-input__action:not(.ui-text-input__action--leading, .ui-text-input__action--in-field, .ui-text-input__action--below-start), .ui-text-area__action--below-end, .ui-text-input__action--below-end, .ui-text-area__below--end, .ui-text-input__below--end)";
 
 // Beside the field a pair is no box: each of its groups stands on its own side, in the flex order.
-@{ui-below-pair} {
+.ui-text-area__below,
+.ui-text-input__below {
     display: contents;
 }
 
@@ -704,7 +796,8 @@ input.ui-field {
         grid-column: 1 / -1;
     }
 
-    > :is(.ui-input__header, .ui-input__header-row) {
+    > .ui-input__header,
+    > .ui-input__header-row {
         grid-row: 1;
         grid-column: 1 / -1;
     }
@@ -713,7 +806,8 @@ input.ui-field {
         grid-row: 4;
     }
 
-    > @{ui-below-box} {
+    > .ui-text-area__box,
+    > .ui-text-input__row {
         // The box's ground under both rows: it inherits every edge, fill and focus mark the box's own rules give it, so the tools
         // stand on the field's own fill and inside its edge, not on the page.
         &::before {
@@ -738,36 +832,49 @@ input.ui-field {
             border-bottom: 1px solid var(--ui-color-border);
             pointer-events: none;
         }
+    }
 
+    > @{ui-below-box} {
         > * {
             grid-row: 2;
         }
 
-        > @{ui-below-in-field-start} {
+        > .ui-text-area__action--in-field.ui-text-area__action--leading,
+        > .ui-text-input__action--in-field.ui-text-input__action--leading {
             grid-column: 2;
         }
 
-        > @{ui-below-in-field-end} {
+        > .ui-text-area__action--in-field:not(.ui-text-area__action--leading),
+        > .ui-text-input__action--in-field:not(.ui-text-input__action--leading) {
             grid-column: -3;
         }
 
         // Between the field's insets, as its own buttons are, each group keeping the half step it takes into the inset there: an
         // end's tools line up with the field's button above them, or with where one would stand.
-        > @{ui-below-tools} {
+        > .ui-text-area__action:not(.ui-text-area__action--in-field),
+        > .ui-text-input__action:not(.ui-text-input__action--in-field),
+        > .ui-text-area__below,
+        > .ui-text-input__below {
             grid-row: 3;
             grid-column: 2 / -2;
             justify-self: start;
         }
 
         // At the end: the trailing tools, the leading ones sent there, or the pair of both.
-        > @{ui-below-tools}@{ui-below-end-tools} {
+        > .ui-text-area__action:not(.ui-text-area__action--leading, .ui-text-area__action--in-field, .ui-text-area__action--below-start),
+        > .ui-text-input__action:not(.ui-text-input__action--leading, .ui-text-input__action--in-field, .ui-text-input__action--below-start),
+        > .ui-text-area__action--below-end,
+        > .ui-text-input__action--below-end,
+        > .ui-text-area__below--end,
+        > .ui-text-input__below--end {
             justify-self: end;
         }
     }
 }
 
 // Ghost draws no box or rule at rest, so its tools' row under the text stands without a hairline between them.
-.ui-input--ghost[data-ui-actions-below] > @{ui-below-box}::after {
+.ui-input--ghost[data-ui-actions-below] > .ui-text-area__box::after,
+.ui-input--ghost[data-ui-actions-below] > .ui-text-input__row::after {
     border-bottom: 0;
 }
 
@@ -775,7 +882,8 @@ input.ui-field {
 .ui-text-area[data-ui-actions-below] {
     grid-template-columns: var(--ui-text-area-inset) auto minmax(0, 1fr) auto var(--ui-text-area-inset);
 
-    > .ui-text-area__box > :is(.ui-text-area__field, .ui-text-area__action--in-field) {
+    > .ui-text-area__box > .ui-text-area__field,
+    > .ui-text-area__box > .ui-text-area__action--in-field {
         align-self: end;
     }
 
@@ -838,14 +946,18 @@ input.ui-field {
 // What a band below the tier switches on: the grid, the box's ground handed to its stand-in, the hairline, and margins standing in
 // for the gaps, so a caption, a message or a part not shown leaves no gap behind.
 .ui-field-actions-below(@roots) when not (@roots = ~"") {
-    :is(.ui-text-area, .ui-text-input)@{roots} {
+    .ui-text-area@{roots},
+    .ui-text-input@{roots} {
         display: grid;
         gap: 0;
         // The keyboard walks the rows as they are drawn (WCAG 2.4.3): the markup stands the leading tools before the field, as beside
         // it. Not flex-visual beside it: Chrome walked a pair's display: contents groups after the field whatever their order.
         reading-flow: grid-rows;
+    }
 
-        > :is(.ui-input__header, .ui-input__header-row) {
+    :is(.ui-text-area, .ui-text-input)@{roots} {
+        > .ui-input__header,
+        > .ui-input__header-row {
             margin-bottom: @ui-field-caption-gap;
         }
 
@@ -853,40 +965,51 @@ input.ui-field {
             margin-top: @ui-space-1;
         }
 
-        > @{ui-below-box} {
+        > .ui-text-area__box,
+        > .ui-text-input__row {
             display: contents;
 
             &::before,
             &::after {
                 content: "";
             }
+        }
 
-            > @{ui-below-in-field-start} {
+        > @{ui-below-box} {
+            > .ui-text-area__action--in-field.ui-text-area__action--leading,
+            > .ui-text-input__action--in-field.ui-text-input__action--leading {
                 margin-right: var(--ui-field-gap);
             }
 
-            > @{ui-below-in-field-end} {
+            > .ui-text-area__action--in-field:not(.ui-text-area__action--leading),
+            > .ui-text-input__action--in-field:not(.ui-text-input__action--leading) {
                 margin-left: var(--ui-field-gap);
             }
 
             // 6 px under the hairline and over the box's bottom edge; their sides keep the field's own (above).
-            > @{ui-below-tools} {
+            > .ui-text-area__action:not(.ui-text-area__action--in-field),
+            > .ui-text-input__action:not(.ui-text-input__action--in-field),
+            > .ui-text-area__below,
+            > .ui-text-input__below {
                 margin-top: 1.5 * @ui-space-1;
                 margin-bottom: calc(1.5 * @ui-space-1 + var(--ui-border-width, 1px));
             }
 
-            > @{ui-below-pair} {
+            > .ui-text-area__below,
+            > .ui-text-input__below {
                 display: flex;
                 gap: var(--ui-field-gap);
             }
 
             // A group sent to the other end keeps no half step toward the row's middle, nor its words a step toward the side it left.
-            @{ui-below-sent-start} {
+            .ui-text-area__action--below-start,
+            .ui-text-input__action--below-start {
                 --ui-field-words-end: auto;
                 margin-right: 0;
             }
 
-            @{ui-below-sent-end} {
+            .ui-text-area__action--below-end,
+            .ui-text-input__action--below-end {
                 --ui-field-words-start: auto;
                 margin-left: 0;
             }
@@ -895,11 +1018,13 @@ input.ui-field {
 
     // By itself, a sent group stands at that end's outer side and takes its half step there; Underline has none to give.
     :is(.ui-text-area, .ui-text-input):not(.ui-input--underline)@{roots} > @{ui-below-box} {
-        > @{ui-below-sent-start} {
+        > .ui-text-area__action--below-start,
+        > .ui-text-input__action--below-start {
             margin-left: -@ui-space-1;
         }
 
-        > @{ui-below-sent-end} {
+        > .ui-text-area__action--below-end,
+        > .ui-text-input__action--below-end {
             margin-right: -@ui-space-1;
         }
     }
@@ -919,7 +1044,8 @@ input.ui-field {
     }
 
     .ui-text-area@{roots} > .ui-text-area__box {
-        > :is(.ui-text-area__field, .ui-text-area__action--in-field) {
+        > .ui-text-area__field,
+        > .ui-text-area__action--in-field {
             margin-bottom: calc(@ui-space-1 + var(--ui-border-width, 1px));
         }
 
@@ -934,11 +1060,15 @@ input.ui-field {
             max-width: none;
         }
 
-        > :is(.ui-input__header, .ui-input__affix-icon--prefix, .ui-input__affix--prefix) {
+        > .ui-input__header,
+        > .ui-input__affix-icon--prefix,
+        > .ui-input__affix--prefix {
             margin-right: var(--ui-field-gap);
         }
 
-        > :is(.ui-input__affix--suffix, .ui-input__affix-icon--suffix, .ui-text-input__clear) {
+        > .ui-input__affix--suffix,
+        > .ui-input__affix-icon--suffix,
+        > .ui-text-input__clear {
             margin-left: var(--ui-field-gap);
         }
     }

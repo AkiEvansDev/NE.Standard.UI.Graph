@@ -520,7 +520,8 @@
 }
 
 // A row dims with its pin, so a bright caption/editor over a dimmed dot reads as still in play; an output's trailing caption was never in play, so it stays as-is.
-.ui-graph--connecting .ui-graph__row[data-ui-graph-drop="no"] > :is(.ui-graph__editor, .ui-graph__row-label:not(.ui-graph__row-label--out)) {
+.ui-graph--connecting .ui-graph__row[data-ui-graph-drop="no"] > .ui-graph__editor,
+.ui-graph--connecting .ui-graph__row[data-ui-graph-drop="no"] > .ui-graph__row-label:not(.ui-graph__row-label--out) {
     opacity: @ui-graph-stepped-back;
 }
 

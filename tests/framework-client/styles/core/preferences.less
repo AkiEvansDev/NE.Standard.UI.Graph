@@ -74,10 +74,15 @@
     .ui-items-view > .ui-items-view__fade-y::before,
     .ui-items-view > .ui-items-view__fade-y::after,
     .ui-tree > .ui-tree__fade-y::before,
-    .ui-tree > .ui-tree__fade-y::after,
-    :is(@{ui-popup-scroll-lists})::before,
-    :is(@{ui-popup-scroll-lists})::after {
+    .ui-tree > .ui-tree__fade-y::after {
         animation-duration: auto !important;
+    }
+
+    @{ui-popup-scroll-lists} {
+        &::before,
+        &::after {
+            animation-duration: auto !important;
+        }
     }
 }
 
@@ -106,9 +111,11 @@
 
     // A field's focus is an edge's colour and an inset shadow, both dropped, or no edge at all (`ShowFocusEdge = false`): every focused
     // field shows it here in the selection colour.
-    :not(.ui-disabled) > :is(@{ui-input-field-state})@{ui-field-focus} {
-        outline: 2px solid Highlight;
-        outline-offset: -2px;
+    :not(.ui-disabled) {
+        .ui-on-input-field-states(@ui-field-focus; {
+            outline: 2px solid Highlight;
+            outline-offset: -2px;
+        });
     }
 
     // A toggle's input is visually hidden, and its ring with it: the row the keyboard stands on is framed instead.
@@ -215,7 +222,8 @@
 
     // Where a dragged row would land among its own: a line that is a pseudo-element's ground, and a table's an inset edge on its
     // cells, which the mode drops — drawn there as a line of each cell's own, a pinned cell keeping its sticky place.
-    :is(@{ui-row-drop})::after,
+    .ui-items-view > [data-ui-items-host] > [data-ui-row-drop]::after,
+    .ui-items-view > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]::after,
     .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop] > .ui-row__grip::after,
     .ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop]::before {
         forced-color-adjust: none;

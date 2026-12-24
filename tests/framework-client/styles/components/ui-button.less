@@ -116,18 +116,18 @@
 
         // A step of the icon scale by the button's size, where 1.25em of the label's type stood on half pixels (15, 17.5, 22.5);
         // :where() keeps an authored IconSize winning.
-        :where(.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon,
-        .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+        :where(.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon),
+        :where(.ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
             font-size: @ui-glyph-md-lg;
         }
 
-        :where(.ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon,
-        .ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+        :where(.ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon),
+        :where(.ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
             font-size: @ui-glyph-md;
         }
 
-        :where(.ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon,
-        .ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
+        :where(.ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon),
+        :where(.ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-split-button__main > .ui-button__content > .ui-text__icon) {
             font-size: @ui-glyph-xl;
         }
 
@@ -135,11 +135,11 @@
     // what it shows, so its glyph stands on the content's edge at any size, the wash running into the padding; a flyout's anchor
     // hangs past its flyout (no :has). Neither shrunk nor capped at its cell, so an auto column does not take the hang out of the
     // button's own width. A band whose edge is not the content's puts it off by `--ui-glyph-hang-start` or `-end` at 0 (core/side-drawers.less).
-    @{ui-glyph-hung} {
+    .ui-on-glyph-hung(~""; {
         --ui-glyph-box: @ui-control-height;
         --ui-glyph-size: @ui-glyph-md-lg;
         --ui-glyph-inset: calc((var(--ui-glyph-box) - var(--ui-glyph-size)) / 2);
-    }
+    });
 
     @{ui-glyph-hung}.ui-button--small {
         --ui-glyph-box: @ui-button-height-sm;
@@ -428,8 +428,8 @@
     // Link is the one variant whose label is the brand colour, so hover brightens the text too, via the Link component's mixin. On
     // the parts, never the root: a filter makes the root the containing block of a popup inside it (a language list), which would jump.
     @media @{ui-can-hover} {
-        .ui-button--link@{ui-not-split-parts}@{ui-button-live}:hover > :not([role="menu"], [role="listbox"], .ui-split-button__menu) {
-            .ui-brighten-hover();
+        .ui-button--link@{ui-not-split-parts}@{ui-button-live}:hover {
+            .ui-brighten-button-parts();
         }
     }
 

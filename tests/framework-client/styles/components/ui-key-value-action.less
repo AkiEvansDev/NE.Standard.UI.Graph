@@ -55,8 +55,10 @@
         background-clip: padding-box;
 
         // One wash, not two: the editing cell's own — its focus's, its pointer's — comes off under a hover the row already answers.
-        .ui-input--ghost:not(.ui-disabled) > :is(@{ui-input-field-state}) {
-            background: none;
+        .ui-input--ghost:not(.ui-disabled) {
+            .ui-on-input-field-states(~""; {
+                background: none;
+            });
         }
     }
 }
@@ -118,7 +120,9 @@
     gap: @ui-space-2;
 }
 
-:where(.ui-key-value-action__key, .ui-key-value-action__value, .ui-key-value-action__action) {
+:where(.ui-key-value-action__key),
+:where(.ui-key-value-action__value),
+:where(.ui-key-value-action__action) {
     min-width: 0;
 }
 
@@ -179,7 +183,8 @@
     align-items: start;
 }
 
-    .ui-key-value-action__row[data-ui-row-editing] > :is(.ui-key-value-action__key, .ui-key-value-action__edit-action) {
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__key,
+    .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__edit-action {
         display: grid;
         grid-template-columns: minmax(0, 1fr);
         align-content: center;
@@ -192,16 +197,15 @@
         padding-top: calc((var(--ui-key-value-line) - @ui-button-height-sm) / 2);
     }
 
-    // The editor fills the cell's width.
-    .ui-key-value-action__value-input > :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) {
+    // The editor fills the cell's width, set back by the field's own inset so its text starts on the value's first glyph.
+    // The inset is narrowed to the column gap less a step, or a box set back by a full one closed up against the key.
+    .ui-key-value-action__value-input > .ui-input--filled,
+    .ui-key-value-action__value-input > .ui-input--outline,
+    .ui-key-value-action__value-input > .ui-input--ghost,
+    .ui-key-value-action__value-input > .ui-input--underline {
         flex: 1 1 auto;
         align-self: flex-start;
         .ui-responsive-property(min-width, --ui-min-width, 0);
-    }
-
-    // Set back by the field's own inset, so its text starts on the value's first glyph. The inset is narrowed to the column gap less a
-    // step, or a box set back by a full one closed up against the key.
-    .ui-key-value-action__value-input > :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) {
         .ui-field-narrow-inset(@ui-space-3 - @ui-space-1);
         .ui-responsive-property(margin, --ui-margin, 0 0 0 calc(-1 * var(--ui-field-inset, calc(@ui-space-3 + var(--ui-border-width, 1px)))));
     }
@@ -212,9 +216,11 @@
         .ui-responsive-property(margin, --ui-margin, 0);
     }
 
-    .ui-key-value-action__value-input :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) > :is(@{ui-input-field}) {
-        flex: 1 1 auto;
-        min-height: @ui-button-height-sm;
+    .ui-key-value-action__value-input :is(.ui-input--filled, .ui-input--outline, .ui-input--ghost, .ui-input--underline) {
+        .ui-on-input-fields(~""; {
+            flex: 1 1 auto;
+            min-height: @ui-button-height-sm;
+        });
     }
 
     .ui-key-value-action__value-input > .ui-color-input.ui-color-input--swatch {
@@ -230,9 +236,11 @@
 
     // No edge under the caret: the row is the box, and a field with no edge of its own does not react. A field a rule has marked keeps
     // its severity's edge while it is being put right. Its washes stay, as a Ghost field's anywhere: the pointer's paler than the focus's.
-    .ui-key-value-action__value-input .ui-input--ghost:not(.ui-disabled, @{ui-validation-marked}) > :is(@{ui-input-field-state}):focus-within {
-        border-color: transparent;
-        box-shadow: none;
+    .ui-key-value-action__value-input .ui-input--ghost:not(.ui-disabled, @{ui-validation-marked}) {
+        .ui-on-input-field-states(~":focus-within"; {
+            border-color: transparent;
+            box-shadow: none;
+        });
     }
 
     .ui-key-value-action__row[data-ui-row-editing] > .ui-key-value-action__value,

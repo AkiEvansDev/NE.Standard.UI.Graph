@@ -265,7 +265,8 @@
     }
 
     .ui-input--small &:not(@{ui-part-padded-button}),
-    .ui-input--small & > :is(.ui-split-button__main, .ui-language-switcher__trigger) {
+    .ui-input--small & > .ui-split-button__main,
+    .ui-input--small & > .ui-language-switcher__trigger {
         .ui-responsive-property(padding, --ui-padding, 0 @ui-space-1);
     }
 
@@ -500,6 +501,53 @@
 @ui-input-field-state: ~"@{ui-input-field}, .ui-field-box, .ui-image-input__surface";
 @ui-field-divided-end: ~".ui-number-input__stepper, .ui-temporal-input__stepper, .ui-temporal-input__toggle, .ui-file-input__pick, .ui-select__chevron";
 
+// Direct-child helpers so every field row/surface rule lands in Blink's class buckets instead of the universal `:is(...)` bucket.
+.ui-on-input-fields(@suffix: ~""; @rules) {
+    > .ui-text-input__row@{suffix},
+    > .ui-number-input__row@{suffix},
+    > .ui-temporal-input__row@{suffix},
+    > .ui-file-input__row@{suffix},
+    > .ui-color-input__row@{suffix},
+    > .ui-select__trigger@{suffix} {
+        @rules();
+    }
+}
+
+.ui-on-input-boxes(@suffix: ~""; @rules) {
+    > .ui-text-input__row@{suffix},
+    > .ui-number-input__row@{suffix},
+    > .ui-temporal-input__row@{suffix},
+    > .ui-file-input__row@{suffix},
+    > .ui-color-input__row@{suffix},
+    > .ui-select__trigger@{suffix},
+    > .ui-field-box@{suffix} {
+        @rules();
+    }
+}
+
+.ui-on-input-field-states(@suffix: ~""; @rules) {
+    > .ui-text-input__row@{suffix},
+    > .ui-number-input__row@{suffix},
+    > .ui-temporal-input__row@{suffix},
+    > .ui-file-input__row@{suffix},
+    > .ui-color-input__row@{suffix},
+    > .ui-select__trigger@{suffix},
+    > .ui-field-box@{suffix},
+    > .ui-image-input__surface@{suffix} {
+        @rules();
+    }
+}
+
+.ui-on-field-divided-ends(@rules) {
+    > .ui-number-input__stepper,
+    > .ui-temporal-input__stepper,
+    > .ui-temporal-input__toggle,
+    > .ui-file-input__pick,
+    > .ui-select__chevron {
+        @rules();
+    }
+}
+
 // A field standing where a value's text stood (a key-value row's editor, a grid cell's) is set back by `--ui-field-inset`, its own
 // border and start padding, so its first glyph lands on the value's: a fixed or capped set-back moved the text by the difference.
 // A host short of room narrows the inset with this, padding and variable together; Underline has no inset to narrow.
@@ -507,9 +555,9 @@
     &:not(.ui-input--underline) {
         --ui-field-inset: @inset;
 
-        > :is(@{ui-input-field}) {
+        .ui-on-input-fields(~""; {
             padding-left: calc(@inset - var(--ui-border-width, 1px));
-        }
+        });
     }
 }
 

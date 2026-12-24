@@ -333,14 +333,15 @@ export class SideDrawerEngine {
         if (fold !== null && foldVisible)
             this.placeSwitch(drawer, opener, fold, openerBox, drawerBox);
 
+        // All open-state attributes land in one batch before `settleMoving` (`getAnimations`) and `focusInto` (`focus`) flush styles.
         const moving = this.beginMoving(drawer);
-        shell.setAttribute(DrawerOpenAttribute, side);
-        this.settleMoving(drawer, moving);
         this.openers.set(shell, opener);
-        this.markToggles(shell);
         this.hold(drawer, side, modal);
+        shell.setAttribute(DrawerOpenAttribute, side);
+        this.markToggles(shell);
         this.armDrawerGestures(shell, drawer, side);
         syncLiftedPopups();
+        this.settleMoving(drawer, moving);
 
         // Into the drawer, not behind the backdrop; a single next-frame fallback covers a drawer whose visibility transitions in.
         // A press gives it to the drawer itself: a field of it focused at once would raise a phone's on-screen keyboard unasked.
@@ -520,25 +521,26 @@ export class SideDrawerEngine {
         this.cancelAwaitingCss(shell);
         const side = shell.getAttribute(DrawerOpenAttribute);
         const drawer = side === null ? null : drawerOf(shell, side);
+        const active = document.activeElement;
+        const fromInside = drawer !== null && active !== null && drawer.contains(active);
+        const shouldRefocus = side !== null && refocus && (active === null || active === document.body || fromInside);
+        const toggle = shouldRefocus && side !== null ? this.returnTarget(shell, side) : null;
 
         const moving = this.beginMoving(drawer);
         shell.removeAttribute(DrawerOpenAttribute);
-        this.settleMoving(drawer, moving);
         this.markToggles(shell);
 
-        if (side === null)
+        if (side === null) {
+            this.settleMoving(drawer, moving);
             return;
+        }
 
         // Back to its button: not inside a drawer out of sight, nor on the body after a press on the backdrop, which takes no focus.
-        const active = document.activeElement;
-
-        if (refocus && (active === null || active === document.body || drawer?.contains(active) === true)) {
-            const toggle = this.returnTarget(shell, side);
-
+        if (toggle !== null) {
             // From inside the drawer as any popup gives it back, a pointer's opening's as the pointer's; from the body, plainly.
-            if (toggle !== null && drawer !== null && drawer.contains(active))
+            if (fromInside && drawer !== null)
                 restoreFocusTo(toggle, drawer);
-            else if (toggle !== null)
+            else
                 focusAsLastInput(toggle);
         }
 
@@ -547,6 +549,7 @@ export class SideDrawerEngine {
         this.gestures.get(shell)?.();
         this.gestures.delete(shell);
         syncLiftedPopups();
+        this.settleMoving(drawer, moving);
     }
 
     /** Stamps `data-ui-drawer-moving` before `data-ui-drawer-open` changes so descendant root `visibility` transitions stay zeroed. */

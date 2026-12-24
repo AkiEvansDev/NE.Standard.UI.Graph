@@ -17,8 +17,8 @@
 @ui-menu-rail: ~".ui-menu--rail";
 // A rail's own entries: its direct rows, never a flyout's, which are a plain nested menu (captions and rules wear .ui-menu-header / .ui-menu-separator).
 @ui-menu-rail-entry: ~".ui-menu--rail > .ui-menu__host > .ui-menu__item > .ui-menu-item";
-// Either: a menu with no room for its groups inline, nor for a shortcut; in :is(), at the collapsed menu's own weight.
-@ui-menu-folded: ~":is(@{ui-menu-collapsed}, @{ui-menu-rail})";
+// Either: a menu with no room for its groups inline, nor for a shortcut; `.ui-menu` outside `:is()` buckets it while keeping the collapsed menu's `(0,3,0)` weight.
+@ui-menu-folded: ~".ui-menu:is([data-ui-collapsed]:not([data-ui-folding], .ui-menu--rail), .ui-menu--rail)";
 // An entry whose badge stands on its icon's corner, as the words beside the icon are gone or under it.
 @ui-menu-icon-entry: ~":is(@{ui-menu-collapsed-entry}, @{ui-menu-rail-entry})";
 // A rail's measures follow its Size (MenuComponent.Size, a class on the rail), Medium's the default: set on the rail below.
@@ -720,7 +720,8 @@
             min-width: 0;
         }
 
-        > .ui-menu__host > .ui-menu__item > :is(.ui-menu-header, .ui-menu-separator) {
+        > .ui-menu__host > .ui-menu__item > .ui-menu-header,
+        > .ui-menu__host > .ui-menu__item > .ui-menu-separator {
             align-self: stretch;
             .ui-responsive-property(width, --ui-width, 0);
             .ui-responsive-property(margin, --ui-margin, @ui-space-2 @ui-space-1);

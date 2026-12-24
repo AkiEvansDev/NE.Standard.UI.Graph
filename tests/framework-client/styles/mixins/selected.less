@@ -72,7 +72,7 @@
 
 // The floating layers and spanning detail sub-panels a row may hold — its action bar, a right-click menu, a control's popup in its
 // template, or a grid's row detail. They stand on their own ground, so the row's quiet-button rules stop at them.
-@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup, [role='gridcell'][aria-colspan]:not([data-ui-table-column])";
+@ui-row-floating: ~".ui-action-bar, .ui-context-menu, .ui-split-button__menu, .ui-menu__submenu, .ui-flyout__content, .ui-select__popup, .ui-temporal-input__popup, .ui-color-input__popup, .ui-table__row > [aria-colspan]:not([data-ui-table-column])";
 @ui-row-own: ~":not(:is(@{ui-row-floating}) *)";
 
 // A row under the pointer: a wash, since the host may have no surface of its own. `@buttons` defaults to true for external/add-on
@@ -102,21 +102,33 @@
     }
 
     @media @{ui-can-hover} {
-        :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
-        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        .ui-button--ghost@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--outline@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--link@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__toggle:hover {
             background-color: transparent;
         }
 
         // The parts, never a root (a two-part split button's hovered part alone): a filter makes the root the containing block of a popup
         // inside it, which would jump.
-        :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover > :not([role="menu"], [role="listbox"], .ui-split-button__menu),
-        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):hover {
+        .ui-button--ghost@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--outline@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover,
+        .ui-button--link@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:hover {
+            .ui-brighten-button-parts();
+        }
+
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__main:hover,
+        @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__toggle:hover {
             .ui-brighten-hover();
         }
     }
 
-    :is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
-    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > :is(.ui-split-button__main, .ui-split-button__toggle):active {
+    .ui-button--ghost@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    .ui-button--outline@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    .ui-button--link@{ui-not-split-parts}@{ui-row-own}@{ui-button-live}:active,
+    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__main:active,
+    @{ui-split-parts}:is(.ui-button--ghost, .ui-button--outline, .ui-button--link)@{ui-row-own}@{ui-button-live} > .ui-split-button__toggle:active {
         background-color: var(--ui-wash-active);
     }
 }

@@ -24,3 +24,18 @@
 .ui-brighten-hover() {
     filter: brightness(1.25);
 }
+
+// Brightens a button's visible face parts without filtering the root (which would confine any popup inside it) and without a
+// featureless `> :not(...)` or `:is(...)` subject (which forces Blink subtree invalidation and universal-bucket matching).
+.ui-brighten-button-parts() {
+    > .ui-button__content,
+    > .ui-action__trailing,
+    > .ui-menu-item__shortcut,
+    > .ui-menu-item__value,
+    > .ui-split-button__main,
+    > .ui-split-button__toggle,
+    > .ui-language-switcher__trigger,
+    > .ui-theme-switcher__icon {
+        .ui-brighten-hover();
+    }
+}
