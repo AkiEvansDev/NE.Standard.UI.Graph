@@ -35,6 +35,9 @@ const CellKeys = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Ho
 // A host's own boxes: its rows' host and a table's scrolling box, either of which may be the element that scrolls.
 const HostBoxSelector = `:scope > [${ItemsHostAttribute}], :scope > .${TableScrollClass}, :scope > .${TableScrollClass} > [${ItemsHostAttribute}]`;
 
+// Any element inside a row that catches native pointer-press focus itself before the host box or the list root can.
+const MouseFocusableSelector = "button:not(:disabled), input:not(:disabled):not([type='hidden']), select:not(:disabled), textarea:not(:disabled), a[href], summary, [contenteditable=''], [contenteditable='true'], [tabindex]:not(:disabled)";
+
 // What `soleControlOf` and `stepRowControls` read inside a row; mutations touching none of these leave the row's stops as they stand.
 const RowStopCandidateSelector = `${ControlSelector}, ${FocusableSelector}, [${TabOutAttribute}]`;
 
@@ -770,16 +773,30 @@ export class ItemsSelectionEngine {
         if (target === null || root === null)
             return;
 
+        // A roving host's press focuses the row it lands on, a wrap's tile, which wears the mark as the root does.
+        const candidateRow = target.closest<HTMLElement>(ItemSelector);
+        const itemRow = candidateRow !== null && candidateRow.closest(RootSelector) === root ? candidateRow : null;
+        const stop = itemRow !== null && rovesFocus(root) ? rowFocusElement(root, itemRow) : null;
+        const focusTarget = target.closest<HTMLElement>(MouseFocusableSelector);
+
+        // A press inside a row's own focusable control lands there natively without reaching the host box or the list root, so toggling
+        // root/host attributes would only invalidate styles across every row in the list.
+        if (itemRow !== null && focusTarget !== null && focusTarget !== itemRow && focusTarget !== stop && itemRow.contains(focusTarget))
+            return;
+
+        // A roving row that already carries a tabindex catches the native press itself inside the host box, never focusing the box or root.
+        if (stop !== null && stop.hasAttribute("tabindex")) {
+            if (document.activeElement !== stop)
+                markPointerFocus(stop, true);
+
+            return;
+        }
+
         // The pointer's mark before the press's focus: the browser reads the style as the focus moves, ahead of the focus event, and a
-        // root coming back from elsewhere drew the keyboard's wash on its last cursor row for that read, which then faded out. A press
-        // that focuses a row's own control instead leaves the mark on an unfocused root, which nothing reads. A root focused already
-        // is marked by the press itself (`notePress`), ahead of the click that moves its cursor.
+        // root coming back from elsewhere drew the keyboard's wash on its last cursor row for that read, which then faded out. A root
+        // focused already is marked by the press itself (`notePress`), ahead of the click that moves its cursor.
         if (document.activeElement !== root)
             markPointerFocus(root, true);
-
-        // A roving host's press focuses the row it lands on, a wrap's tile, which wears the mark as the root does.
-        const row = rovesFocus(root) ? target.closest<HTMLElement>(ItemSelector) : null;
-        const stop = row !== null && row.closest(RootSelector) === root ? rowFocusElement(root, row) : null;
 
         if (stop !== null && document.activeElement !== stop)
             markPointerFocus(stop, true);

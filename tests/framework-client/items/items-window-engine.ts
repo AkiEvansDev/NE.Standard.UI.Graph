@@ -8,7 +8,7 @@ import { DefaultItemSize, readWindowFlag, readWindowNumber, resolveHostMode } fr
 import { findOwningComponentId } from "../addressing/dom-registry.ts";
 import type { ItemAnchorName, WebUIItemWindowRequest } from "../metadata/metadata-index.ts";
 import { observeSize } from "../interactions/element-size.ts";
-import { isEndAnchored } from "../interactions/scroll-anchor-engine.ts";
+import { followsEndAnchor, isEndAnchored } from "../interactions/scroll-anchor-engine.ts";
 import { keepHeldRow } from "../addressing/item-reveal.ts";
 import { logWarn } from "../metadata/logger.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
@@ -269,7 +269,7 @@ export class ItemsWindowEngine {
         for (const host of this.held) {
             if (!host.isConnected)
                 this.held.delete(host);
-            else if (!host.hasAttribute(WindowPagedAttribute))
+            else if (!host.hasAttribute(WindowPagedAttribute) && (this.getState(host).readingBefore || !followsEndAnchor(host)))
                 this.noteShownRow(host);
         }
     }
@@ -461,8 +461,12 @@ export class ItemsWindowEngine {
             return;
         }
 
-        if (host.clientWidth !== state.measuredWidth)
+        const measuresRows = readWindowNumber(host, WindowOffsetAttribute) !== null || drawsSkeleton(host);
+
+        if (measuresRows && host.clientWidth !== state.measuredWidth) {
+            this.noteShownRow(host);
             this.layout(host);
+        }
 
         this.scheduleRequest(host);
     }
@@ -682,6 +686,7 @@ export class ItemsWindowEngine {
 
         // A page stands on its own; a spacer standing for the rows before it would only push it down.
         if (host.hasAttribute(WindowPagedAttribute)) {
+            state.shown = null;
             ensureSpacer(host, TopSpacer, 0);
             ensureSpacer(host, BottomSpacer, 0);
             return;
@@ -727,8 +732,11 @@ export class ItemsWindowEngine {
             writeSkeletonSizes(host, state);
 
         // At the source's top a row put in above is the newest, and stays in view as it lands; one a read upwards brought is not.
-        if (state.readingBefore || !atSourceTop(host))
-            keepShownRow(host, items, state.shown);
+        // An end-anchored host following its newest end stays there rather than pulling back toward a trimmed top row.
+        if ((state.readingBefore || !atSourceTop(host)) && (state.readingBefore || !followsEndAnchor(host)))
+            state.shown = keepShownRow(host, items, state.shown);
+        else
+            state.shown = null;
 
         // The spacers stand for rows at an estimated height, so a row a jump brought into view is put back where it was shown.
         keepHeldRow(host);
@@ -883,24 +891,28 @@ function atSourceTop(host: Element): boolean {
  * a mean that moved, or rows read in or trimmed off above, would carry it away. Not by how far it moved on the screen: a reader who
  * scrolled since it was taken moved it too, and would be put back where they were.
  */
-function keepShownRow(host: Element, items: readonly Element[], shown: ShownRow | null): void {
+function keepShownRow(host: Element, items: readonly Element[], shown: ShownRow | null): ShownRow | null {
     const row = shown === null ? undefined : items.find(item => keyOf(item) === shown.key);
 
     if (shown === null || row === undefined)
-        return;
+        return null;
 
     const box = itemBox(row);
 
     // Not laid out, it stands nowhere.
     if (box.height <= 0)
-        return;
+        return shown;
 
     const scrollTop = readHostScroll(host).top;
-    const moved = box.top - viewportEdge(host) + scrollTop - shown.at;
+    const currentAt = box.top - viewportEdge(host) + scrollTop;
+    const moved = currentAt - shown.at;
 
     // Under half a pixel is a sub-pixel height read again, not a move.
     if (Math.abs(moved) >= 0.5)
         scrollHostTo(host, scrollTop + moved);
+
+    // Record the row's updated content offset so any subsequent layout without a fresh `noteShownRow` is idempotent.
+    return { key: shown.key, at: currentAt };
 }
 
 /** The first row the viewport shows, searched by halves since the rows stand in order down the host; null while it shows none. */

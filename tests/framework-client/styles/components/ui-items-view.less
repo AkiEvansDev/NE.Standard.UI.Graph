@@ -8,6 +8,18 @@
 @import "../mixins/scroll-room.less";
 @import "../mixins/selected.less";
 
+@property --ui-scroll-end-reserve-max {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --ui-scroll-end-reserve {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
+
 // Flex column: a block parent's definite height doesn't constrain a self-sizing child, so the scroller couldn't be bounded.
 .ui-items-view {
     .ui-responsive-reset(--ui-items-view-spacing);
@@ -42,6 +54,7 @@
     // a capped column (ContentMaxWidth) is centred by the sides growing, so the bar stays at the scroller's edge (core/scrollbar.less).
     .ui-responsive-reset(--ui-items-view-padding);
     .ui-responsive-property(padding, --ui-items-view-padding, @ui-scroll-room-padding);
+    .ui-responsive-property(--ui-scroll-end-reserve-max, --ui-items-view-end-reserve, 0px);
     @cap: .ui-responsive-chain(--ui-items-view-content-max-width; 100%)[@value];
     --ui-scroll-cap: calc((100% - @{cap}) / 2);
 }
@@ -61,9 +74,18 @@
     .ui-responsive-property(gap, --ui-items-view-spacing, @ui-space-4);
 }
 
+// Block flow (`flow-root`) rather than a flex column: growing one row re-lays out that row alone instead of every sibling, while
+// keeping `gap` above so `getComputedStyle(host).rowGap` still reports the active tier's spacing to virtualization.
 .ui-items-view--stack.ui-orientation--vertical > .ui-items-view__host,
 .ui-items-view--stack.ui-orientation--vertical > [data-ui-items-host] {
-    flex-direction: column;
+    display: flow-root;
+}
+
+@ui-vertical-stack-flow-child: ~":not(.ui-hidden, [hidden], template, [data-ui-empty-placeholder], .ui-action-bar)";
+
+.ui-items-view--stack.ui-orientation--vertical > .ui-items-view__host > @{ui-vertical-stack-flow-child}:nth-child(n + 2 of @{ui-vertical-stack-flow-child}),
+.ui-items-view--stack.ui-orientation--vertical > [data-ui-items-host] > @{ui-vertical-stack-flow-child}:nth-child(n + 2 of @{ui-vertical-stack-flow-child}) {
+    .ui-responsive-property(margin-top, --ui-items-view-spacing, 0);
 }
 
 .ui-items-view--accordion > .ui-items-view__host,
@@ -131,6 +153,18 @@
 // a pixel a row's height rounds away would otherwise read as the list stopping short. A Padding of the view's own says its end instead.
 .ui-items-view > [data-ui-scroll-anchor="End"]:not([data-ui-has-items-padding]) {
     padding-block-end: @ui-space-1;
+}
+
+// Absorbing tail reserve (`ItemsViewComponent.EndReserve`, driven by `ScrollAnchorEngine`): `inherits: false` keeps per-frame
+// shrinking O(1) while `::after` adds no DOM child that could displace a bottom window spacer.
+.ui-items-view:not(.ui-orientation--horizontal) > [data-ui-items-host][data-ui-scroll-anchor="End"]:not([data-ui-items-empty])::after {
+    --ui-scroll-end-reserve: inherit;
+    content: "";
+    display: block;
+    flex: 0 0 auto;
+    flex-basis: 100%;
+    height: var(--ui-scroll-end-reserve);
+    pointer-events: none;
 }
 
 // The engines size the spacers themselves; the browser's own anchoring would fight every pass that changes them.

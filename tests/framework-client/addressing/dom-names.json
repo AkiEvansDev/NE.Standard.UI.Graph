@@ -2862,6 +2862,10 @@
         "value":  "data-ui-scroll-anchor"
     },
     {
+        "constant":  "ScrollAnchorSmoothAttribute",
+        "value":  "data-ui-scroll-anchor-smooth"
+    },
+    {
         "constant":  "SearchDebounceAttribute",
         "value":  "data-ui-search-debounce"
     },

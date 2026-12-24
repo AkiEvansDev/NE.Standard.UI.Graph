@@ -1097,6 +1097,7 @@ export const ItemsViewClass = "ui-items-view";
 
 /** The end-anchor contract, shared with the virtualization engine, which keeps its own host at the end the same way. */
 export const ScrollAnchorAttribute = "data-ui-scroll-anchor";
+export const ScrollAnchorSmoothAttribute = "data-ui-scroll-anchor-smooth";
 
 export const SearchDebounceAttribute = "data-ui-search-debounce";
 export const SearchMinLengthAttribute = "data-ui-search-min-length";

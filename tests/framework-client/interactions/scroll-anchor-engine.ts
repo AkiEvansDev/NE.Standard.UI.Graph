@@ -1,5 +1,8 @@
 // `.ts` on the value imports: `node --test` runs this module directly.
-import { ActionBarClass, HostModeAttribute, PopupRoleSelector, ScrollAnchorAttribute, VisibilityTierAttributes, WindowMoreAfterAttribute, WindowSpacerAttribute } from "../addressing/dom-attributes.ts";
+import {
+    ActionBarClass, EmptyPlaceholderAttribute, GroupHeaderAttribute, HostModeAttribute, NonItemAttribute, PopupRoleSelector, ScrollAnchorAttribute, ScrollAnchorSmoothAttribute,
+    VisibilityTierAttributes, WindowMoreAfterAttribute, WindowSpacerAttribute
+} from "../addressing/dom-attributes.ts";
 import { observeMutations } from "./dom-mutations.ts";
 import { letGoOfRowsUnder } from "../addressing/item-reveal.ts";
 import { readWindowFlag } from "../addressing/items-host-mode.ts";
@@ -8,19 +11,37 @@ import { listen } from "../runtime/cleanup-scope.ts";
 const EndAnchor = "End";
 const EndAnchoredSelector = `[${ScrollAnchorAttribute}="${EndAnchor}"]`;
 
+const EndReserveVariable = "--ui-items-view-end-reserve";
+const EndReserveMaxVariable = "--ui-scroll-end-reserve-max";
+const ActiveEndReserveVariable = "--ui-scroll-end-reserve";
+
 // Slack rather than an exact comparison: fractional scroll positions and sub-pixel row heights fall short of it.
 const EndThreshold = 4;
+
+// Exponential smoothing time constant (~168 ms to 95% settle, frame-rate independent) and snap epsilon for `ScrollAnchorSmooth`.
+const ChaseTauMs = 56;
+const ChaseSnapEpsilon = 0.75;
+const RegenerateShrinkThreshold = 24;
 
 // What the reader does to scroll a list themselves, which lets go of a list held at its end, and of a row held in view (`item-reveal.ts`).
 const ReaderScrollEvents = ["wheel", "touchstart", "pointerdown", "keydown"];
 
+type ChaseState = {
+    lastTime: number;
+    lastTop: number;
+};
+
 // The containers a jump to the end stands at the end of — through the window it reads there, and whatever grows meanwhile — until the
 // reader scrolls: the scroll it causes and a window swapped under it are not the reader leaving the end.
 const heldAtEnd = new WeakSet<Element>();
+const pinnedToEnd = new WeakSet<Element>();
+const unpinnedFromEnd = new WeakSet<Element>();
+const activeChases = new Map<Element, ChaseState>();
 
 /** Holds an end-anchored container at its end until the reader scrolls it themselves: what a Scroll effect to the end asks for. */
 export function holdAtEnd(container: Element): void {
     heldAtEnd.add(container);
+    unpinnedFromEnd.delete(container);
 }
 
 /**
@@ -30,8 +51,24 @@ export function holdAtEnd(container: Element): void {
 export function releaseScrollHolds(element: Element): void {
     letGoOfRowsUnder(element);
 
-    for (let container = element.closest(EndAnchoredSelector); container !== null; container = container.parentElement?.closest(EndAnchoredSelector) ?? null)
+    for (let container = element.closest(EndAnchoredSelector); container !== null; container = container.parentElement?.closest(EndAnchoredSelector) ?? null) {
         heldAtEnd.delete(container);
+        activeChases.delete(container);
+    }
+}
+
+/** Whether an end-anchored container is currently held, gliding, or pinned at its newest end so window layout must not pull it back. */
+export function followsEndAnchor(container: Element): boolean {
+    if (!isEndAnchored(container))
+        return false;
+
+    if (heldAtEnd.has(container) || activeChases.has(container))
+        return true;
+
+    if (holdsOlderWindow(container) || unpinnedFromEnd.has(container))
+        return false;
+
+    return pinnedToEnd.has(container) || isAtEnd(container);
 }
 
 export type ScrollAnchorEngineOptions = {
@@ -51,11 +88,15 @@ export class ScrollAnchorEngine {
     // A row that grows once drawn (a picture loading) touches no node or character: only its box says so. None without the observer.
     private readonly resizes = typeof ResizeObserver === "function" ? new ResizeObserver(entries => this.handleResize(entries)) : null;
 
-    // The rows watched in each container, and each row's height when last seen.
+    // The rows watched in each container, the subset that stand for real content items, each container's last item, and row heights.
     private readonly watched = new WeakMap<Element, Set<Element>>();
+    private readonly watchedItems = new WeakMap<Element, Set<Element>>();
+    private readonly lastItems = new WeakMap<Element, Element | null>();
     // The containers whose own box is watched: a padding grown inside the scroll (what stands over the end) moves the end too.
     private readonly watchedContainers = new WeakSet<Element>();
     private readonly heights = new WeakMap<Element, number>();
+    private readonly reserves = new WeakMap<Element, number>();
+    private chaseFrame = 0;
 
     public constructor(options: ScrollAnchorEngineOptions = {}) {
         this.root = options.root ?? document;
@@ -63,7 +104,7 @@ export class ScrollAnchorEngine {
         listen(this.root, "scroll", domEvent => this.handleScroll(domEvent), { capture: true, passive: true });
 
         for (const type of ReaderScrollEvents)
-            listen(this.root, type, domEvent => letGo(domEvent), { capture: true, passive: true });
+            listen(this.root, type, domEvent => this.handleReaderGesture(domEvent), { capture: true, passive: true });
 
         // Visibility watched too: revealing a component inside an anchored pane is content arriving, and it touches no node or character.
         observeMutations(
@@ -77,6 +118,11 @@ export class ScrollAnchorEngine {
 
     public dispose(): void {
         this.resizes?.disconnect();
+
+        if (this.chaseFrame !== 0 && typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(this.chaseFrame);
+            this.chaseFrame = 0;
+        }
     }
 
     private handleScroll(domEvent: Event): void {
@@ -85,7 +131,37 @@ export class ScrollAnchorEngine {
         if (!(container instanceof Element) || !isEndAnchored(container))
             return;
 
-        this.pinned.set(container, heldAtEnd.has(container) || (isAtEnd(container) && !holdsOlderWindow(container)));
+        const chase = activeChases.get(container);
+
+        if (chase !== undefined) {
+            // A scroll upward during a smooth glide is the reader pulling away; the glide's own forward ticks stay pinned.
+            if (container.scrollTop < chase.lastTop - 1 && !heldAtEnd.has(container)) {
+                activeChases.delete(container);
+                this.setPinned(container, false);
+            }
+
+            return;
+        }
+
+        this.setPinned(container, heldAtEnd.has(container) || (isAtEnd(container) && !holdsOlderWindow(container)));
+    }
+
+    private handleReaderGesture(domEvent: Event): void {
+        letGoOfRowsUnder(domEvent.target);
+
+        const container = domEvent.target instanceof Element ? domEvent.target.closest(EndAnchoredSelector) : null;
+
+        if (container === null)
+            return;
+
+        heldAtEnd.delete(container);
+
+        if (domEvent.type === "wheel" && "deltaY" in domEvent && (domEvent as WheelEvent).deltaY < 0) {
+            activeChases.delete(container);
+
+            if (!isAtEnd(container))
+                this.setPinned(container, false);
+        }
     }
 
     private followContent(): void {
@@ -108,11 +184,18 @@ export class ScrollAnchorEngine {
                 if (mutation.type === "childList" && isAnchoredOverlayMutation(mutation, target, owner))
                     continue;
 
-                containers.add(owner);
-
-                if (mutation.type === "childList" && target === owner)
+                if (mutation.type === "childList" && target === owner) {
+                    containers.add(owner);
                     childrenChanged.add(owner);
+                    continue;
+                }
 
+                // Streamed text and inner markup inside an already-measured row need no synchronous `scrollHeight` read on every token:
+                // `ResizeObserver` runs before paint on the exact frames where the row's box actually grows.
+                if (this.resizes !== null && mutation.type !== "attributes" && this.isObservedSizedRowContent(owner, target))
+                    continue;
+
+                containers.add(owner);
                 continue;
             }
 
@@ -155,14 +238,24 @@ export class ScrollAnchorEngine {
             this.followEach(containers, childrenChanged);
     }
 
+    private isObservedSizedRowContent(owner: Element, target: Element): boolean {
+        let row: Element | null = target;
+
+        while (row !== null && row.parentElement !== owner)
+            row = row.parentElement;
+
+        return row !== null && this.watched.get(owner)?.has(row) === true && (this.heights.get(row) ?? 0) > 0;
+    }
+
     private followEach(containers: Iterable<Element>, childrenChanged?: ReadonlySet<Element>): void {
         for (const container of containers) {
-            if (childrenChanged === undefined || childrenChanged.has(container) || !this.watchedContainers.has(container))
-                this.watchRows(container);
+            const instant = childrenChanged === undefined || childrenChanged.has(container) || !this.watched.has(container)
+                ? this.watchRows(container)
+                : false;
 
             if (heldAtEnd.has(container)) {
-                this.pinned.set(container, true);
-                scrollToEnd(container);
+                this.setPinned(container, true);
+                this.scrollEnd(container, instant);
                 continue;
             }
 
@@ -171,27 +264,28 @@ export class ScrollAnchorEngine {
 
             // Short of the source's end the end is a spacer: scrolling there would swap the window opened on (a search hit) for the newest.
             if (holdsOlderWindow(container)) {
-                this.pinned.set(container, false);
+                this.setPinned(container, false);
                 continue;
             }
 
-            this.pinned.set(container, true);
-            scrollToEnd(container);
+            this.setPinned(container, true);
+            this.scrollEnd(container, instant);
         }
     }
 
-    /** Watches the boxes of the container's rows as they stand; a spacer is the engines' to size, not content growing. */
-    private watchRows(container: Element): void {
-        if (this.resizes === null)
-            return;
-
-        if (!this.watchedContainers.has(container)) {
+    /** Watches the boxes of the container's rows as they stand and updates any tail reserve; returns true when scroll must be instant. */
+    private watchRows(container: Element): boolean {
+        if (this.resizes !== null && !this.watchedContainers.has(container)) {
             this.watchedContainers.add(container);
             this.resizes.observe(container);
         }
 
         const previous = this.watched.get(container);
+        const previousItems = this.watchedItems.get(container);
         const current = new Set<Element>();
+        const currentItems = new Set<Element>();
+        let overlapCount = 0;
+        let lastItem: Element | null = null;
 
         for (const child of container.children) {
             if (child.hasAttribute(WindowSpacerAttribute))
@@ -200,7 +294,15 @@ export class ScrollAnchorEngine {
             current.add(child);
 
             if (previous?.has(child) !== true)
-                this.resizes.observe(child);
+                this.resizes?.observe(child);
+
+            if (isRealContentRow(child)) {
+                currentItems.add(child);
+                lastItem = child;
+
+                if (previousItems?.has(child) === true)
+                    overlapCount++;
+            }
         }
 
         for (const child of previous ?? []) {
@@ -208,11 +310,42 @@ export class ScrollAnchorEngine {
                 this.forget(child);
         }
 
-        // An emptied container (Invalidate, Clear) has no row left for the reader to stand on: its next rows open at its end again.
-        if (current.size === 0 && (previous?.size ?? 0) > 0)
-            this.pinned.set(container, true);
-
         this.watched.set(container, current);
+        this.watchedItems.set(container, currentItems);
+        this.lastItems.set(container, lastItem);
+
+        if (previousItems === undefined) {
+            this.writeReserve(container, 0);
+            return true;
+        }
+
+        // An emptied container (Invalidate, Clear) has no row left for the reader to stand on: its next rows open at its end again.
+        if (currentItems.size === 0) {
+            this.writeReserve(container, 0);
+            activeChases.delete(container);
+
+            if (previousItems.size > 0)
+                this.setPinned(container, true);
+
+            return true;
+        }
+
+        // Every prior row disappeared in one swap (switching conversations or windows): jump straight to the new end with no reserve.
+        if (previousItems.size > 0 && overlapCount === 0) {
+            this.writeReserve(container, 0);
+            activeChases.delete(container);
+            return true;
+        }
+
+        // New trailing row(s) appended to a live list standing at its end arm the absorbing cushion for incoming streamed growth.
+        if (lastItem !== null && !previousItems.has(lastItem) && this.followsEnd(container)) {
+            const configured = readConfiguredReserve(container);
+
+            if (configured > 0)
+                this.writeReserve(container, configured);
+        }
+
+        return false;
     }
 
     private handleResize(entries: readonly ResizeObserverEntry[]): void {
@@ -242,6 +375,29 @@ export class ScrollAnchorEngine {
             if (before === box.height)
                 continue;
 
+            if (before !== undefined && row === this.lastItems.get(container) && this.followsEnd(container)) {
+                const configured = readConfiguredReserve(container);
+
+                if (configured > 0) {
+                    if (box.height > before) {
+                        const active = this.reserves.get(container) ?? 0;
+
+                        if (active > 0) {
+                            const delta = box.height - before;
+                            const absorbed = Math.min(active, delta);
+
+                            this.writeReserve(container, active - absorbed);
+
+                            if (delta <= active)
+                                continue;
+                        }
+                    }
+                    else if (before - box.height >= RegenerateShrinkThreshold) {
+                        this.writeReserve(container, configured);
+                    }
+                }
+            }
+
             // The first sight of a row is its drawing, which the container's own change answered — but it may have grown since that
             // answer measured it (a picture sized between the two), which only a container held at its end has to follow.
             const above = before !== undefined && box.top + before <= container.getBoundingClientRect().top ? box.height - before : 0;
@@ -251,7 +407,7 @@ export class ScrollAnchorEngine {
 
         for (const [container, above] of grown) {
             if (this.followsEnd(container)) {
-                scrollToEnd(container);
+                this.scrollEnd(container, false);
             }
             // Where the browser anchors the scroll itself it has already kept the row in place, and a virtualized host holds its top row
             // on its own next pass; a windowed host, which turns the browser's off, is kept here.
@@ -270,12 +426,114 @@ export class ScrollAnchorEngine {
         }
 
         if (this.followsEnd(container))
-            scrollToEnd(container);
+            this.scrollEnd(container, false);
     }
 
     /** Whether a change in the container keeps it at its end: held there, or standing there and showing the source's newest window. */
     private followsEnd(container: Element): boolean {
         return heldAtEnd.has(container) || (this.pinned.get(container) !== false && !holdsOlderWindow(container));
+    }
+
+    private setPinned(container: Element, value: boolean): void {
+        this.pinned.set(container, value);
+
+        if (value) {
+            pinnedToEnd.add(container);
+            unpinnedFromEnd.delete(container);
+        }
+        else {
+            pinnedToEnd.delete(container);
+            unpinnedFromEnd.add(container);
+            activeChases.delete(container);
+        }
+    }
+
+    private scrollEnd(container: Element, instant: boolean): void {
+        if (instant || !isSmoothAnchored(container)) {
+            activeChases.delete(container);
+            scrollToEnd(container);
+            return;
+        }
+
+        const target = Math.max(0, container.scrollHeight - container.clientHeight);
+        const remaining = target - container.scrollTop;
+
+        if (remaining <= ChaseSnapEpsilon) {
+            activeChases.delete(container);
+            scrollToEnd(container);
+            return;
+        }
+
+        const maxDistance = Math.max(container.clientHeight * 1.5, 640);
+
+        if (remaining > maxDistance)
+            container.scrollTop = target - maxDistance;
+
+        const existing = activeChases.get(container);
+
+        if (existing !== undefined)
+            existing.lastTop = container.scrollTop;
+        else
+            activeChases.set(container, { lastTime: 0, lastTop: container.scrollTop });
+
+        this.ensureChaseLoop();
+    }
+
+    private ensureChaseLoop(): void {
+        if (this.chaseFrame !== 0 || activeChases.size === 0 || typeof requestAnimationFrame !== "function")
+            return;
+
+        this.chaseFrame = requestAnimationFrame(now => this.stepChases(now));
+    }
+
+    private stepChases(now: number): void {
+        this.chaseFrame = 0;
+
+        for (const [container, chase] of [...activeChases.entries()]) {
+            if (!container.isConnected || !isEndAnchored(container) || !this.followsEnd(container)) {
+                activeChases.delete(container);
+                continue;
+            }
+
+            const target = Math.max(0, container.scrollHeight - container.clientHeight);
+            const remaining = target - container.scrollTop;
+
+            if (remaining <= ChaseSnapEpsilon) {
+                activeChases.delete(container);
+                scrollToEnd(container);
+                continue;
+            }
+
+            const dt = chase.lastTime > 0 ? Math.min(64, Math.max(4, now - chase.lastTime)) : 16.67;
+            const alpha = 1 - Math.exp(-dt / ChaseTauMs);
+            const step = Math.min(remaining, Math.max(1, remaining * alpha));
+
+            container.scrollTop += step;
+            chase.lastTime = now;
+            chase.lastTop = container.scrollTop;
+        }
+
+        this.ensureChaseLoop();
+    }
+
+    private writeReserve(container: Element, next: number): void {
+        const clamped = next > 0.5 ? Math.round(next * 100) / 100 : 0;
+        const previous = this.reserves.get(container) ?? 0;
+
+        if (clamped === previous)
+            return;
+
+        this.reserves.set(container, clamped);
+
+        const style = (container as HTMLElement).style;
+
+        if (style === undefined)
+            return;
+
+        if (clamped > 0)
+            style.setProperty(ActiveEndReserveVariable, `${clamped}px`);
+        else
+            style.removeProperty(ActiveEndReserveVariable);
     }
 
     private forget(row: Element): void {
@@ -284,14 +542,40 @@ export class ScrollAnchorEngine {
     }
 }
 
-/** The reader's own scroll gesture inside a held list lets it go; the scroll that follows says where it stands. */
-function letGo(domEvent: Event): void {
-    letGoOfRowsUnder(domEvent.target);
+function isRealContentRow(child: Element): boolean {
+    return !child.hasAttribute(EmptyPlaceholderAttribute)
+        && !child.hasAttribute(GroupHeaderAttribute)
+        && !child.hasAttribute(NonItemAttribute)
+        && child.tagName !== "TEMPLATE"
+        && !child.classList.contains(ActionBarClass);
+}
 
-    const container = domEvent.target instanceof Element ? domEvent.target.closest(EndAnchoredSelector) : null;
+function readConfiguredReserve(container: Element): number {
+    const inlineStyle = container.getAttribute("style");
 
-    if (container !== null)
-        heldAtEnd.delete(container);
+    if (inlineStyle === null || !inlineStyle.includes(EndReserveVariable))
+        return 0;
+
+    const computed = getComputedStyle(container).getPropertyValue?.(EndReserveMaxVariable) ?? "";
+    const resolved = Number.parseFloat(computed);
+
+    if (Number.isFinite(resolved) && resolved > 0)
+        return resolved;
+
+    const authored = (container as HTMLElement).style?.getPropertyValue?.(EndReserveVariable) ?? "";
+    const fallback = Number.parseFloat(authored);
+
+    return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
+}
+
+function isSmoothAnchored(container: Element): boolean {
+    if (!container.hasAttribute(ScrollAnchorSmoothAttribute) || typeof requestAnimationFrame !== "function")
+        return false;
+
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+        return false;
+
+    return true;
 }
 
 // All the way, not to within `isAtEnd`'s slack: that slack says the reader is still at the end, but a list stopped inside it shows its

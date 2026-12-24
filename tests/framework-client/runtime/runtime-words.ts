@@ -179,8 +179,18 @@ export function rewritePageWords(
     const started = performance.now();
     let nextCulturesLanguage = culturesLanguage;
 
-    // A package may have put parts on the page meanwhile (a grid's open detail) that the index has not seen.
-    dom.invalidate();
+    // A package may have put parts on the page meanwhile (a grid's open detail) that the index has not seen; on a periodic `only` tick
+    // (`holdsMoment`), invalidate lazily only when a static or pushed non-row value actually matches.
+    let domInvalidated = false;
+    const ensureDomInvalidated = (): void => {
+        if (!domInvalidated) {
+            domInvalidated = true;
+            dom.invalidate();
+        }
+    };
+
+    if (only === undefined)
+        ensureDomInvalidated();
 
     // First: the packs are what a number field and a package's cells draw again by, as they hear the change.
     if (clientStrings.language !== nextCulturesLanguage) {
@@ -190,8 +200,8 @@ export function rewritePageWords(
 
     // Later over earlier: a row's own words last.
     clientStrings.rewriteMarks(root, only);
-    rewriteStaticWords(root, dom, metadata, propertyPatchEngine, only);
-    propertyPatchEngine.rewriteWords(only);
+    rewriteStaticWords(root, dom, metadata, propertyPatchEngine, only, ensureDomInvalidated);
+    propertyPatchEngine.rewriteWords(only, ensureDomInvalidated);
     itemsRenderer.rewriteRowWords(root, only);
 
     const title = hydration?.title ?? null;
@@ -216,12 +226,15 @@ function rewriteStaticWords(
     dom: DomRegistry,
     metadata: MetadataIndex,
     propertyPatchEngine: PropertyPatchEngine,
-    only?: (value: unknown) => boolean
+    only?: (value: unknown) => boolean,
+    beforeMatch?: () => void
 ): void {
     const words = only === undefined ? metadata.getWords() : metadata.getWords().filter(word => only(word.key));
 
     if (words.length === 0)
         return;
+
+    beforeMatch?.();
 
     const templates: ParentNode[] = [];
 

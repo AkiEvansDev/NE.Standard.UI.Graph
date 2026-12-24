@@ -232,7 +232,9 @@ export class PropertyPatchEngine {
      * Writes every recorded translatable value again in the table's language — only those `only` names, where given; the state is
      * unchanged, so no handler hears it.
      */
-    public rewriteWords(only?: (value: unknown) => boolean): void {
+    public rewriteWords(only?: (value: unknown) => boolean, beforeFirstMatch?: () => void): void {
+        let notified = false;
+
         for (const entry of [...this.state.entries()]) {
             const value = entry.value;
             // An author's text as a whole value reads as the plain string it stands for (`shownValue`).
@@ -240,8 +242,14 @@ export class PropertyPatchEngine {
                 ? this.addressResolver.isTranslatable(entry.reference)
                 : isPhrase(value);
 
-            if (translatable && (only === undefined || only(value)))
+            if (translatable && (only === undefined || only(value))) {
+                if (!notified) {
+                    notified = true;
+                    beforeFirstMatch?.();
+                }
+
                 this.applyPropertyValue(entry.reference, entry.dynamicParameters, value, false);
+            }
         }
     }
 

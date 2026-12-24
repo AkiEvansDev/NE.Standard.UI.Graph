@@ -8,9 +8,10 @@ import { resolveOperationElements } from "../addressing/operation-targets.ts";
 import { readComponentId } from "../addressing/dom-registry.ts";
 import type { ConverterRegistry } from "../extensions/converters.ts";
 import type { RowDecoratorRegistry } from "./row-decorators.ts";
-import { getIdValue } from "../metadata/metadata-index.ts";
+import { getBindingParameterKind, getIdValue } from "../metadata/metadata-index.ts";
 import type { MetadataIndex, WebDomOperation, WebRenderBindingMetadata, WebRenderItemsTemplateMetadata } from "../metadata/metadata-index.ts";
-import { forEachSubtree, shownValue } from "../rendering/client-strings.ts";
+import { shownValue } from "../rendering/client-strings.ts";
+import { holdsMoment, holdsPageWritten } from "../rendering/words.ts";
 import { logWarn } from "../metadata/logger.ts";
 import type { PropertyStateStore } from "../state/property-state-store.ts";
 import { markupWords, readsMarkup } from "../rendering/shown-words.ts";
@@ -55,8 +56,12 @@ export class ItemsTemplateRenderer {
     // Warned once per binding, not per row: most items leave a row's abilities unset, and one line is what a typo needs.
     private readonly unresolved = new Set<number>();
 
-    // The item-scoped bindings whose value is looked up as a key, with their elements' selector; built on the first language switch.
-    private translatableRowBindings: readonly (readonly [binding: WebRenderBindingMetadata, selector: string])[] | null = null;
+    // The item-scoped bindings whose value is looked up as a key, with their elements' selector and innermost dynamic scope id.
+    private translatableRowBindings: readonly (readonly [binding: WebRenderBindingMetadata, selector: string, scopeComponentId: number])[] | null = null;
+
+    // The item scope component ids whose registered or mutated items have ever carried a page-written value (`UIMoment`, `UIFileSize`).
+    private readonly pageWrittenScopes = new Set<number>();
+    private hasUnscopedPageWritten = false;
 
     // What a row built from its template is given before its bindings: the collections its hosts share with every row's copy.
     private fillRow: ((row: Element) => void) | null = null;
@@ -140,10 +145,14 @@ export class ItemsTemplateRenderer {
     /** Registers a server-rendered item, which never passed through renderItem and so has no entry yet. */
     public registerItemScope(root: Element, scopeComponentId: number, item: unknown): void {
         this.itemStackByRoot.set(root, { scopeComponentId, item });
+        this.notePageWritten(scopeComponentId, item);
     }
 
     /** Remembers the item scopes written onto a component-items host so both the instance and clones of an enclosing template resolve them. */
     public rememberComponentItems(hostOrComponentId: Element | number, itemsByKey: ReadonlyMap<string, ItemStackEntry>, componentId?: number): void {
+        for (const entry of itemsByKey.values())
+            this.notePageWritten(entry.scopeComponentId, entry.item);
+
         if (typeof hostOrComponentId === "number") {
             if (hostOrComponentId > 0)
                 this.componentItemsByHostId.set(hostOrComponentId, itemsByKey);
@@ -200,6 +209,8 @@ export class ItemsTemplateRenderer {
         if (entry === undefined)
             return;
 
+        this.notePageWritten(entry.scopeComponentId, value);
+
         const item = writeItemValuePath(entry.item, path, value);
 
         if (item !== entry.item) {
@@ -232,6 +243,7 @@ export class ItemsTemplateRenderer {
         const templateRootComponentId = readComponentId(root);
         const ownEntry: ItemStackEntry = { scopeComponentId: templateRootComponentId, item };
         this.itemStackByRoot.set(root, ownEntry);
+        this.notePageWritten(templateRootComponentId, item);
         this.fillRow?.(root);
         this.populateBoundElements(root, [...ancestors, ownEntry]);
 
@@ -287,22 +299,45 @@ export class ItemsTemplateRenderer {
         if (bindings.length === 0)
             return;
 
-        forEachSubtree(root, subtree => {
-            for (const [binding, selector] of bindings) {
-                for (const element of subtree.querySelectorAll(selector)) {
-                    const stack = this.stackOf(element);
+        const pageWrittenOnly = only === holdsMoment || only === holdsPageWritten;
 
-                    // A row the server drew holds no scope for an item nested in it (a slot's value): the words it was drawn with stay.
-                    if (holdsScopes(binding, stack))
-                        this.applyBoundAttribute(element, binding, stack, only);
-                }
+        for (const [binding, selector, scopeComponentId] of bindings) {
+            if (pageWrittenOnly && !this.mayHoldPageWritten(binding, scopeComponentId, only))
+                continue;
+
+            for (const element of root.querySelectorAll(selector)) {
+                const stack = this.stackOf(element);
+
+                // A row the server drew holds no scope for an item nested in it (a slot's value): the words it was drawn with stay.
+                if (stack.length > 0 && holdsScopes(binding, stack))
+                    this.applyBoundAttribute(element, binding, stack, only);
             }
-        });
+        }
+    }
+
+    private mayHoldPageWritten(binding: WebRenderBindingMetadata, scopeComponentId: number, only: (value: unknown) => boolean): boolean {
+        if (binding.fallbackValue !== undefined && binding.fallbackValue !== null && only(binding.fallbackValue))
+            return true;
+
+        if (scopeComponentId > 0)
+            return this.pageWrittenScopes.has(scopeComponentId);
+
+        return this.pageWrittenScopes.size > 0 || this.hasUnscopedPageWritten;
+    }
+
+    private notePageWritten(scopeComponentId: number, value: unknown): void {
+        if (!holdsPageWritten(value))
+            return;
+
+        if (scopeComponentId > 0)
+            this.pageWrittenScopes.add(scopeComponentId);
+        else
+            this.hasUnscopedPageWritten = true;
     }
 
     /** The item-scoped bindings of a translatable property, by the attribute a row element carries for each. */
-    private findTranslatableRowBindings(): (readonly [WebRenderBindingMetadata, string])[] {
-        const bindings: (readonly [WebRenderBindingMetadata, string])[] = [];
+    private findTranslatableRowBindings(): (readonly [WebRenderBindingMetadata, string, number])[] {
+        const bindings: (readonly [WebRenderBindingMetadata, string, number])[] = [];
 
         for (const binding of this.metadata.metadata.bindings) {
             const definition = this.metadata.getPropertyDefinition(binding.propertyId);
@@ -312,7 +347,7 @@ export class ItemsTemplateRenderer {
 
             const bindingId = getIdValue(binding.bindingId);
 
-            bindings.push([binding, `[${BindingAttributePrefix}${toKebabCase(definition.propertyName)}="${cssAttributeValue(bindingId)}"]`]);
+            bindings.push([binding, `[${BindingAttributePrefix}${toKebabCase(definition.propertyName)}="${cssAttributeValue(bindingId)}"]`, lastDynamicScopeId(binding)]);
         }
 
         return bindings;
@@ -328,6 +363,7 @@ export class ItemsTemplateRenderer {
 
     /** Populates the bindings an element carries itself, for a composite root built by hand rather than cloned from a template. */
     public populateElement(root: Element, item: unknown, scopeComponentId: number, ancestors: readonly ItemStackEntry[]): void {
+        this.notePageWritten(scopeComponentId, item);
         this.populateBoundElements(root, [...ancestors, { scopeComponentId, item }]);
     }
 
@@ -473,6 +509,21 @@ export class ItemsTemplateRenderer {
 /** Whether a binding reads an item's path, rather than the controller's value pushed to every copy. */
 function isItemScoped(binding: WebRenderBindingMetadata): boolean {
     return binding.itemTemplate !== null && binding.itemTemplate !== undefined;
+}
+
+function lastDynamicScopeId(binding: WebRenderBindingMetadata): number {
+    let scopeId = 0;
+
+    for (const parameter of binding.itemTemplateParameters ?? []) {
+        if (getBindingParameterKind(parameter.kind) === "Dynamic") {
+            const id = getIdValue(parameter.componentId);
+
+            if (id > 0)
+                scopeId = id;
+        }
+    }
+
+    return scopeId;
 }
 
 /** Whether every item scope a binding's parameters name is on the stack, so its value can be read again. */
