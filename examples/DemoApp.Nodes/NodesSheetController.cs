@@ -193,7 +193,7 @@ internal abstract partial class NodesSheetController : UIControllerBase
         if (ReadOnly || string.IsNullOrEmpty(node) || string.IsNullOrEmpty(pin) || string.IsNullOrEmpty(selection))
             return UICommandResult.Ok();
 
-        UIUploadSelection chosen = await Context.Uploads.GetSelectionAsync(Context.Handle, selection, cancellationToken).ConfigureAwait(false);
+        UIUploadSelection chosen = await Context.Uploads.GetSelectionAsync(selection, cancellationToken).ConfigureAwait(false);
         UIUploadFile? file = chosen.SingleFile;
 
         if (file is null)
@@ -202,7 +202,7 @@ internal abstract partial class NodesSheetController : UIControllerBase
             return UICommandResult.Ok();
         }
 
-        UIUploadedFile opened = await Context.Uploads.OpenAsync(Context.Handle, file.FileId, cancellationToken: cancellationToken).ConfigureAwait(false);
+        UIUploadedFile opened = await Context.Uploads.OpenAsync(file.FileId, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         await using (opened.ConfigureAwait(false))
         {

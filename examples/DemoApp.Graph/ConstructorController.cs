@@ -44,10 +44,7 @@ internal sealed partial class ConstructorController : UIControllerBase
     [UICommand]
     public UICommandResult ResetCatalogue()
     {
-        Catalogue.Clear();
-        foreach (UIProductionEntry entry in SeedCatalogue())
-            Catalogue.Add(entry);
-
+        Catalogue.ReplaceAll(SeedCatalogue());
         Document = UIProductionDocument.Empty;
         Status = new UIPhrase("planner.constructor.status.start");
         return UICommandResult.Ok([new DiscardFormEffect(CanvasForm)]);
@@ -65,6 +62,7 @@ internal sealed partial class ConstructorController : UIControllerBase
             new UICraft("refine-wafer")
             {
                 Title = "Crystal slicing",
+                Icon = MaterialIcons.Diamond,
                 Ingredients = [new UICraftAmount("quartz", 2)],
                 Products = [new UICraftAmount("wafer", 1)],
                 Time = TimeSpan.FromSeconds(4)

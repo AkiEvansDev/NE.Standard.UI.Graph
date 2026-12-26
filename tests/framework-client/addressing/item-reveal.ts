@@ -4,7 +4,7 @@
 
 // `.ts` on the value imports: `node --test` runs this module directly.
 import { ComponentKeyAttribute, ComponentSelector, GroupAnchorAttribute, GroupHeaderAttribute, ItemsHostAttribute } from "./dom-attributes.ts";
-import { viewportOf } from "./items-viewport.ts";
+import { noteProgrammaticScroll, viewportOf } from "./items-viewport.ts";
 
 /** Where along the viewport the row stands: the block of a scroll into view. */
 export type RevealBlock = "Start" | "Center" | "End" | "Nearest";
@@ -61,6 +61,7 @@ function bringIntoView(host: Element, row: Element, block: RevealBlock, behavior
 
     // A list that does not scroll itself stands in a page that does: the browser brings it into view there.
     if (viewport.scrollHeight <= viewport.clientHeight) {
+        noteProgrammaticScroll();
         (header ?? row).scrollIntoView({ behavior, block: block === "Start" ? "start" : block === "End" ? "end" : block === "Center" ? "center" : "nearest" });
         return;
     }
@@ -74,6 +75,8 @@ function bringIntoView(host: Element, row: Element, block: RevealBlock, behavior
 
     if (delta === 0)
         return;
+
+    noteProgrammaticScroll();
 
     if (behavior === "smooth")
         viewport.scrollTo({ top: viewport.scrollTop + delta, behavior });
@@ -100,20 +103,22 @@ function offsetFor(block: RevealBlock, top: number, bottom: number, height: numb
 }
 
 /** Puts a held row back where it was asked to stand, once the window around it was laid out again; lets go of one no longer drawn. */
-export function keepHeldRow(host: Element): void {
+export function keepHeldRow(host: Element): boolean {
     const hold = held.get(host);
 
     if (hold === undefined)
-        return;
+        return false;
 
     const row = rowOf(host, hold.key);
 
     if (row === null) {
         held.delete(host);
-        return;
+        return false;
     }
 
     bringIntoView(host, row, hold.block, "auto");
+
+    return true;
 }
 
 /** Lets go of the row a host holds, for a scroll the page was asked for elsewhere (a jump to the end). */

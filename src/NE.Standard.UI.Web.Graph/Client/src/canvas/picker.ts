@@ -12,6 +12,7 @@ export type PickerEntry = {
     readonly category?: string | null;
     /** The one line the picker shows under the title. */
     readonly description?: string | null;
+    readonly image?: string | null;
     readonly icon?: string | null;
 };
 
@@ -564,10 +565,11 @@ export class Picker<TEntry extends PickerEntry> {
     }
 
     private ensureCachedEntry(type: TEntry): CachedEntry {
-        const icon = type.icon ?? "";
+        const image = (type.image ?? "").trim();
+        const icon = (type.icon ?? "").trim();
         const description = type.description ?? "";
         const category = type.category ?? "";
-        const signature = `${type.title}\0${description}\0${category}\0${icon}`;
+        const signature = `${type.title}\0${description}\0${category}\0${image}\0${icon}`;
         const existing = this.entryCache.get(type.key);
 
         if (existing !== undefined && existing.signature === signature)
@@ -585,8 +587,30 @@ export class Picker<TEntry extends PickerEntry> {
         entry.setAttribute("aria-selected", "false");
         entry.setAttribute(KindAttribute, type.key);
 
-        // The entry's own icon, as a renderer would write one — a pack's glyph, one of the framework's marks, or a picture.
-        if (icon.length > 0) {
+        // The entry's own picture when validated, else its icon, as a renderer would write one.
+        if (image.length > 0) {
+            const box = document.createElement("span");
+            const picture = document.createElement("img");
+
+            box.className = "ui-graph__picker-entry-icon";
+            box.setAttribute("aria-hidden", "true");
+            box.setAttribute("data-ui-graph-picture", "");
+            picture.src = image;
+            picture.alt = "";
+            picture.draggable = false;
+            picture.addEventListener("error", () => {
+                picture.remove();
+                box.removeAttribute("data-ui-graph-picture");
+
+                if (icon.length > 0)
+                    this.icons.apply(box, icon);
+                else
+                    box.remove();
+            }, { once: true });
+            box.append(picture);
+            entry.append(box);
+        }
+        else if (icon.length > 0) {
             const box = document.createElement("span");
 
             box.className = "ui-graph__picker-entry-icon";

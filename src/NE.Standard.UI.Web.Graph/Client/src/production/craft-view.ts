@@ -1,7 +1,7 @@
 // A craft's pill: its name and run length, ingredients entering and products leaving. Only a craft with several or shared products
 // is drawn so; one that alone makes a resource collapses onto its edges. Resources use the graph's card; amounts are edge labels.
 
-import type { NumberFormatting, Tooltips } from "ne-standard-ui";
+import type { Icons, NumberFormatting, Tooltips, Urls } from "ne-standard-ui";
 import { hoverTooltip, ItemTitleSelector, nodeRoot } from "../canvas/canvas-dom.ts";
 import type { CanvasItem } from "../canvas/canvas-model.ts";
 import type { DraftConflict } from "../graph/draft.ts";
@@ -9,7 +9,9 @@ import { appendLinkHandles } from "../graph/link-drag.ts";
 import type { Craft, CraftAmount, Resource } from "./model.ts";
 
 export type CraftViewOptions = {
+    readonly icons: Icons;
     readonly tooltips: Tooltips;
+    readonly urls: Urls;
     /** What a craft with no name of its own is called. */
     readonly word: string;
     /** Whether the craft wears the handle a product is pulled out of. */
@@ -36,8 +38,41 @@ export function numberWriter(numbers: NumberFormatting, root: Element): NumberWr
 
 export function renderCraft(placement: CanvasItem, craft: Craft, options: CraftViewOptions): HTMLElement {
     const root = nodeRoot("ui-graph__node ui-graph__craft", craft.id, placement, craft.color, options.conflict);
+    const image = craft.image !== null && options.urls.isImageSource(craft.image) ? craft.image : null;
+    const icon = craft.icon !== null && craft.icon.trim().length > 0 ? craft.icon : null;
     const name = document.createElement("span");
     const time = document.createElement("span");
+
+    if (image !== null) {
+        const box = document.createElement("span");
+        const picture = document.createElement("img");
+
+        box.className = "ui-graph__craft-icon";
+        box.setAttribute("aria-hidden", "true");
+        box.setAttribute("data-ui-graph-picture", "");
+        picture.src = image;
+        picture.alt = "";
+        picture.draggable = false;
+        picture.addEventListener("error", () => {
+            picture.remove();
+            box.removeAttribute("data-ui-graph-picture");
+
+            if (icon !== null)
+                options.icons.apply(box, icon);
+            else
+                box.remove();
+        }, { once: true });
+        box.append(picture);
+        root.append(box);
+    }
+    else if (icon !== null) {
+        const box = document.createElement("span");
+
+        box.className = "ui-graph__craft-icon";
+        box.setAttribute("aria-hidden", "true");
+        options.icons.apply(box, icon);
+        root.append(box);
+    }
 
     // The name a rename lays its field over: emptied, the craft is called what every unnamed one is.
     name.className = `${TitleClass} ui-graph__craft-name`;

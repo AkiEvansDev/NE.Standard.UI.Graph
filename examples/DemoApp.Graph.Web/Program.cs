@@ -23,6 +23,6 @@ WebApplication app = builder.Build();
 // The planner's tables exist before the first request is answered, seeded with the starter factory when empty.
 app.Services.GetRequiredService<PlannerDatabase>().EnsureCreated();
 
-await app.MapStandardUIWebAsync().ConfigureAwait(false);
+app.MapStandardUIWeb();
 
 await app.RunAsync().ConfigureAwait(false);

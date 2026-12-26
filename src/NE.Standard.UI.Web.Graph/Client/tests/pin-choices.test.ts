@@ -807,7 +807,7 @@ test("picture pins stamp effective data-ui-file-max-size on compact and large ed
     const canvas = FakeElement.of("ui-graph", {
         "data-ui-id": "70",
         "data-ui-graph-catalog": JSON.stringify([pictureType]),
-        "data-ui-graph-max-image-size": "8192"
+        "data-ui-file-max-size": "8192"
     }).append(
         scene,
         makeTemplate("graph-editor:image", compactTemplate),
@@ -914,13 +914,13 @@ test("picture pins stamp effective data-ui-file-max-size on compact and large ed
         assert.equal(compactField.getAttribute("data-ui-file-max-size"), "2048");
         assert.equal(largeField.getAttribute("data-ui-file-max-size"), "8192");
 
-        // Dynamic `BindMaxImageSize` update mutates mounted picture pins without touching pin-specific overrides.
-        canvas.setAttribute("data-ui-graph-max-image-size", "16384");
+        // Dynamic `BindMaxFileSize` update mutates mounted picture pins without touching pin-specific overrides.
+        canvas.setAttribute("data-ui-file-max-size", "16384");
         kind.maxImageSizeChanged();
         assert.equal(compactField.getAttribute("data-ui-file-max-size"), "2048");
         assert.equal(largeField.getAttribute("data-ui-file-max-size"), "16384");
 
-        canvas.removeAttribute("data-ui-graph-max-image-size");
+        canvas.removeAttribute("data-ui-file-max-size");
         kind.maxImageSizeChanged();
         assert.equal(compactField.getAttribute("data-ui-file-max-size"), "2048");
         assert.equal(largeField.getAttribute("data-ui-file-max-size"), null);

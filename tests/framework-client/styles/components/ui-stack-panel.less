@@ -71,7 +71,7 @@
 // the buttons beside it whatever line the theme gives the role. The margin's default, so an authored Margin on the child wins.
 // Rejected: the inset as a number in the preset (a theme's line moved it).
 .ui-stack-panel--line-on-small > [data-ui-id]:first-child {
-    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-button-height-sm} - 1lh) / 2) 0 0");
+    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-control-height-sm} - 1lh) / 2) 0 0");
 }
 
 .ui-stack-panel--line-on-medium > [data-ui-id]:first-child {
@@ -79,7 +79,7 @@
 }
 
 .ui-stack-panel--line-on-large > [data-ui-id]:first-child {
-    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-button-height-lg} - 1lh) / 2) 0 0");
+    .ui-responsive-property(margin, --ui-margin, ~"calc((@{ui-control-height-lg} - 1lh) / 2) 0 0");
 }
 
 // A horizontal control row centred on a text role's line height (StackPanel.ControlOnTextLine; a page header's actions beside Display).

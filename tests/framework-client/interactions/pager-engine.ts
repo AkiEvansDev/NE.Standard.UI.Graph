@@ -81,11 +81,12 @@ export class PagerEngine {
         // Capturing, above the root: the row cursor's Page keys listen there, and a paged host's are this engine's while a page lies that way.
         listen(options.pageKeys ?? window, "keydown", domEvent => this.handlePageKey(domEvent as KeyboardEvent), true);
 
-        // A host's window moved, its rows came, or a pager came onto the page; the pager's own drawing passes unheard.
+        // A host's window moved, its rows came, or a pager or wrapped host came onto the page; the pager's own drawing passes unheard.
         observeComponents(this.root, `${PagerSelector}, [${ItemsHostAttribute}]`, {
             childList: true,
+            addedOnly: true,
             attributeFilter: WindowAttributes,
-            relevant: mutation => mutation.type === "attributes" || isItemsHost(mutation.target) || addsPager(mutation)
+            relevant: mutation => mutation.type === "attributes" || isItemsHost(mutation.target) || addsPagerOrHost(mutation)
         }, found => this.syncFound(found));
 
         // A language switch wrote the pager's number pack again: the figures are drawn in it, not only the words.
@@ -582,9 +583,11 @@ function isItemsHost(node: Node): boolean {
     return node instanceof Element && node.hasAttribute(ItemsHostAttribute);
 }
 
-function addsPager(mutation: MutationRecord): boolean {
+function addsPagerOrHost(mutation: MutationRecord): boolean {
+    const selector = `${PagerSelector}, [${ItemsHostAttribute}]`;
+
     for (const node of mutation.addedNodes) {
-        if (node instanceof Element && (node.matches(PagerSelector) || node.querySelector(PagerSelector) !== null))
+        if (node instanceof Element && (node.matches(selector) || node.querySelector(selector) !== null))
             return true;
     }
 

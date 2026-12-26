@@ -424,3 +424,50 @@ test("cached entry elements are reused across filtering and keep aria-selected c
 
     page.picker.dispose();
 });
+
+test("picker entries render validated pictures as img elements and fall back to icons", () => {
+    const applied: string[] = [];
+    const customIcons: Icons = { apply: (_el, value) => { applied.push(String(value)); } };
+    const viewport = FakeElement.of("ui-graph__viewport", { tabindex: "0" });
+    const dialog = new FakeDialog();
+    const search = new FakeInput();
+    const rail = FakeElement.of("ui-graph__picker-rail", { "data-ui-graph-picker-rail": "", role: "tree" });
+    const list = FakeElement.of("ui-graph__picker-list", { "data-ui-graph-picker-list": "", role: "listbox" });
+    const railToggle = FakeElement.of("ui-graph__picker-rail-toggle", { "data-ui-graph-picker-rail-toggle": "", "aria-expanded": "false" }, "button").append(FakeElement.of("ui-graph__picker-rail-caption"));
+    let ids = 0;
+
+    dialog.setAttribute("data-ui-graph-picker", "");
+    dialog.append(
+        FakeElement.of("ui-graph__picker-search", { "data-ui-graph-picker-search": "" }).append(search),
+        FakeElement.of("ui-graph__picker-main").append(railToggle, rail, list, FakeElement.of("", { "data-ui-graph-picker-empty": "" }))
+    );
+
+    fakeDocument.body.children.length = 0;
+    fakeDocument.body.append(FakeElement.of("ui-graph").append(viewport, dialog));
+
+    const picker = Picker.create(
+        real(fakeDocument.body.children[0]),
+        () => [
+            { key: "ore", title: "Ore", image: "ore.png", icon: "ms-bolt" },
+            { key: "ingot", title: "Ingot", image: null, icon: "ms-cube" }
+        ],
+        { text: key => key },
+        { ensureId: (el, prefix) => (el.id.length > 0 ? el.id : (el.id = `${prefix}-${++ids}`)) },
+        customIcons,
+        roving,
+        focus,
+        { words: () => null, aria: () => null, matches: () => false, isComposing: event => event.isComposing, isFieldKey: () => false, isPlainKey: () => true, isEscapeClaimed: event => event.isComposing },
+        () => undefined
+    );
+
+    assert.ok(picker !== null);
+    picker.open();
+
+    const boxes = list.querySelectorAll(".ui-graph__picker-entry-icon");
+    assert.equal(boxes.length, 2);
+    assert.equal(boxes[0]?.hasAttribute("data-ui-graph-picture"), true);
+    assert.equal((boxes[0]?.querySelector("img") as unknown as { src?: string })?.src, "ore.png");
+    assert.equal(boxes[1]?.hasAttribute("data-ui-graph-picture"), false);
+    assert.deepEqual(applied, ["ms-cube"]);
+    picker.dispose();
+});

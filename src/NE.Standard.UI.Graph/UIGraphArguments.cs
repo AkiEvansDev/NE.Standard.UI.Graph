@@ -20,11 +20,11 @@ public static class UIGraphArguments
 
     /// <summary>The node the event belongs to, by its id in the document.</summary>
     public static KeyValuePair<string, UIActionArgument> Node(string name)
-        => UIAction.ArgEventKey(name, 0);
+        => UIAction.ArgEventValue(name, 0);
 
     /// <summary>What a save was for: empty for Ctrl+S and the menu, <see cref="AutoSaveReason"/> for an edit saved as it was made, and whatever a <see cref="SaveDocumentEffect"/> asked under.</summary>
     public static KeyValuePair<string, UIActionArgument> Reason(string name)
-        => UIAction.ArgEventKey(name, 0);
+        => UIAction.ArgEventValue(name, 0);
 
     // The menu-entry event's three keys by place, which OnMenuEntry reads off the entry's menu: its own key, the menu's target, the id.
     internal const int EntryKey = 0;
@@ -45,13 +45,13 @@ public static class UIGraphArguments
 
     /// <summary>The pin the event belongs to, by its name — the property's name on the node's class.</summary>
     public static KeyValuePair<string, UIActionArgument> Pin(string name)
-        => UIAction.ArgEventKey(name, 1);
+        => UIAction.ArgEventValue(name, 1);
 
     /// <summary>The upload the file landed in, read back with <c>IUIUploadService.GetSelectionAsync</c>.</summary>
     public static KeyValuePair<string, UIActionArgument> Selection(string name)
-        => UIAction.ArgEventKey(name, 2);
+        => UIAction.ArgEventValue(name, 2);
 
     /// <summary>The name the file was chosen under.</summary>
     public static KeyValuePair<string, UIActionArgument> FileName(string name)
-        => UIAction.ArgEventKey(name, 3);
+        => UIAction.ArgEventValue(name, 3);
 }

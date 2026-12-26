@@ -12,10 +12,11 @@ import { isComposing, isPlainKey } from "./keyboard-shortcut.ts";
 import { OwnedPopups } from "./owned-popup.ts";
 import { focusAsLastInput, focusByPointer, isMouseMove } from "./popup-focus.ts";
 import { applyRovingTabIndex } from "./roving-focus.ts";
-import { activeNavAction, activeTimeUnit, applyPeriodPreview, applyRovingDay, applyTimeColumnKey, centreTimeColumns, centredTimeCell, chooseCalendarDay, createCalendarState, element, fitTimeColumns, followPointerInDial, moveByKey, moveMonthFocus, navigateCalendar, pressedEnd, readCalendarOffer, renderCalendar, renderFooter, renderPeriodCaption, renderTimePane, restoreTimeFocus, startOfMonth } from "./temporal-calendar.ts";
+import { activeNavAction, activeTimeUnit, applyPeriodPreview, applyRovingDay, applyTimeColumnKey, centreTimeColumns, centredTimeCell, chooseCalendarDay, createCalendarState, element, fitTimeColumns, followPointerInDial, isCalendarDisabled, isNowOffered, moveByKey, moveMonthFocus, navigateCalendar, readCalendarOffer, renderCalendar, renderFooter, renderPeriodEnds, renderTimePane, restoreTimeFocus, startOfMonth } from "./temporal-calendar.ts";
 import type { CalendarState } from "./temporal-calendar.ts";
-import { PickerAttributes, TemporalRootSelector, applyPageLanguage, canonicalOf, clampToRange, defaultMoment, fieldOf, holdPeriodEnd, isDayOffered, isEndPart, isInline, isRange, isUnmarkedDay, orderPeriod, parseCanonical, periodDistanceRefusal, placeholderLetters, readCulturePack, readFormat, readMode, readValue, readValueOf, surfaceOf, toCanonical, typedValue, valueInputOf, withUnit, writeValueOf } from "./temporal-dom.ts";
+import { PickerAttributes, TemporalRootSelector, applyPageLanguage, canonicalOf, clampToRange, defaultMoment, fieldOf, holdPeriodEnd, isDayOffered, isEndPart, isInline, isRange, isUnmarkedDay, orderPeriod, parseCanonical, periodDistanceRefusal, placeholderLetters, readCulturePack, readFormat, readMode, readPeriodDistance, readValue, readValueOf, surfaceOf, toCanonical, typedValue, valueInputOf, withUnit, writeValueOf } from "./temporal-dom.ts";
 import type { TimeUnit } from "./temporal-dom.ts";
+import { isHeldApart, startOfDay } from "./temporal-range.ts";
 import type { PeriodEnd } from "./temporal-range.ts";
 import type { FieldValidation } from "./validation-engine.ts";
 import { turnWheel, wheelPixels } from "./wheel-notches.ts";
@@ -288,8 +289,10 @@ export class TemporalPickerEngine {
         this.unsayRefusal(picker);
 
         // A typed end is an end chosen, as a click on the calendar is.
-        if (isEndPart(domEvent.target))
+        if (isEndPart(domEvent.target)) {
+            this.getState(picker).activeEnd = "end";
             this.getState(picker).choosingEnd = false;
+        }
 
         valueInput.value = canonical;
 
@@ -364,8 +367,21 @@ export class TemporalPickerEngine {
 
         const picker = part.closest<HTMLElement>(`.${TemporalInputClass}`);
 
-        if (picker !== null && isRange(picker))
-            this.getState(picker).activeEnd = isEndPart(part) ? "end" : "start";
+        if (picker === null || !isRange(picker) || this.openPicker !== picker)
+            return;
+
+        const end = isEndPart(part);
+        const state = this.getState(picker);
+        const activeEnd: PeriodEnd = end ? "end" : "start";
+        const choosingEnd = end && readValueOf(picker, false) !== null;
+
+        if (state.activeEnd === activeEnd && state.choosingEnd === choosingEnd)
+            return;
+
+        state.activeEnd = activeEnd;
+        state.choosingEnd = choosingEnd;
+        state.hoverDay = null;
+        this.renderSurface(picker);
     }
 
     private handleDayHover(domEvent: Event): void {
@@ -392,7 +408,7 @@ export class TemporalPickerEngine {
         const entry = domEvent.target instanceof Element ? domEvent.target.closest<HTMLElement>(`[${TemporalDayAttribute}], .${TemporalInputTimeCellClass}`) : null;
         const picker = this.calendarFor(entry);
 
-        if (picker === null || entry === null || entry === document.activeElement || entry.matches(":disabled"))
+        if (picker === null || entry === null || entry === document.activeElement || isCalendarDisabled(entry))
             return;
 
         if (entry.classList.contains(TemporalInputTimeCellClass))
@@ -457,7 +473,10 @@ export class TemporalPickerEngine {
 
         if (action !== null) {
             domEvent.preventDefault();
-            this.applyNavigation(picker, action.getAttribute(TemporalNavAttribute) ?? "");
+
+            if (!isCalendarDisabled(action))
+                this.applyNavigation(picker, action.getAttribute(TemporalNavAttribute) ?? "");
+
             return;
         }
 
@@ -465,7 +484,10 @@ export class TemporalPickerEngine {
 
         if (day !== null) {
             domEvent.preventDefault();
-            this.chooseDay(picker, day.getAttribute(TemporalDayAttribute) ?? "");
+
+            if (!isCalendarDisabled(day))
+                this.chooseDay(picker, day.getAttribute(TemporalDayAttribute) ?? "");
+
             return;
         }
 
@@ -473,6 +495,9 @@ export class TemporalPickerEngine {
 
         if (cell !== null) {
             domEvent.preventDefault();
+
+            if (isCalendarDisabled(cell))
+                return;
 
             const unit = cell.closest<HTMLElement>(`[${TemporalUnitAttribute}]`)?.getAttribute(TemporalUnitAttribute);
 
@@ -493,18 +518,21 @@ export class TemporalPickerEngine {
         // The rest is the popup's footer's.
         switch (action) {
             case "now":
-                state.choosingEnd = false;
-                this.commit(picker, defaultMoment(picker, state.activeEnd === "end"), state.activeEnd === "end");
+                this.chooseNow(picker, state);
                 return;
             case "clear":
                 // A period is cleared whole: half a period is not a value anyone asked for.
-                this.commit(picker, null);
+                this.clearColumnSettles();
+                this.unsayRefusal(picker);
+                writeValueOf(picker, null, false);
 
                 if (isRange(picker))
-                    this.commit(picker, null, true);
+                    writeValueOf(picker, null, true);
 
                 state.activeEnd = "start";
                 state.choosingEnd = false;
+                state.hoverDay = null;
+                this.applyDisplay([picker], true);
                 this.close();
                 return;
             case "done":
@@ -513,6 +541,76 @@ export class TemporalPickerEngine {
             default:
                 return;
         }
+    }
+
+    private chooseNow(picker: HTMLElement, state: CalendarState): void {
+        if (isReadOnly(picker) || isInert(picker) || !isNowOffered(picker, state))
+            return;
+
+        this.clearColumnSettles();
+        this.unsayRefusal(picker);
+
+        const mode = readMode(picker);
+
+        if (mode === "time") {
+            const end = isRange(picker) && state.activeEnd === "end";
+            this.commit(picker, defaultMoment(picker, end), end);
+            return;
+        }
+
+        if (!isRange(picker)) {
+            const moment = defaultMoment(picker);
+            state.pane = "days";
+            state.view = startOfMonth(moment);
+            state.focusedDay = moment;
+            state.hoverDay = null;
+            this.commit(picker, moment);
+            return;
+        }
+
+        const existingStart = readValueOf(picker, false);
+
+        if (state.choosingEnd && existingStart !== null) {
+            const candidate = defaultMoment(picker, true);
+            const floor = mode === "date" ? startOfDay(existingStart).getTime() : existingStart.getTime();
+
+            if (candidate.getTime() >= floor) {
+                const end = clampToRange(picker, holdPeriodEnd(picker, candidate, true), true);
+                state.pane = "days";
+                state.view = startOfMonth(end);
+                state.focusedDay = end;
+                state.activeEnd = "end";
+                state.choosingEnd = false;
+                state.hoverDay = null;
+                writeValueOf(picker, end, true);
+                this.applyDisplay([picker], true);
+                this.renderSurface(picker);
+                return;
+            }
+        }
+
+        const start = defaultMoment(picker, false);
+        const apart = readPeriodDistance(picker);
+        const oldEnd = readValueOf(picker, true);
+        const keptEnd = oldEnd !== null && isHeldApart(start, oldEnd, apart) ? oldEnd : null;
+
+        state.pane = "days";
+        state.view = startOfMonth(start);
+        state.focusedDay = start;
+        state.activeEnd = "start";
+        state.choosingEnd = true;
+        state.hoverDay = null;
+        writeValueOf(picker, keptEnd, true);
+        writeValueOf(picker, start, false);
+        this.applyDisplay([picker], true);
+        this.renderSurface(picker);
+    }
+
+    private clearColumnSettles(): void {
+        for (const settle of this.columnSettles.values())
+            window.clearTimeout(settle);
+
+        this.columnSettles.clear();
     }
 
     private chooseDay(picker: HTMLElement, canonicalDay: string): void {
@@ -524,8 +622,7 @@ export class TemporalPickerEngine {
         if (day === null || isReadOnly(picker) || isInert(picker) || !isDayOffered(readCalendarOffer(picker, state), canonicalDay))
             return;
 
-        if (isRange(picker))
-            state.activeEnd = pressedEnd(picker, state);
+        this.unsayRefusal(picker);
 
         const start = valueInputOf(picker, false);
         const before = `${start?.value ?? ""}|${valueInputOf(picker, true)?.value ?? ""}`;
@@ -546,8 +643,14 @@ export class TemporalPickerEngine {
         if (!Number.isFinite(cellValue) || isReadOnly(picker) || isInert(picker))
             return;
 
-        const end = isRange(picker) && this.getState(picker).activeEnd === "end";
+        this.unsayRefusal(picker);
+
+        const state = this.getState(picker);
+        const end = isRange(picker) && state.activeEnd === "end";
         const next = withUnit(readValueOf(picker, end) ?? defaultMoment(picker, end), unit, cellValue);
+
+        if (end)
+            state.choosingEnd = false;
 
         // Nothing closes here: every unit is on screen at once, and the footer's Done finishes the picker.
         this.commit(picker, next, end);
@@ -668,7 +771,7 @@ export class TemporalPickerEngine {
             return;
 
         // Only what can be chosen: a reading Min/Max rules out is stepped over rather than landed on.
-        const cells = [...column.querySelectorAll<HTMLButtonElement>(`.${TemporalInputTimeCellClass}`)].filter(cell => !cell.disabled);
+        const cells = [...column.querySelectorAll<HTMLButtonElement>(`.${TemporalInputTimeCellClass}`)].filter(cell => !isCalendarDisabled(cell));
         const current = cells.findIndex(cell => cell.classList.contains(`${TemporalInputTimeCellClass}--selected`));
         const next = cells[Math.min(cells.length - 1, Math.max(0, Math.max(0, current) + steps))];
 
@@ -694,7 +797,7 @@ export class TemporalPickerEngine {
             return;
 
         // A reading Min/Max rules out is not a choice, so the column goes back to the one it holds.
-        if (cell.matches(":disabled")) {
+        if (isCalendarDisabled(cell)) {
             centreTimeColumns(picker);
             return;
         }
@@ -719,13 +822,17 @@ export class TemporalPickerEngine {
         const state = this.getState(picker);
 
         // A period opens on the end it lacks, or on the one the field asked for; a whole period starts over from the start.
-        if (isRange(picker))
-            state.activeEnd = activeEnd ?? (readValueOf(picker, false) === null ? "start" : readValueOf(picker, true) === null ? "end" : state.activeEnd);
-        else
+        if (isRange(picker)) {
+            const hasStart = readValueOf(picker, false) !== null;
+            const endMissing = hasStart && readValueOf(picker, true) === null;
+            state.activeEnd = activeEnd ?? (endMissing ? "end" : "start");
+            state.choosingEnd = state.activeEnd === "end" && hasStart;
+        } else {
             state.activeEnd = "start";
+            state.choosingEnd = false;
+        }
 
         state.hoverDay = null;
-        state.choosingEnd = false;
 
         const value = readValueOf(picker, state.activeEnd === "end") ?? readValue(picker);
 
@@ -791,11 +898,7 @@ export class TemporalPickerEngine {
         surface.replaceChildren();
 
         if (inline) {
-            // The grid, with a period's active-end note tucked beneath its bottom-left corner rather than taking a header row above.
             surface.append(renderCalendar(picker, state, culture, value));
-
-            if (range)
-                surface.append(renderPeriodCaption(picker, state));
         } else {
             // The panes go in their own box: as a sibling of them the footer counted into the popup's shrink-to-fit width.
             const panes = element("div", `${TemporalInputClass}__panes`);
@@ -807,17 +910,15 @@ export class TemporalPickerEngine {
             if (mode === "date-time" || mode === "time")
                 panes.append(renderTimePane(picker, value, range && state.activeEnd === "end"));
 
-            const footer = renderFooter(mode);
-
-            if (range)
-                footer.prepend(renderPeriodCaption(picker, state));
-
-            surface.append(panes, footer);
+            if (range && mode === "time")
+                surface.append(renderPeriodEnds(state), panes, renderFooter(picker, state));
+            else
+                surface.append(panes, renderFooter(picker, state));
         }
 
-        // A month chosen from the month pane is gone after the rebuild, and a page button that reached a bound is disabled, so the focus
-        // of either falls to the day like any other.
-        const navTarget = focusedNav === null ? null : surface.querySelector<HTMLElement>(`[${TemporalNavAttribute}="${cssAttributeValue(focusedNav)}"]:not(:disabled)`);
+        // A month chosen from the month pane is gone after the rebuild, so focus falls to the day; a page button that reached a bound keeps
+        // aria-disabled="true" rather than native disabled, so focus stays on it without stranding keyboard navigation.
+        const navTarget = focusedNav === null ? null : surface.querySelector<HTMLElement>(`[${TemporalNavAttribute}="${cssAttributeValue(focusedNav)}"]`);
         const shouldMoveFocus = moveFocus || (focusWasInside && focusedUnit === null && navTarget === null);
 
         applyRovingDay(surface, state, value, shouldMoveFocus);

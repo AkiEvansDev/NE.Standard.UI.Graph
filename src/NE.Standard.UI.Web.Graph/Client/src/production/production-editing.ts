@@ -206,9 +206,11 @@ export class ProductionEditing {
             icon: null,
             color: null,
             tooltip: null,
+            image: null,
             ingredients: [{ resource: from, amount: 1 }],
             products: [{ resource: to, amount: 1 }],
             time: writeSpan(1),
+            workers: 1,
             created: true,
             baseline: null
         });

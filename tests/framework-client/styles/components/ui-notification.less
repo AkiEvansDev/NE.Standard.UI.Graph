@@ -135,12 +135,12 @@
 // one's. Its box overhangs the line by as much as it is taller, so the line keeps its height and the cross the middle it had; at the
 // toast's end it hangs past by its glyph's inset, the cross on the content's edge as every quiet control ending a band (glyph-edge.less).
 .ui-notification__close {
-    --ui-glyph-inset: calc((@{ui-button-height-sm} - @{ui-glyph-md}) / 2);
+    --ui-glyph-inset: calc((@{ui-control-height-sm} - @{ui-glyph-md}) / 2);
     grid-column: 2;
     grid-row: 1;
     aspect-ratio: 1;
     padding: 0.125rem;
-    margin: calc((var(--ui-text-body-line-height) - @ui-button-height-sm) / 2);
+    margin: calc((var(--ui-text-body-line-height) - @ui-control-height-sm) / 2);
     .ui-glyph-hang-end();
     .ui-cross-glyph(@ui-glyph-md);
 }

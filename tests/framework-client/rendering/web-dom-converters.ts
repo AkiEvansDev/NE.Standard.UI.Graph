@@ -297,6 +297,8 @@ export const webDomConverters = new Map<string, WebDomConverter>([
     tierClassList("buttonSizeTierClasses", "ui-button--", buttonSizeTokens),
     tierTokenClass("buttonGroupSizeClass", "ui-button-group--", buttonSizeTokens),
     tierClassList("buttonGroupSizeTierClasses", "ui-button-group--", buttonSizeTokens),
+    tierTokenClass("menuRailSizeClass", "ui-menu--", buttonSizeTokens),
+    tierClassList("menuRailSizeTierClasses", "ui-menu--", buttonSizeTokens),
     ["textInputTypeAttribute", value => toToken(value, textInputTypeTokens)],
     ["inputModeAttribute", value => toToken(value, inputModeTokens)],
     ["colorTextFormatAttribute", value => toToken(value, colorTextFormatTokens)],

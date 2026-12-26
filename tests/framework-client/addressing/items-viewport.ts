@@ -4,6 +4,18 @@
 // `.ts` on the value import: `node --test` runs this module through `item-reveal.ts`.
 import { HostViewportAttribute, ItemsHostAttribute } from "./dom-attributes.ts";
 
+let programmaticScrollEpoch = 0;
+
+/** Monotonic counter incremented whenever framework code programmatically moves a scroll container or window. */
+export function currentScrollEpoch(): number {
+    return programmaticScrollEpoch;
+}
+
+/** Records a programmatic scroll write so cached scroll snapshots know the viewport moved synchronously. */
+export function noteProgrammaticScroll(): void {
+    programmaticScrollEpoch++;
+}
+
 /** Where the host's rows stand in their viewport. */
 export type HostScroll = {
     /** How far the viewport has scrolled past the host's top; negative while the host is still below the top edge. */
@@ -59,8 +71,23 @@ export function readHostScroll(host: Element): HostScroll {
     return { top: scroller.scrollTop - hostOffset(host, scroller), height: scroller.clientHeight, contentHeight: host.scrollHeight };
 }
 
+/** The lowest host-relative `top` reachable when the active scroller stands at its physical top edge (`0`, or negative past content above `host`). */
+export function minHostScrollTop(host: Element): number {
+    const scroller = resolveScroller(host);
+
+    if (scroller === host)
+        return 0;
+
+    if (scroller === "window")
+        return -Math.max(0, host.getBoundingClientRect().top + windowScrollTop());
+
+    return -Math.max(0, hostOffset(host, scroller));
+}
+
 /** Scrolls the host's active scroller so that `top`, in the host's coordinates, stands at the viewport's top edge. */
 export function scrollHostTo(host: Element, top: number): void {
+    noteProgrammaticScroll();
+
     const scroller = resolveScroller(host);
 
     if (scroller === "window") {

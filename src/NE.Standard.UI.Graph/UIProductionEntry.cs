@@ -48,6 +48,12 @@ public abstract partial class UIProductionEntry(string id) : RecursiveObservable
     public partial string? Icon { get; set; }
 
     /// <summary>
+    /// Gets or sets the address of the entry's picture, drawn in place of its icon.
+    /// </summary>
+    [RecursiveMember]
+    public partial string? Image { get; set; }
+
+    /// <summary>
     /// Gets or sets the entry's colour, a CSS colour or a theme token; unset, the canvas's own.
     /// </summary>
     [RecursiveMember]
@@ -67,12 +73,6 @@ public sealed partial class UIResource(string id) : UIProductionEntry(id)
 {
     /// <inheritdoc/>
     public override UIProductionEntryKind Kind => UIProductionEntryKind.Resource;
-
-    /// <summary>
-    /// Gets or sets the address of the resource's picture, drawn in place of its icon.
-    /// </summary>
-    [RecursiveMember]
-    public partial string? Image { get; set; }
 
     /// <summary>
     /// Gets or sets the group the resource belongs to — ores, parts, fluids; a path nests it, <c>Parts/Plates</c> under <c>Parts</c>.
@@ -99,6 +99,8 @@ public sealed partial class UIResource(string id) : UIProductionEntry(id)
 /// </summary>
 public sealed partial class UICraft(string id) : UIProductionEntry(id)
 {
+    private static readonly PathSegment WorkersSegment = PathSegment.ForProperty(nameof(Workers));
+
     /// <inheritdoc/>
     public override UIProductionEntryKind Kind => UIProductionEntryKind.Craft;
 
@@ -121,6 +123,16 @@ public sealed partial class UICraft(string id) : UIProductionEntry(id)
     /// </summary>
     [RecursiveMember]
     public partial TimeSpan Time { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many machines one line of the craft takes together, at least one.
+    /// </summary>
+    [RecursiveMember(false)]
+    public int Workers
+    {
+        get;
+        set => _ = SetRecursiveProperty(ref field, Math.Max(1, value), WorkersSegment);
+    } = 1;
 }
 
 /// <summary>

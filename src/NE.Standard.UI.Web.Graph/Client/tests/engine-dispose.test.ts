@@ -150,7 +150,13 @@ test("GraphEngine.dispose disconnects observers, unsubscribes callbacks, and rel
         },
         states: {
             isInert: () => false,
-            setDisabled: () => undefined
+            setDisabled: () => undefined,
+            observeReadOnly: () => () => {
+                disconnected++;
+            },
+            observeInert: () => () => {
+                disconnected++;
+            }
         },
         values: {
             read: () => null,
@@ -177,13 +183,11 @@ test("GraphEngine.dispose disconnects observers, unsubscribes callbacks, and rel
                 stringsUnsubscribed++;
             }
         },
-        propertyPatchEngine: {
-            addValueChangeHandler: () => () => {
+        properties: {
+            set: () => undefined,
+            onChange: () => () => {
                 patchesUnsubscribed++;
             }
-        },
-        properties: {
-            set: () => undefined
         },
         popups: {
             open: () => () => undefined
@@ -305,7 +309,9 @@ test("clicking an off-grid node selects and raises node-click without snapping o
         },
         states: {
             isInert: () => false,
-            setDisabled: () => undefined
+            setDisabled: () => undefined,
+            observeReadOnly: () => () => undefined,
+            observeInert: () => () => undefined
         },
         values: {
             read: () => null,
@@ -332,11 +338,9 @@ test("clicking an off-grid node selects and raises node-click without snapping o
             write: () => undefined,
             onChange: () => () => undefined
         },
-        propertyPatchEngine: {
-            addValueChangeHandler: () => () => undefined
-        },
         properties: {
-            set: () => undefined
+            set: () => undefined,
+            onChange: () => () => undefined
         },
         popups: {
             open: () => () => undefined
@@ -456,13 +460,12 @@ test("two-finger touch pinch coalesces pointermove bursts onto requestAnimationF
             ownsKeys: "data-ui-owns-keys",
             tooltip: "data-ui-tooltip"
         },
-        states: { isInert: () => false, setDisabled: () => undefined },
+        states: { isInert: () => false, setDisabled: () => undefined, observeReadOnly: () => () => undefined, observeInert: () => () => undefined },
         values: { read: () => null, write: () => undefined, isRefused: () => false, hold: () => undefined, release: () => undefined },
         store: { read: () => null, write: () => undefined, readJson: () => null, writeJson: () => undefined, remove: () => undefined },
         wheel: { pixels: () => ({ x: 0, y: 0 }) },
         strings: { get: (key: string) => key, format: (key: string) => key, write: () => undefined, onChange: () => () => undefined },
-        propertyPatchEngine: { addValueChangeHandler: () => () => undefined },
-        properties: { set: () => undefined },
+        properties: { set: () => undefined, onChange: () => () => undefined },
         popups: { open: () => () => undefined },
         focus: { first: () => null },
         colors: { count: () => 8, at: () => "#006E64" },
@@ -604,13 +607,12 @@ test("touching controls, editors, panels or the minimap leaves no ghost pointer 
             ownsKeys: "data-ui-owns-keys",
             tooltip: "data-ui-tooltip"
         },
-        states: { isInert: () => false, setDisabled: () => undefined },
+        states: { isInert: () => false, setDisabled: () => undefined, observeReadOnly: () => () => undefined, observeInert: () => () => undefined },
         values: { read: () => null, write: () => undefined, isRefused: () => false, hold: () => undefined, release: () => undefined },
         store: { read: () => null, write: () => undefined, readJson: () => null, writeJson: () => undefined, remove: () => undefined },
         wheel: { pixels: () => ({ x: 0, y: 0 }) },
         strings: { get: (key: string) => key, format: (key: string) => key, write: () => undefined, onChange: () => () => undefined },
-        propertyPatchEngine: { addValueChangeHandler: () => () => undefined },
-        properties: { set: () => undefined },
+        properties: { set: () => undefined, onChange: () => () => undefined },
         popups: { open: () => () => undefined },
         focus: { first: () => null },
         colors: { count: () => 8, at: () => "#006E64" },
@@ -719,13 +721,12 @@ test("NodesKind incrementally reconciles only changed nodes and preserves siblin
             badgeWarningClass: "ui-badge--warning",
             badgeSurfaceClass: "ui-badge--surface"
         },
-        states: { isInert: () => false, setDisabled: () => undefined },
+        states: { isInert: () => false, setDisabled: () => undefined, observeReadOnly: () => () => undefined, observeInert: () => () => undefined },
         values: { read: () => null, write: () => undefined, isRefused: () => false, hold: () => undefined, release: () => undefined },
         store: { read: () => null, write: () => undefined, readJson: () => null, writeJson: () => undefined, remove: () => undefined },
         wheel: { pixels: () => ({ x: 0, y: 0 }) },
         strings: { text: (k: string) => k, get: (k: string) => k, format: (k: string) => k, write: () => undefined, onChange: () => () => undefined },
-        propertyPatchEngine: { addValueChangeHandler: () => () => undefined },
-        properties: { set: () => undefined },
+        properties: { set: () => undefined, onChange: () => () => undefined },
         popups: { open: () => () => undefined },
         focus: { first: () => null },
         icons: { apply: () => undefined },
@@ -799,8 +800,7 @@ test("GraphEngine inertObserver watches ancestor containers, closes an open moda
     const item: { id: string; x: number; y: number; width?: number; height?: number } = { id: "n1", x: 64, y: 96 };
     let pickerOpen = true;
     const writes: unknown[] = [];
-    type InertObserverInit = { readonly attributeFilter?: readonly string[]; readonly relevant?: (m: MutationRecord) => boolean };
-    const captured: { init: InertObserverInit | null; handler: ((roots: Iterable<HTMLElement>) => void) | null } = { init: null, handler: null };
+    const captured: { handler: ((roots: Iterable<HTMLElement>) => void) | null } = { handler: null };
 
     const stubKind: CanvasKindDefinition<CanvasDocument> = {
         name: "stub",
@@ -868,14 +868,18 @@ test("GraphEngine inertObserver watches ancestor containers, closes an open moda
         },
         states: {
             isInert: (el: FakeElement) => el.closest(".ui-disabled, .ui-loading, [inert]") !== null,
-            setDisabled: () => undefined
+            setDisabled: () => undefined,
+            observeReadOnly: () => () => undefined,
+            observeInert: (_r: ParentNode, _sel: string, cb: (roots: Iterable<HTMLElement>) => void) => {
+                captured.handler = cb;
+                return () => undefined;
+            }
         },
         values: { read: () => null, write: (_el: Element, doc: unknown) => writes.push(doc), isRefused: () => false, hold: () => undefined, release: () => undefined },
         store: { read: () => null, write: () => undefined, readJson: () => null, writeJson: () => undefined, remove: () => undefined },
         wheel: { pixels: () => ({ x: 0, y: 0 }) },
         strings: { text: (k: string) => k, get: (k: string) => k, format: (k: string) => k, write: () => undefined, onChange: () => () => undefined },
-        propertyPatchEngine: { addValueChangeHandler: () => () => undefined },
-        properties: { set: () => undefined },
+        properties: { set: () => undefined, onChange: () => () => undefined },
         popups: { open: () => () => undefined },
         focus: { first: () => null },
         icons: { apply: () => undefined },
@@ -890,21 +894,13 @@ test("GraphEngine inertObserver watches ancestor containers, closes an open moda
         renames: { open: () => undefined },
         tooltips: { escape: (text: string) => text, show: () => undefined, hide: () => undefined },
         observeSize: () => () => undefined,
-        observeComponents: (_r: ParentNode, _sel: string, init: InertObserverInit, cb: (roots: Iterable<HTMLElement>) => void) => {
-            if (init.attributeFilter?.includes("inert") === true) {
-                captured.init = init;
-                captured.handler = cb;
-            }
-            return { disconnect: () => undefined };
-        }
+        observeComponents: () => ({ disconnect: () => undefined })
     };
 
     const engine = new GraphEngine(real<PluginEngineContext>(context), [stubKind]);
 
     try {
-        assert.ok(captured.init !== null && captured.handler !== null);
-        assert.equal(captured.init.relevant!({ target: real(sibling) } as unknown as MutationRecord), false);
-        assert.equal(captured.init.relevant!({ target: real(ancestor) } as unknown as MutationRecord), true);
+        assert.ok(captured.handler !== null);
 
         const nodeEl = nodes.querySelector("[data-ui-graph-node='n1']");
         assert.ok(nodeEl !== null);

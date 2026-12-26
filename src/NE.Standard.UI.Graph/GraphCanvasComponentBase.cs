@@ -132,7 +132,7 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     /// application appends. The panel folds to its header, which carries <see cref="SheetName"/>.
     /// </summary>
     /// <remarks>
-    /// Application entries append after the fixed ones via <see cref="AddMenuEntries"/> (and the sibling Add*MenuEntries methods); a
+    /// Application entries append after the fixed ones via <see cref="AddMenuEntries(MenuItem[])"/> (and the sibling Add*MenuEntries methods); a
     /// click on one raises <see cref="GraphEvents.MenuEntry"/> on the entry, naming it and what the menu was opened on.
     /// </remarks>
     public MenuComponent Menu { get; }
@@ -300,32 +300,52 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     public T AddMenuEntries(params MenuItem[] entries)
         => AppendEntries(Menu, entries);
 
+    /// <inheritdoc cref="AddMenuEntries(MenuItem[])"/>
+    public T AddMenuEntries(IEnumerable<MenuItem> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return AppendEntries(Menu, [.. entries]);
+    }
+
     /// <summary>
     /// Appends a separator and then the given entries to the menu the right button opens on the empty surface.
     /// </summary>
     public T AddContextMenuEntries(params MenuItem[] entries)
         => AppendEntries(CanvasMenu, entries);
 
+    /// <inheritdoc cref="AddContextMenuEntries(MenuItem[])"/>
+    public T AddContextMenuEntries(IEnumerable<MenuItem> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return AppendEntries(CanvasMenu, [.. entries]);
+    }
+
     /// <summary>
     /// Adds a separator and then the given entries to the menu the right button opens on an item, ahead of the rule over Delete,
     /// which stays last; the command hears which item.
     /// </summary>
     public T AddNodeMenuEntries(params MenuItem[] entries)
+        => AddNodeMenuEntries((IEnumerable<MenuItem>)entries);
+
+    /// <inheritdoc cref="AddNodeMenuEntries(MenuItem[])"/>
+    public T AddNodeMenuEntries(IEnumerable<MenuItem> entries)
     {
         ArgumentNullException.ThrowIfNull(entries);
 
-        if (entries.Length == 0)
+        MenuItem[] buffer = [.. entries];
+
+        if (buffer.Length == 0)
             return Self;
 
         IMenuItemModel[] items = [.. NodeMenu.Items ?? []];
         var deleteAt = Array.FindIndex(items, static item => string.Equals(item.Id, UIGraphCommands.Delete, StringComparison.Ordinal));
 
         if (items.Length == 0)
-            _ = NodeMenu.SetItems(entries);
+            _ = NodeMenu.SetItems(buffer);
         else if (deleteAt == 0)
-            _ = NodeMenu.SetItems([.. entries, Separator(), .. items]);
+            _ = NodeMenu.SetItems([.. buffer, Separator(), .. items]);
         else
-            InsertAhead(NodeMenu, UIGraphCommands.Delete, [Separator(), .. entries]);
+            InsertAhead(NodeMenu, UIGraphCommands.Delete, [Separator(), .. buffer]);
 
         return Self;
     }
@@ -356,11 +376,25 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     public T AddEdgeMenuEntries(params MenuItem[] entries)
         => AppendEntries(EdgeMenu, entries);
 
+    /// <inheritdoc cref="AddEdgeMenuEntries(MenuItem[])"/>
+    public T AddEdgeMenuEntries(IEnumerable<MenuItem> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return AppendEntries(EdgeMenu, [.. entries]);
+    }
+
     /// <summary>
     /// Appends a separator and then the given entries to the menu the right button opens on a group's band; the command hears which group.
     /// </summary>
     public T AddGroupMenuEntries(params MenuItem[] entries)
         => AppendEntries(GroupMenu, entries);
+
+    /// <inheritdoc cref="AddGroupMenuEntries(MenuItem[])"/>
+    public T AddGroupMenuEntries(IEnumerable<MenuItem> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return AppendEntries(GroupMenu, [.. entries]);
+    }
 
     /// <summary>The application's entries under a menu's fixed ones, a rule between them when fixed entries precede them.</summary>
     protected T AppendEntries(MenuComponent menu, MenuItem[] entries)
@@ -497,17 +531,23 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     /// stays ahead of them.
     /// </summary>
     public T SetColorChoices(params UIGraphColorChoice[] choices)
+        => SetColorChoices((IEnumerable<UIGraphColorChoice>)choices);
+
+    /// <inheritdoc cref="SetColorChoices(UIGraphColorChoice[])"/>
+    public T SetColorChoices(IEnumerable<UIGraphColorChoice> choices)
     {
         ArgumentNullException.ThrowIfNull(choices);
 
-        foreach (UIGraphColorChoice choice in choices)
+        UIGraphColorChoice[] buffer = [.. choices];
+
+        foreach (UIGraphColorChoice choice in buffer)
         {
             ArgumentNullException.ThrowIfNull(choice);
             ArgumentException.ThrowIfNullOrWhiteSpace(choice.Title);
             ArgumentException.ThrowIfNullOrWhiteSpace(choice.Color);
         }
 
-        ColorChoices = [.. choices];
+        ColorChoices = buffer;
         return Self;
     }
 

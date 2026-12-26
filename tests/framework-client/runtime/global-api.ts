@@ -7,12 +7,15 @@ import type { CollectionSinkRegistration } from "../updates/collection-sinks";
 import { getLogLevel, logError, setLogLevel } from "../metadata/logger.ts";
 import type { LogLevel } from "../metadata/logger.ts";
 import type { DomOperationRegistration } from "../updates/dom-operation-registry";
-import type { PluginEngine, WebUIRuntime } from "./web-ui-runtime";
+import type { PluginEngine, PluginEngineOptions, WebUIRuntime } from "./web-ui-runtime";
 
 export type WebUIPluginEventRegistration<TEvent extends Event = Event> =
     Omit<EventRegistration<TEvent>, "name">;
 
-type WebUIPluginConverter = ValueConverterRegistration | ((value: unknown) => unknown);
+export type WebUIPluginConverterRegistration =
+    Omit<ValueConverterRegistration, "name">;
+
+type WebUIPluginConverter = WebUIPluginConverterRegistration | ((value: unknown) => unknown);
 
 /** A registration a package made before the runtime existed, applied once it does. */
 type PendingRegistration = {
@@ -22,7 +25,7 @@ type PendingRegistration = {
 };
 
 /** The plugin contract's version (`ContractVersion` in plugin/ne-standard-ui.d.ts); plugin-api-check.ts holds the two equal. */
-const PluginContractVersion = 4;
+const PluginContractVersion = 5;
 
 export type NEStandardUIGlobalApi = {
     readonly contractVersion: typeof PluginContractVersion;
@@ -33,11 +36,9 @@ export type NEStandardUIGlobalApi = {
     registerEffect(registration: EffectRegistration): void;
     registerValueReader(registration: ValueReaderRegistration): void;
     registerCollectionSink(registration: CollectionSinkRegistration): void;
-    registerStrings(words: Readonly<Record<string, string>>): void;
-    registerEngine(start: PluginEngine): void;
+    registerEngine(start: PluginEngine, options?: PluginEngineOptions): void;
     setLogLevel(level: LogLevel): void;
     getLogLevel(): LogLevel;
-    __pending?: PendingRegistration[];
     __registered?: PendingRegistration[];
 };
 
@@ -75,7 +76,6 @@ export function unexposeGlobalApi(runtime: WebUIRuntime, key = "__neStandardUIRu
 
 function ensureGlobalApi(): NEStandardUIGlobalApi {
     const existing = window.NEStandardUI ?? {};
-    const pending = existing.__pending ?? [];
     const registered = existing.__registered ?? [];
 
     // Kept for every runtime mounted in this tab (soft navigation mounts a fresh runtime per route) and applied at once where one exists.
@@ -92,7 +92,6 @@ function ensureGlobalApi(): NEStandardUIGlobalApi {
     const api: NEStandardUIGlobalApi = {
         ...existing,
         contractVersion: PluginContractVersion,
-        __pending: pending,
         __registered: registered,
         registerEvent<TEvent extends Event = Event>(name: string, registration: WebUIPluginEventRegistration<TEvent> = {}): void {
             register(runtime => runtime.addEvent(name, registration));
@@ -114,11 +113,8 @@ function ensureGlobalApi(): NEStandardUIGlobalApi {
         registerCollectionSink(registration: CollectionSinkRegistration): void {
             register(runtime => runtime.addCollectionSink(registration));
         },
-        registerStrings(words: Readonly<Record<string, string>>): void {
-            register(runtime => runtime.addStrings(words));
-        },
-        registerEngine(start: PluginEngine): void {
-            register(runtime => runtime.addEngine(start), true);
+        registerEngine(start: PluginEngine, options?: PluginEngineOptions): void {
+            register(runtime => runtime.addEngine(start, options), true);
         },
         // The console switch: the client says nothing below a warning until someone here asks it to.
         setLogLevel(level: LogLevel): void {
@@ -136,13 +132,6 @@ function ensureGlobalApi(): NEStandardUIGlobalApi {
 
 function applyPendingRegistrations(runtime: WebUIRuntime, api: NEStandardUIGlobalApi): void {
     const registered = api.__registered ?? [];
-    const pending = api.__pending ?? [];
-
-    if (pending.length > 0) {
-        api.__pending = [];
-        registered.push(...pending);
-        api.__registered = registered;
-    }
 
     if (appliedRuntimes.has(runtime))
         return;
@@ -154,7 +143,6 @@ function applyPendingRegistrations(runtime: WebUIRuntime, api: NEStandardUIGloba
             applyRegistration(registration, runtime);
     }
 
-    // Last, after the words: an engine may write them as it starts.
     for (const registration of registered) {
         if (registration.engine)
             applyRegistration(registration, runtime);

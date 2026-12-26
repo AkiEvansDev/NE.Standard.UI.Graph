@@ -12,6 +12,7 @@ namespace NE.Standard.UI.Graph;
 /// Counts as an edit: undoable, and sent to the server with the next save — unless it is <see cref="Committed"/>. Patching
 /// <c>Value</c> instead would push the whole document, discarding unsaved work and undo history.
 /// </remarks>
+[UIClientEffect(EffectKind)]
 public sealed class SetNodeValueEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's value effect travels under.</summary>

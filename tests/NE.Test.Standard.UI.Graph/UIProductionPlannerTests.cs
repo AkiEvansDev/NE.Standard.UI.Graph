@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using NE.Standard.UI.Graph;
-using NE.Standard.UI.Web.Abstractions.Rendering;
+using NE.Standard.UI.Primitives.Json;
 using Xunit;
 
 namespace NE.Test.Standard.UI.Graph;
@@ -19,7 +19,7 @@ public sealed class UIProductionPlannerTests
             { "targets": [null, { "resource": null, "amount": 3 }, { "resource": "plate", "amount": 2 }], "period": "Once", "objective": "LeastRaw", "bought": [null] }
             """;
 
-        UIProductionPlanRequest? request = JsonSerializer.Deserialize<UIProductionPlanRequest>(json, WebWireJson.CreateOptions());
+        UIProductionPlanRequest? request = JsonSerializer.Deserialize<UIProductionPlanRequest>(json, UIWireJson.CreateOptions());
         UIProductionEntry[] catalogue =
         [
             new UIResource("ore"),
@@ -84,5 +84,87 @@ public sealed class UIProductionPlannerTests
         );
         Assert.Equal(UIProductionPlanStatus.Unsettled, overflowedPricedCost.Status);
         Assert.Empty(overflowedPricedCost.Crafts);
+    }
+
+    [Fact]
+    public void PairedWorkersOverflowClampsToMaxIntAndCatalystOverflowSettlesAsUnsettled()
+    {
+        UIProductionEntry[] paired =
+        [
+            new UIResource("ore"),
+            new UIResource("plate"),
+            new UICraft("smelt")
+            {
+                Ingredients = [new UICraftAmount("ore", 1)],
+                Products = [new UICraftAmount("plate", 1)],
+                Time = TimeSpan.FromSeconds(60),
+                Workers = 4
+            }
+        ];
+
+        UIProductionPlan clamped = UIProductionPlanner.Solve(
+            paired,
+            new UIProductionPlanRequest([new UIProductionTarget("plate", 1_000_000_000)], UIProductionPeriod.Minute)
+        );
+
+        Assert.Equal(UIProductionPlanStatus.Solved, clamped.Status);
+        Assert.Equal(int.MaxValue, Assert.Single(clamped.Crafts).Workers);
+
+        UIProductionEntry[] overflowedCatalyst =
+        [
+            new UIResource("ore"),
+            new UIResource("mould"),
+            new UIResource("plate"),
+            new UICraft("make-mould") { Ingredients = [new UICraftAmount("ore", 1)], Products = [new UICraftAmount("mould", 1)], Time = TimeSpan.FromSeconds(1) },
+            new UICraft("cast")
+            {
+                Ingredients = [new UICraftAmount("ore", 1), new UICraftAmount("mould", 1e308), new UICraftAmount("mould", 1e308)],
+                Products = [new UICraftAmount("plate", 1), new UICraftAmount("mould", 1e308)],
+                Time = TimeSpan.FromSeconds(1)
+            }
+        ];
+
+        UIProductionPlan unsettled = UIProductionPlanner.Solve(
+            overflowedCatalyst,
+            new UIProductionPlanRequest([new UIProductionTarget("plate", 1)])
+        );
+
+        Assert.Equal(UIProductionPlanStatus.Unsettled, unsettled.Status);
+    }
+
+    [Fact]
+    public void DuplicateCraftReferencesAndIdsAreDeduplicatedByFirstSeenCraftId()
+    {
+        UICraft primary = new("smelt")
+        {
+            Ingredients = [new UICraftAmount("ore", 2)],
+            Products = [new UICraftAmount("plate", 1)],
+            Time = TimeSpan.FromSeconds(30)
+        };
+        UICraft duplicateIdCheaper = new("smelt")
+        {
+            Ingredients = [new UICraftAmount("ore", 1)],
+            Products = [new UICraftAmount("plate", 10)],
+            Time = TimeSpan.FromSeconds(5)
+        };
+        UIProductionEntry[] entries =
+        [
+            new UIResource("ore"),
+            new UIResource("plate"),
+            primary,
+            duplicateIdCheaper,
+            primary
+        ];
+
+        UIProductionPlan plan = UIProductionPlanner.Solve(
+            entries,
+            new UIProductionPlanRequest([new UIProductionTarget("plate", 4)], UIProductionPeriod.Minute)
+        );
+
+        Assert.Equal(UIProductionPlanStatus.Solved, plan.Status);
+        UIPlannedCraft single = Assert.Single(plan.Crafts);
+        Assert.Equal("smelt", single.Craft);
+        Assert.Equal(4, single.Runs, 6);
+        Assert.Equal(8, plan.Raw, 6);
     }
 }

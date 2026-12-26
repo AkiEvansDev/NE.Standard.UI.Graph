@@ -62,7 +62,7 @@ export class ThemeSwitcherEngine {
             return;
 
         if (!this.list.isField(switcher)) {
-            if (switcher.hasAttribute("disabled"))
+            if (isInert(switcher))
                 return;
 
             event.preventDefault();

@@ -8,6 +8,7 @@ namespace NE.Standard.UI.Graph;
 
 /// <summary>Sets one node's status on a canvas without touching the document — how a running network reports.</summary>
 /// <remarks>The status is the state its frame shows and, while it runs, its progress line and what the run line says of it.</remarks>
+[UIClientEffect(EffectKind)]
 public sealed class SetNodeStatusEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's status effect travels under.</summary>

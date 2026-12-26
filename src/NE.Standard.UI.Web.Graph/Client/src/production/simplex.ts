@@ -37,10 +37,11 @@ export function minimise(programme: LinearProgramme): number[] | "infeasible" | 
     const table: number[][] = [];
     const basis: number[] = [];
     let ceiling = 1;
+    let nextArtificial = 0;
 
     for (let row = 0; row < height; row++) {
         const line = new Array<number>(width + 1).fill(0);
-        const place = artificial.indexOf(row);
+        const place = nextArtificial < artificial.length && artificial[nextArtificial] === row ? nextArtificial++ : -1;
 
         // A row that starts at zero is turned over, so its own surplus stands in the basis at zero and it needs no artificial.
         const sign = place < 0 ? -1 : 1;

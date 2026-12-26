@@ -7,6 +7,7 @@ namespace NE.Standard.UI.Graph;
 
 /// <summary>Says a run of the sheet has begun or ended — one run, or every run of a run of all.</summary>
 /// <remarks>The run panel holds its Run buttons and offers Stop while one is on. <see cref="UINodeRuns"/> sends both.</remarks>
+[UIClientEffect(EffectKind)]
 public sealed class SetRunningEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's run state travels under.</summary>

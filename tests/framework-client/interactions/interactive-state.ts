@@ -3,6 +3,7 @@
 import { ComponentIdAttribute, DisabledClass } from "../addressing/dom-attributes.ts";
 import { BlockedSelector, isInert, isReadOnly } from "../addressing/dom-registry.ts";
 import { writeRowIdle } from "../rendering/row-idle.ts";
+import { observeComponents } from "./dom-mutations.ts";
 import { isInSight } from "./element-visibility.ts";
 
 export { isInert, isReadOnly } from "../addressing/dom-registry.ts";
@@ -64,10 +65,35 @@ export function setDisabled(element: Element, disabled: boolean): void {
         element.removeAttribute("aria-disabled");
 }
 
+const InertAttributes: readonly string[] = ["aria-disabled", "aria-busy", "class", "disabled", "inert"];
+const ReadOnlyAttributes: readonly string[] = ["aria-readonly", "class", "readonly"];
+
+/** Watches disabled, loading and `inert` transitions on matching roots or ancestors holding them; answers what stops it. */
+function observeInert(root: ParentNode, selector: string, handler: (components: Iterable<HTMLElement>) => void): () => void {
+    const observer = observeComponents(root, selector, {
+        attributeFilter: InertAttributes,
+        relevant: mutation => mutation.target instanceof Element && (mutation.target.matches(selector) || mutation.target.querySelector(selector) !== null)
+    }, handler);
+
+    return () => observer?.disconnect();
+}
+
+/** Watches read-only transitions (and optional own attributes) directly on matching roots; answers what stops it. */
+function observeReadOnly(root: ParentNode, selector: string, handler: (components: Iterable<HTMLElement>) => void, extraAttributes?: readonly string[]): () => void {
+    const attributeFilter = extraAttributes !== undefined && extraAttributes.length > 0
+        ? [...ReadOnlyAttributes, ...extraAttributes]
+        : ReadOnlyAttributes;
+    const observer = observeComponents(root, selector, { attributeFilter, ownAttributes: true }, handler);
+
+    return () => observer?.disconnect();
+}
+
 /** The predicates, and the one mark, as a package reaches them on the plugin surface as `states`. */
 export const componentStates = {
     isInert,
     isInSight,
     isReadOnly,
-    setDisabled
+    setDisabled,
+    observeInert,
+    observeReadOnly
 } as const;

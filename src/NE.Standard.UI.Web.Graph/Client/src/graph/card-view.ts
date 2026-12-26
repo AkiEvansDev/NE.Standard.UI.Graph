@@ -75,6 +75,20 @@ function renderFace(node: GraphNode, className: string, options: CardViewOptions
         picture.src = image;
         picture.alt = "";
         picture.draggable = false;
+        picture.addEventListener("error", () => {
+            picture.remove();
+            face.removeAttribute("data-ui-graph-picture");
+
+            if (node.icon !== null) {
+                const glyph = document.createElement("span");
+
+                options.icons.apply(glyph, node.icon);
+                face.append(glyph);
+            }
+            else if (!round) {
+                face.remove();
+            }
+        }, { once: true });
         face.setAttribute("data-ui-graph-picture", "");
         face.append(picture);
     }

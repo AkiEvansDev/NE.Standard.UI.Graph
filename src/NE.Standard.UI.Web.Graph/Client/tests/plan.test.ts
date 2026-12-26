@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-import { readEntry } from "../src/production/model.ts";
-import type { ProductionEntry } from "../src/production/model.ts";
+import { drawProduction, readEntry } from "../src/production/model.ts";
+import type { Craft, ProductionEntry } from "../src/production/model.ts";
 import { solvePlan } from "../src/production/plan.ts";
 import type { PlanRequest } from "../src/production/plan.ts";
 
@@ -94,4 +94,77 @@ test("overflowed targets or priced costs return Unsettled without NaN runs or ne
     });
     assert.equal(overflowedCost.status, "Unsettled");
     assert.equal(overflowedCost.crafts.length, 0);
+
+    const nonFiniteWorkersPlan = solvePlan(
+        [
+            { kind: "resource", id: "ore", title: null, icon: null, color: null, tooltip: null, image: null, category: null, unit: null, cost: null },
+            { kind: "resource", id: "plate", title: null, icon: null, color: null, tooltip: null, image: null, category: null, unit: null, cost: null },
+            {
+                kind: "craft",
+                id: "smelt",
+                title: null,
+                icon: null,
+                color: null,
+                tooltip: null,
+                image: null,
+                ingredients: [{ resource: "ore", amount: 1 }],
+                products: [{ resource: "plate", amount: 1 }],
+                time: 30,
+                workers: Number.NaN
+            }
+        ],
+        {
+            targets: [{ resource: "plate", amount: 2 }],
+            period: "Minute",
+            objective: "LeastRaw",
+            bought: []
+        }
+    );
+    assert.equal(nonFiniteWorkersPlan.status, "Solved");
+    assert.equal(nonFiniteWorkersPlan.crafts[0]?.workers, 1);
+});
+
+test("solvePlan and drawProduction deduplicate repeated craft references and duplicate craft ids by first seen id", () => {
+    const primary: Craft = {
+        kind: "craft",
+        id: "smelt",
+        title: null,
+        icon: null,
+        color: null,
+        tooltip: null,
+        image: null,
+        ingredients: [{ resource: "ore", amount: 2 }],
+        products: [{ resource: "plate", amount: 1 }],
+        time: 30,
+        workers: 1
+    };
+    const duplicateIdCheaper: Craft = {
+        ...primary,
+        ingredients: [{ resource: "ore", amount: 1 }],
+        products: [{ resource: "plate", amount: 10 }],
+        time: 5
+    };
+    const entries: readonly ProductionEntry[] = [
+        { kind: "resource", id: "ore", title: null, icon: null, color: null, tooltip: null, image: null, category: null, unit: null, cost: null },
+        { kind: "resource", id: "plate", title: null, icon: null, color: null, tooltip: null, image: null, category: null, unit: null, cost: null },
+        primary,
+        duplicateIdCheaper,
+        primary
+    ];
+
+    const plan = solvePlan(entries, {
+        targets: [{ resource: "plate", amount: 4 }],
+        period: "Minute",
+        objective: "LeastRaw",
+        bought: []
+    });
+
+    assert.equal(plan.status, "Solved");
+    assert.equal(plan.crafts.length, 1);
+    assert.equal(plan.crafts[0]?.runs, 4);
+    assert.equal(plan.raw, 8);
+
+    const drawing = drawProduction(entries);
+    assert.equal(drawing.collapsed.has("smelt"), true);
+    assert.equal(drawing.edges.length, 1);
 });

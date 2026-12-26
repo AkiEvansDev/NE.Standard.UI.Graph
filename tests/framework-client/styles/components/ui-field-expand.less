@@ -2,6 +2,7 @@
 @import "../mixins/glyphs.less";
 @import "../mixins/glyph-edge.less";
 @import "../mixins/responsive.less";
+@import "../mixins/text.less";
 
 // The caption-row button that opens an expandable TextArea or CodeInput in a full-height modal dialog.
 .ui-input__expand {
@@ -44,19 +45,17 @@
     flex: 1 1 auto;
     min-width: 0;
     margin: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    .ui-text-nowrap();
 }
 
 .ui-field-expand-dialog__rename {
-    --ui-glyph-box: @ui-button-height-sm;
+    --ui-glyph-box: @ui-control-height-sm;
     --ui-glyph-size: @ui-glyph-md;
     --ui-glyph-inset: 0px;
     .ui-glyph-host();
     flex: 0 0 auto;
     aspect-ratio: 1;
-    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
     .ui-responsive-property(padding, --ui-padding, 0.1875rem);
     color: var(--ui-text-muted);
 
@@ -88,10 +87,10 @@
 
     > .ui-button:not(.ui-field-expand-dialog__close),
     > .ui-flyout > .ui-flyout__anchor > .ui-button {
-        --ui-glyph-box: @ui-button-height-sm;
+        --ui-glyph-box: @ui-control-height-sm;
         --ui-glyph-size: @ui-glyph-md;
         --ui-glyph-inset: 0px;
-        .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+        .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
         .ui-responsive-property(padding, --ui-padding, 0.1875rem);
 
         &.ui-input__copy::before {
@@ -104,7 +103,7 @@
         }
 
         &:is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher) {
-            .ui-responsive-floor(min-width, --ui-min-width, @ui-button-height-sm, --ui-width);
+            .ui-responsive-floor(min-width, --ui-min-width, @ui-control-height-sm, --ui-width);
         }
 
         &[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) .ui-text__icon:not(.ui-icon-size--small, .ui-icon-size--medium, .ui-icon-size--large),
@@ -115,7 +114,7 @@
 }
 
 .ui-field-expand-dialog__close {
-    --ui-glyph-inset: calc((@{ui-button-height-sm} - @{ui-glyph-md}) / 2);
+    --ui-glyph-inset: calc((@{ui-control-height-sm} - @{ui-glyph-md}) / 2);
     aspect-ratio: 1;
     padding: 0.125rem;
     .ui-glyph-hang-end();

@@ -195,12 +195,12 @@
     }
 
     @media @{ui-can-hover} {
-        .ui-graph__node-fold:hover:not([aria-disabled='true']) {
+        .ui-graph__node-fold@{ui-adornment-live}:hover {
             opacity: 1;
         }
     }
 
-    .ui-graph__node-fold@{ui-keyboard-focus}:not([aria-disabled='true']) {
+    .ui-graph__node-fold@{ui-adornment-live}@{ui-keyboard-focus} {
         opacity: 1;
     }
 
@@ -274,12 +274,12 @@
     }
 
     @media @{ui-can-hover} {
-        .ui-graph__node-pinned:hover:not([aria-disabled='true']) {
+        .ui-graph__node-pinned@{ui-adornment-live}:hover {
             opacity: @ui-offer-opacity-hover;
         }
     }
 
-    .ui-graph__node-pinned@{ui-keyboard-focus}:not([aria-disabled='true']) {
+    .ui-graph__node-pinned@{ui-adornment-live}@{ui-keyboard-focus} {
         opacity: @ui-offer-opacity-hover;
     }
 
@@ -999,10 +999,24 @@ dialog.ui-graph__picker {
 }
 
     // A picture reads at a list row's picture size, not a glyph's.
-    .ui-graph__picker-entry-icon.ui-icon--image {
+    .ui-graph__picker-entry-icon.ui-icon--image,
+    .ui-graph__picker-entry-icon[data-ui-graph-picture] {
         width: 2rem;
         height: 2rem;
         font-size: 2rem;
+    }
+
+    .ui-graph__picker-entry-icon[data-ui-graph-picture] {
+        border-radius: @ui-part-radius;
+        corner-shape: @ui-corner-shape;
+        overflow: hidden;
+    }
+
+    .ui-graph__picker-entry-icon > img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
     }
 
 .ui-graph__picker-entry-text {
@@ -1350,7 +1364,7 @@ dialog.ui-graph__picker {
 .ui-graph__log-clear {
     position: absolute;
     right: @ui-space-1;
-    bottom: calc(var(--ui-graph-log-height) - var(--ui-border-width) - @ui-button-height-sm - @ui-space-1);
+    bottom: calc(var(--ui-graph-log-height) - var(--ui-border-width) - @ui-control-height-sm - @ui-space-1);
     z-index: 1;
 
     > .ui-icon {
@@ -1362,7 +1376,7 @@ dialog.ui-graph__picker {
     flex: 0 0 auto;
     height: calc(var(--ui-graph-log-height) - var(--ui-graph-log-strip-height) - var(--ui-border-width));
     margin: 0;
-    padding: @ui-space-1 (@ui-button-height-sm + 2 * @ui-space-1) @ui-space-1 0;
+    padding: @ui-space-1 (@ui-control-height-sm + 2 * @ui-space-1) @ui-space-1 0;
     overflow: auto;
     list-style: none;
     font-size: var(--ui-text-caption-font-size);

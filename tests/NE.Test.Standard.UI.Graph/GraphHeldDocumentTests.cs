@@ -16,6 +16,7 @@ using NE.Standard.UI.Controllers;
 using NE.Standard.UI.Graph;
 using NE.Standard.UI.Primitives.Annotations;
 using NE.Standard.UI.Primitives.Binding;
+using NE.Standard.UI.Primitives.Json;
 using NE.Standard.UI.Shell.Commands;
 using NE.Standard.UI.Shell.Hosting;
 using NE.Standard.UI.Shell.Navigation;
@@ -24,7 +25,6 @@ using NE.Standard.UI.Shell.Sessions;
 using NE.Standard.UI.Shell.Updates.Client;
 using NE.Standard.UI.Shell.Updates.Server;
 using NE.Standard.UI.Startup;
-using NE.Standard.UI.Web.Abstractions.Rendering;
 using NE.Standard.UI.Web.Graph;
 using NE.Standard.UI.Web.Renderers.DI;
 using NE.Standard.UI.Web.Startup;
@@ -39,7 +39,7 @@ public sealed partial class GraphHeldDocumentTests
 {
     private const string Route = "/held-nodes";
     private const string FormId = "nodes-form";
-    private static readonly JsonSerializerOptions Wire = WebWireJson.CreateOptions();
+    private static readonly JsonSerializerOptions Wire = UIWireJson.CreateOptions();
     private static readonly string[] SampleTags = ["alpha", "beta"];
 
     [Fact]

@@ -39,10 +39,6 @@ type CameraTransition = {
     frame: number;
 };
 
-function prefersReducedMotion(): boolean {
-    return typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches === true;
-}
-
 /** How the sheet's own coordinates land in the map's box: one scale, and the drawing centred in what is left over. */
 type MinimapPlacement = { readonly scale: number; readonly offsetX: number; readonly offsetY: number };
 
@@ -501,7 +497,11 @@ export class CanvasView {
         this.fittedWidth = fittedWidth;
         this.fittedHeight = fittedHeight;
 
-        if (!animate || typeof globalThis.requestAnimationFrame !== "function" || prefersReducedMotion()) {
+        const reducedMotion = this.context.motion !== undefined
+            ? this.context.motion.prefersReducedMotion()
+            : typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches === true;
+
+        if (!animate || typeof globalThis.requestAnimationFrame !== "function" || reducedMotion) {
             this.cancelTransition();
             this.zoomValue = target.zoom;
             this.panXValue = target.panX;

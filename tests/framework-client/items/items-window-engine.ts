@@ -12,9 +12,9 @@ import { followsEndAnchor, isEndAnchored } from "../interactions/scroll-anchor-e
 import { keepHeldRow } from "../addressing/item-reveal.ts";
 import { logWarn } from "../metadata/logger.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
-import { BottomSpacer, PendingSpacer, TopSpacer, addMeasured, ensureSpacer, seatSpacers } from "./items-spacers.ts";
+import { BottomSpacer, PendingSpacer, TopSpacer, addMeasured, ensureSpacer, hasSpacer, seatSpacers, spacerHeight } from "./items-spacers.ts";
 import type { RunningMean } from "./items-spacers.ts";
-import { hostsOfScrollTarget, itemBox, readHostScroll, resolveScroller, scrollHostTo, viewportTop } from "../addressing/items-viewport.ts";
+import { currentScrollEpoch, hostsOfScrollTarget, itemBox, minHostScrollTop, readHostScroll, resolveScroller, scrollHostTo, viewportTop } from "../addressing/items-viewport.ts";
 import { stampRowIndices } from "./table-row-indices.ts";
 
 const DefaultWindowSize = 50;
@@ -67,6 +67,8 @@ type WindowState = {
     measuredWidth: number;
     // The first row the reader sees, taken right before whatever moves rows (a change set, a layout): what the layout keeps in place.
     shown: ShownRow | null;
+    // Post-layout scroll snapshot captured when `sync` ran while `pending` was true, avoiding a forced reflow in `requestAsync` finally.
+    syncedScroll: { readonly top: number; readonly height: number; readonly epoch: number } | null;
     // Per host, not per engine: one timer for the page drops a scroll in a second list while the first is pending.
     scheduled: number;
     jumpTimer: number;
@@ -133,13 +135,22 @@ export class ItemsWindowEngine {
         this.noteShownRow(host);
         this.layout(host);
 
-        if (countItems(host) === 0) {
+        const empty = countItems(host) === 0;
+        const unrevealedViewport = isViewportUnrevealed(host);
+
+        if (fresh)
+            state.unrevealed = empty || unrevealedViewport;
+
+        if (empty) {
             if (!fresh && !state.pending)
                 state.settledEmpty = false;
             else if (fresh && readWindowNumber(host, WindowTotalAttribute) === 0 && !readWindowFlag(host, WindowMoreBeforeAttribute) && !readWindowFlag(host, WindowMoreAfterAttribute)) {
                 state.settledEmpty = true;
                 return;
             }
+
+            if (fresh && unrevealedViewport)
+                return;
 
             // A read asked before the connection dropped still waits to go: a second would clear `pending` under the other.
             if (!state.pending && !state.settledEmpty)
@@ -149,10 +160,9 @@ export class ItemsWindowEngine {
         }
 
         if (fresh) {
-            const box = host.getBoundingClientRect();
+            if (!state.unrevealed)
+                this.revealWindow(host);
 
-            state.unrevealed = box.width === 0 && box.height === 0 && readHostScroll(host).height === 0;
-            this.revealWindow(host);
             return;
         }
 
@@ -283,15 +293,18 @@ export class ItemsWindowEngine {
         if (changed.length === 0)
             return;
 
+        const syncedSnapshots: { readonly state: WindowState; readonly postScroll: { readonly top: number; readonly height: number } | null }[] = [];
+
         for (const host of this.syncCandidates(changed)) {
             if (!changed.some(element => element.contains(host) || host.contains(element)))
                 continue;
 
-            this.layout(host);
+            const postScroll = this.layout(host);
 
             const state = this.getState(host);
 
             state.settledEmpty = false;
+            syncedSnapshots.push({ state, postScroll });
 
             // A window with a read in flight is where the viewer was; following it would undo their scroll, and the read realigns.
             if (state.pending)
@@ -303,17 +316,30 @@ export class ItemsWindowEngine {
                 state.refilled = false;
                 void this.requestAsync(host, emptyAnchor(host), 0, null, false);
             }
+            else if (state.unrevealed) {
+                if (!isViewportUnrevealed(host) && countItems(host) > 0) {
+                    state.unrevealed = false;
+                    state.refilled = false;
+                    this.revealWindow(host);
+                    this.scheduleRequest(host);
+                }
+            }
             else if (state.refilled) {
                 state.refilled = false;
                 this.revealWindow(host);
             }
             else
-                this.realign(host);
+                this.realign(host, postScroll);
         }
+
+        const epoch = currentScrollEpoch();
+
+        for (const { state, postScroll } of syncedSnapshots)
+            state.syncedScroll = postScroll === null ? null : { top: postScroll.top, height: postScroll.height, epoch };
     }
 
     /** Puts the viewport back on a window the server moved from under the viewer (a changed rule); nothing while rows are in view. */
-    private realign(host: Element): void {
+    private realign(host: Element, knownScroll: { readonly top: number; readonly height: number } | null = null): void {
         const offset = readWindowNumber(host, WindowOffsetAttribute);
         const items = itemElements(host);
 
@@ -321,7 +347,7 @@ export class ItemsWindowEngine {
             return;
 
         const state = this.getState(host);
-        const scroll = readHostScroll(host);
+        const scroll = knownScroll ?? readHostScroll(host);
         const firstVisible = Math.floor(scroll.top / state.itemSize);
         const lastVisible = Math.ceil((scroll.top + scroll.height) / state.itemSize);
 
@@ -414,8 +440,10 @@ export class ItemsWindowEngine {
     }
 
     private handleScroll(domEvent: Event): void {
-        for (const host of hostsOfScrollTarget(domEvent.target, this.held))
+        for (const host of hostsOfScrollTarget(domEvent.target, this.held)) {
+            this.getState(host).syncedScroll = null;
             this.scheduleRequest(host);
+        }
     }
 
     private handleWindowResize(): void {
@@ -448,12 +476,19 @@ export class ItemsWindowEngine {
             return;
         }
 
-        const box = host.getBoundingClientRect();
-
-        if (box.width === 0 && box.height === 0 && readHostScroll(host).height === 0)
+        if (isViewportUnrevealed(host))
             return;
 
         if (state.unrevealed) {
+            if (countItems(host) === 0) {
+                if (host.hasAttribute(WindowPagedAttribute))
+                    this.considerRequest(host);
+                else
+                    this.scheduleRequest(host);
+
+                return;
+            }
+
             state.unrevealed = false;
             this.layout(host);
             this.revealWindow(host);
@@ -605,6 +640,7 @@ export class ItemsWindowEngine {
 
         state.pending = true;
         state.readingBefore = anchor === "Before";
+        state.syncedScroll = null;
 
         // Read from an edge, the window holds other rows than the ones measured (a host emptied, rules changed).
         if (anchor === "Start" || anchor === "End")
@@ -648,62 +684,103 @@ export class ItemsWindowEngine {
             this.options.failed?.(error);
         }
         finally {
+            const hadPendingSpacer = hasSpacer(host, PendingSpacer);
+            const restless = state.restless;
+            // Reuse the post-layout scroll snapshot captured during `sync` (or read before removing pending attributes) so `realign` never forces a reflow.
+            const synced = state.syncedScroll as WindowState["syncedScroll"];
+            let preRemoveScroll: { readonly top: number; readonly height: number } | null = synced !== null && synced.epoch === currentScrollEpoch()
+                ? synced
+                : null;
+
+            state.syncedScroll = null;
+
+            if (hadPendingSpacer)
+                this.noteShownRow(host);
+            else if (preRemoveScroll === null && !(restless || (cursor && edgeMoved(host, anchor, key))) && anchor !== "Start" && anchor !== "End")
+                preRemoveScroll = readHostScroll(host);
+
             state.pending = false;
+            state.restless = false;
             state.settledEmpty = succeeded && countItems(host) === 0;
             host.removeAttribute(WindowPendingAttribute);
             owner?.removeAttribute(WindowPendingAttribute);
             host.removeAttribute("aria-busy");
-            ensureSpacer(host, PendingSpacer, 0);
-            // The rows read came in a change set, whose own layout kept the row: this one keeps it against its own moves alone.
-            this.noteShownRow(host);
-            this.layout(host);
+
+            if (hadPendingSpacer) {
+                ensureSpacer(host, PendingSpacer, 0);
+                // The rows read came in a change set, whose own layout kept the row: this one only runs when removing PendingSpacer moved the box.
+                preRemoveScroll = this.layout(host);
+            }
+
             state.readingBefore = false;
 
-            const restless = state.restless;
+            const canRevealInitial = state.unrevealed && !isViewportUnrevealed(host) && countItems(host) > 0;
 
-            state.restless = false;
+            if (canRevealInitial)
+                state.unrevealed = false;
 
             // The viewer kept scrolling during the read, so decide again from where they are now; not over a window the read left
             // empty, an empty source, which deciding again would only read again. A read from an edge places the viewport on that
             // edge's window even when the old scroll already overlapped its indices.
-            if ((restless || (cursor && edgeMoved(host, anchor, key))) && countItems(host) > 0)
+            if ((restless || (cursor && edgeMoved(host, anchor, key))) && countItems(host) > 0) {
+                if (canRevealInitial && (anchor === "Start" || anchor === "End"))
+                    this.revealWindow(host);
+
                 this.considerRequest(host);
+            }
+            else if (canRevealInitial) {
+                this.revealWindow(host);
+                this.scheduleRequest(host);
+            }
             else if ((anchor === "Start" || anchor === "End") && countItems(host) > 0)
                 this.revealWindow(host);
             else
-                this.realign(host);
+                this.realign(host, preRemoveScroll);
         }
     }
 
-    /** Sizes the two spacers from the geometry the source reported; a source with no total gets none. */
-    private layout(host: Element): void {
+    /** Sizes the two spacers from the geometry the source reported; answers the post-layout scroll snapshot when already read. */
+    private layout(host: Element): { readonly top: number; readonly height: number } | null {
         const state = this.getState(host);
         const items = itemElements(host);
         const total = readWindowNumber(host, WindowTotalAttribute);
         const offset = readWindowNumber(host, WindowOffsetAttribute);
-
-        stampRowIndices(host, items.map((item, i) => [item, (offset ?? 0) + i] as const), total);
+        const rowPlaces = items.map((item, i) => [item, (offset ?? 0) + i] as const);
 
         // A page stands on its own; a spacer standing for the rows before it would only push it down.
         if (host.hasAttribute(WindowPagedAttribute)) {
+            stampRowIndices(host, rowPlaces, total);
             state.shown = null;
             ensureSpacer(host, TopSpacer, 0);
             ensureSpacer(host, BottomSpacer, 0);
-            return;
+            return null;
         }
 
+        // Seat existing spacers before reading row boxes so upward `"Before"` or post-spacer inserts never span a spacer inside `measured`.
         seatSpacers(host);
 
+        const hadTopSpacer = hasSpacer(host, TopSpacer);
+        const oldBefore = hadTopSpacer ? spacerHeight(host, TopSpacer) : 0;
+        const hadBottomSpacer = hasSpacer(host, BottomSpacer);
+        const oldAfter = hadBottomSpacer ? spacerHeight(host, BottomSpacer) : 0;
         // A cursor-only host without skeleton bars uses neither row-size estimates nor skeleton custom properties.
         const measuresRows = offset !== null || drawsSkeleton(host);
+        const preScroll = offset !== null && items.length > 0 ? readHostScroll(host) : null;
+
+        let measuredBoxes: DOMRect[] | null = null;
 
         // A zero reading from an unlaid-out host is ignored.
         if (measuresRows && items.length > 0) {
-            const measured = itemBox(items[items.length - 1]).bottom - itemBox(items[0]).top;
+            const boxes = items.map(item => itemBox(item));
+            const firstBox = boxes[0];
+            const lastBox = boxes[boxes.length - 1];
+            const measured = lastBox.bottom - firstBox.top;
+
+            measuredBoxes = boxes;
 
             if (measured > 0) {
                 // Rounded up: a wrapping window's last row is usually a partial one, and it is still a whole row tall.
-                const across = perRow(items);
+                const across = perRowBoxes(boxes);
                 const rows = Math.ceil(items.length / across);
 
                 // Every row measured at another width wrapped otherwise, the ones no longer drawn too.
@@ -712,34 +789,84 @@ export class ItemsWindowEngine {
                     state.measuredWidth = host.clientWidth;
                 }
 
-                measureShares(state, items, across);
+                measureShares(state, items, boxes, across);
 
                 // A skeleton row's step is from one row's top to the next, the gap between them in it.
-                const step = rows > 1 ? (itemBox(items[items.length - 1]).top - itemBox(items[0]).top) / (rows - 1) : measured;
+                const step = rows > 1 ? (lastBox.top - firstBox.top) / (rows - 1) : measured;
 
                 state.skeletonRow = step;
-                state.skeletonTile = across > 1 ? itemBox(items[1]).left - itemBox(items[0]).left : null;
+                state.skeletonTile = across > 1 ? boxes[1].left - firstBox.left : null;
             }
         }
 
         const before = total === null || offset === null ? 0 : offset * state.itemSize;
         const after = total === null || offset === null ? 0 : Math.max(0, total - offset - items.length) * state.itemSize;
 
+        // Read the shown anchor row's pre-spacer coordinates before mutating row attributes or spacer heights, then add ΔTopSpacer.
+        const shouldKeepShown = (state.readingBefore || !atSourceTop(host, preScroll)) && (state.readingBefore || !followsEndAnchor(host));
+        const shownIndex = shouldKeepShown && state.shown !== null ? items.findIndex(item => keyOf(item) === state.shown!.key) : -1;
+        const shownBox = shownIndex < 0 ? null : (measuredBoxes !== null ? measuredBoxes[shownIndex] : itemBox(items[shownIndex]));
+        const shownScroll = shownBox !== null && shownBox.height > 0 ? (preScroll ?? readHostScroll(host)) : null;
+        const shownScrollTop = shownScroll?.top ?? 0;
+        const shownEdge = shownBox !== null && shownBox.height > 0 ? viewportEdge(host) : 0;
+        const hasTopSpacerNext = before > 0;
+        const hasBottomSpacerNext = after > 0;
+        const readsRowGap = (shownBox !== null && shownBox.height > 0 && hadTopSpacer !== hasTopSpacerNext)
+            || (preScroll !== null && preScroll.contentHeight > 0 && (hadTopSpacer !== hasTopSpacerNext || hadBottomSpacer !== hasBottomSpacerNext));
+        const rowGap = readsRowGap ? (Number.parseFloat(getComputedStyle(host).rowGap ?? "") || 0) : 0;
+        const topGapDelta = hadTopSpacer !== hasTopSpacerNext ? rowGap * (hasTopSpacerNext ? 1 : -1) : 0;
+        const bottomGapDelta = hadBottomSpacer !== hasBottomSpacerNext ? rowGap * (hasBottomSpacerNext ? 1 : -1) : 0;
+        const gapDelta = shownBox !== null && shownBox.height > 0 ? topGapDelta : 0;
+
+        stampRowIndices(host, rowPlaces, total);
         ensureSpacer(host, TopSpacer, before);
         ensureSpacer(host, BottomSpacer, after);
 
         if (measuresRows)
             writeSkeletonSizes(host, state);
 
+        let appliedScrollTop = preScroll?.top ?? null;
+        const minScrollTop = preScroll !== null || (shownBox !== null && shownBox.height > 0) ? minHostScrollTop(host) : 0;
+
         // At the source's top a row put in above is the newest, and stays in view as it lands; one a read upwards brought is not.
         // An end-anchored host following its newest end stays there rather than pulling back toward a trimmed top row.
-        if ((state.readingBefore || !atSourceTop(host)) && (state.readingBefore || !followsEndAnchor(host)))
-            state.shown = keepShownRow(host, items, state.shown);
-        else
+        if (!shouldKeepShown || state.shown === null || shownIndex < 0) {
             state.shown = null;
 
+            if (preScroll !== null && appliedScrollTop !== null) {
+                if (preScroll.contentHeight > 0) {
+                    const postContentHeight = Math.max(0, preScroll.contentHeight + (before - oldBefore) + (after - oldAfter) + topGapDelta + bottomGapDelta);
+                    const scroller = resolveScroller(host);
+                    const extraBelow = scroller !== "window" && scroller !== host
+                        ? Math.max(0, scroller.scrollHeight + minScrollTop - postContentHeight)
+                        : 0;
+                    const maxScrollTop = Math.max(minScrollTop, postContentHeight + extraBelow - preScroll.height);
+
+                    appliedScrollTop = Math.max(minScrollTop, Math.min(appliedScrollTop, maxScrollTop));
+                }
+                else {
+                    appliedScrollTop = Math.max(minScrollTop, appliedScrollTop);
+                }
+            }
+        }
+        else if (shownBox !== null && shownBox.height > 0) {
+            const deltaTop = (before - oldBefore) + gapDelta;
+            const currentAt = shownBox.top - shownEdge + shownScrollTop + deltaTop;
+            const moved = currentAt - state.shown.at;
+
+            if (Math.abs(moved) >= 0.5) {
+                appliedScrollTop = Math.max(minScrollTop, shownScrollTop + moved);
+                scrollHostTo(host, appliedScrollTop);
+            }
+
+            state.shown = { key: state.shown.key, at: currentAt };
+        }
+
         // The spacers stand for rows at an estimated height, so a row a jump brought into view is put back where it was shown.
-        keepHeldRow(host);
+        if (keepHeldRow(host))
+            return null;
+
+        return preScroll !== null && appliedScrollTop !== null ? { top: appliedScrollTop, height: preScroll.height } : null;
     }
 
     /** How tall a row stands, as the skeleton draws one; an item's size until a row was measured. */
@@ -769,6 +896,7 @@ export class ItemsWindowEngine {
                 sizes: { sum: 0, count: 0 },
                 measuredWidth: 0,
                 shown: null,
+                syncedScroll: null,
                 scheduled: 0,
                 jumpTimer: 0,
                 jumpSettled: false,
@@ -787,11 +915,11 @@ export class ItemsWindowEngine {
 }
 
 /** How many items stand on a row: one in a list, several in a wrapping host's. */
-function perRow(items: Element[]): number {
-    const top = itemBox(items[0]).top;
+function perRowBoxes(boxes: readonly DOMRect[]): number {
+    const top = boxes[0].top;
     let across = 1;
 
-    while (across < items.length && itemBox(items[across]).top === top)
+    while (across < boxes.length && boxes[across].top === top)
         across++;
 
     return across;
@@ -802,10 +930,10 @@ function perRow(items: Element[]): number {
  * between them in it, over the tiles a line holds, since a wrapping host's line stands for that many items. The last line has no line
  * to step to until one is read in below it, unless it is the window's only one.
  */
-function measureShares(state: WindowState, items: readonly Element[], across: number): void {
+function measureShares(state: WindowState, items: readonly Element[], boxes: readonly DOMRect[], across: number): void {
     for (let i = 0; i < items.length; i++) {
-        const below = items[i + across];
-        const step = below !== undefined ? itemBox(below).top - itemBox(items[i]).top : items.length <= across ? itemBox(items[i]).height : 0;
+        const belowBox = boxes[i + across];
+        const step = belowBox !== undefined ? belowBox.top - boxes[i].top : items.length <= across ? boxes[i].height : 0;
 
         if (step <= 0)
             continue;
@@ -879,40 +1007,11 @@ function edgeMoved(host: Element, anchor: ItemAnchorName, key: string | null): b
 type ShownRow = { readonly key: string; readonly at: number };
 
 /** Whether the reader stands at the very top of the source: scrolled to the host's top, with no rows before the window to read. */
-function atSourceTop(host: Element): boolean {
+function atSourceTop(host: Element, knownScroll: { readonly top: number; readonly height: number } | null = null): boolean {
     const offset = readWindowNumber(host, WindowOffsetAttribute);
+    const top = knownScroll !== null ? knownScroll.top : readHostScroll(host).top;
 
-    return readHostScroll(host).top <= 0 && (offset === null ? !readWindowFlag(host, WindowMoreBeforeAttribute) : offset === 0);
-}
-
-/**
- * Scrolls by as far as a layout moved the row the reader saw within the host, so it stands where it stood: the spacers stand for rows
- * at an estimated height, and the host takes no anchoring of the browser's (`overflow-anchor: none`, its engines size its spacers), so
- * a mean that moved, or rows read in or trimmed off above, would carry it away. Not by how far it moved on the screen: a reader who
- * scrolled since it was taken moved it too, and would be put back where they were.
- */
-function keepShownRow(host: Element, items: readonly Element[], shown: ShownRow | null): ShownRow | null {
-    const row = shown === null ? undefined : items.find(item => keyOf(item) === shown.key);
-
-    if (shown === null || row === undefined)
-        return null;
-
-    const box = itemBox(row);
-
-    // Not laid out, it stands nowhere.
-    if (box.height <= 0)
-        return shown;
-
-    const scrollTop = readHostScroll(host).top;
-    const currentAt = box.top - viewportEdge(host) + scrollTop;
-    const moved = currentAt - shown.at;
-
-    // Under half a pixel is a sub-pixel height read again, not a move.
-    if (Math.abs(moved) >= 0.5)
-        scrollHostTo(host, scrollTop + moved);
-
-    // Record the row's updated content offset so any subsequent layout without a fresh `noteShownRow` is idempotent.
-    return { key: shown.key, at: currentAt };
+    return top <= 0 && (offset === null ? !readWindowFlag(host, WindowMoreBeforeAttribute) : offset === 0);
 }
 
 /** The first row the viewport shows, searched by halves since the rows stand in order down the host; null while it shows none. */
@@ -969,4 +1068,10 @@ function readDynamicParameters(host: Element): unknown[] {
     const owner = host.closest(ComponentSelector);
 
     return owner === null ? [] : collectDynamicParameters(owner, readParameterCount(owner));
+}
+
+function isViewportUnrevealed(host: Element): boolean {
+    const box = host.getBoundingClientRect();
+
+    return box.width <= 0 || readHostScroll(host).height <= 0;
 }

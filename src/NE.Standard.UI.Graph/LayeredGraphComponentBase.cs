@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NE.Standard.UI.Abstractions.Recursive;
 using NE.Standard.UI.Authoring.Components;
 using NE.Standard.UI.Primitives.Annotations;
 using NE.Standard.UI.Primitives.Constants;
@@ -52,7 +53,7 @@ public abstract partial class LayeredGraphComponentBase<T, TDocument> : GraphCan
 
     /// <summary>The unbound items replaced whole, each checked for null first so a bad list leaves the old one standing.</summary>
     protected static void ReplaceItems<TItem>(IList<TItem> target, IEnumerable<TItem> items)
-        where TItem : class
+        where TItem : RecursiveObservable
     {
         ArgumentNullException.ThrowIfNull(target);
         ArgumentNullException.ThrowIfNull(items);
@@ -61,6 +62,19 @@ public abstract partial class LayeredGraphComponentBase<T, TDocument> : GraphCan
 
         foreach (TItem item in buffer)
             ArgumentNullException.ThrowIfNull(item);
+
+        if (target is RecursiveCollection<TItem> recursive)
+        {
+            recursive.ReplaceAll(buffer);
+            return;
+        }
+
+        if (target is List<TItem> list)
+        {
+            list.Clear();
+            list.AddRange(buffer);
+            return;
+        }
 
         target.Clear();
 

@@ -156,7 +156,7 @@ export class MetadataIndex {
         return this.hasExternalComponentTypes || this.hasAnyComponentType(typeKeys);
     }
 
-    private hasAnyComponentType(typeKeys: readonly string[]): boolean {
+    public hasAnyComponentType(typeKeys: readonly string[]): boolean {
         if (this.componentTypes === null)
             return true;
 

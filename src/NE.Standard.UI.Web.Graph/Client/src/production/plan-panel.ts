@@ -212,8 +212,9 @@ export class PlanPanel {
 
         const key = JSON.stringify([readOnly, request.targets.map(target => {
             const resource = this.host.resource(target.resource);
+            const face = this.faceOf(resource);
 
-            return [target.resource, resource?.title, resource?.image ?? resource?.icon];
+            return [target.resource, resource?.title, face.image, face.icon];
         })]);
 
         if (key === this.targetsKey) {
@@ -240,7 +241,7 @@ export class PlanPanel {
     private targetRow(id: string, value: number, readOnly: boolean): HTMLElement {
         const resource = this.host.resource(id);
         const row = document.createElement("div");
-        const name = this.nameOf(id, resource?.title ?? id, resource?.image ?? resource?.icon ?? null);
+        const name = this.nameOf(id, resource?.title ?? id, this.faceOf(resource));
         const amount = cloneTemplate(this.services.root, "graph-plan-amount");
         const remove = cloneTemplate(this.services.root, "graph-plan-remove");
         const properties = this.services.context.properties;
@@ -325,7 +326,7 @@ export class PlanPanel {
         for (const entry of reading?.plan.resources ?? []) {
             const resource = this.host.resource(entry.resource);
             const unit = resource?.unit === null || resource?.unit === undefined ? "" : ` ${resource.unit}`;
-            const name = this.nameOf(entry.resource, resource?.title ?? entry.resource, resource?.image ?? resource?.icon ?? null);
+            const name = this.nameOf(entry.resource, resource?.title ?? entry.resource, this.faceOf(resource));
 
             if (entry.source) {
                 raw.push(row(entry.resource, name, `${this.number(broughtIn(entry))}${unit}`));
@@ -339,7 +340,9 @@ export class PlanPanel {
             const craft = this.host.craft(entry.craft);
             // A recipe with no look of its own wears what it makes, as the resources' rows above wear theirs.
             const made = craft?.products[0] === undefined ? undefined : this.host.resource(craft.products[0].resource);
-            const name = this.nameOf(entry.craft, craft?.title ?? words.text("ui.graph.recipe"), craft?.icon ?? made?.image ?? made?.icon ?? null);
+            const craftFace = this.faceOf(craft);
+            const face = craftFace.image !== null || craftFace.icon !== null ? craftFace : this.faceOf(made);
+            const name = this.nameOf(entry.craft, craft?.title ?? words.text("ui.graph.recipe"), face);
 
             crafts.push(row(entry.craft, name, this.number(entry.runs), formatTime(entry.time, this.number), entry.workers === null ? "—" : this.number(entry.workers)));
         }
@@ -360,8 +363,16 @@ export class PlanPanel {
         body.replaceChildren(...rows);
     }
 
+    private faceOf(entry: { readonly image: string | null; readonly icon: string | null } | undefined): { readonly image: string | null; readonly icon: string | null } {
+        const urls = this.services.context.urls;
+        const image = entry?.image !== null && entry?.image !== undefined && urls.isImageSource(entry.image) ? entry.image : null;
+        const icon = entry?.icon !== null && entry?.icon !== undefined && entry.icon.trim().length > 0 ? entry.icon : null;
+
+        return { image, icon };
+    }
+
     /** An item named as the sheet names it — its picture or its icon, and its title — as a button, so a row is reached by the keyboard too. */
-    private nameOf(id: string, title: string, icon: string | null): HTMLElement {
+    private nameOf(id: string, title: string, face: { readonly image: string | null; readonly icon: string | null }): HTMLElement {
         const name = document.createElement("button");
         const text = document.createElement("span");
 
@@ -371,12 +382,34 @@ export class PlanPanel {
         // A name too long for its column ends in an ellipsis; the pointer reads the whole of it, escaped, as the tooltip reads markup.
         name.setAttribute(this.services.context.names.tooltip, this.services.context.tooltips.escape(title));
 
-        if (icon !== null) {
+        if (face.image !== null) {
+            const box = document.createElement("span");
+            const picture = document.createElement("img");
+
+            box.className = "ui-graph__plan-icon";
+            box.setAttribute("aria-hidden", "true");
+            box.setAttribute("data-ui-graph-picture", "");
+            picture.src = face.image;
+            picture.alt = "";
+            picture.draggable = false;
+            picture.addEventListener("error", () => {
+                picture.remove();
+                box.removeAttribute("data-ui-graph-picture");
+
+                if (face.icon !== null)
+                    this.services.context.icons.apply(box, face.icon);
+                else
+                    box.remove();
+            }, { once: true });
+            box.append(picture);
+            name.append(box);
+        }
+        else if (face.icon !== null) {
             const box = document.createElement("span");
 
             box.className = "ui-graph__plan-icon";
             box.setAttribute("aria-hidden", "true");
-            this.services.context.icons.apply(box, icon);
+            this.services.context.icons.apply(box, face.icon);
             name.append(box);
         }
 

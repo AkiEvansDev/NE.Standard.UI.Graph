@@ -5,7 +5,7 @@
 // (icon-stand-in.ts).
 
 // `.ts` on the value imports: `node --test` loads this module as it is.
-import { FallbackSrcAttribute, ImageCircleClass, ImageClass, ImageFailedAttribute, ImagePictureClass } from "../addressing/dom-attributes.ts";
+import { FallbackSrcAttribute, IconFallbackAttribute, IconStandInClass, ImageCircleClass, ImageClass, ImageFailedAttribute, ImagePictureClass } from "../addressing/dom-attributes.ts";
 import { StandInIconSelector, writeIconStandIn, writeStandInGlyph } from "../rendering/icon-stand-in.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import { observeComponents } from "./dom-mutations.ts";
@@ -43,7 +43,7 @@ export class ImageFallbackEngine {
 
         // A source bound later is an attribute change, a shape a class on the box, a row stamped later brings added nodes: the observer
         // catches all three. An icon's own changes come with its operations; here only those that arrive in a row.
-        observeComponents(this.root, `${BoxSelector}, ${StandInIconSelector}`, { childList: true, addedOnly: true, attributeFilter: ["src", "class"], relevant: isRelevant }, components => {
+        observeComponents(this.root, `${BoxSelector}, ${StandInIconSelector}`, { childList: true, addedOnly: true, attributeFilter: ["src", "class", IconFallbackAttribute], relevant: isRelevant }, components => {
             for (const component of components) {
                 if (component.classList.contains(ImageClass))
                     reviewBox(component);
@@ -63,8 +63,14 @@ export class ImageFallbackEngine {
 
 // A class changes everywhere a pointer goes; only a picture's box and an icon arriving in a row are this engine's.
 function isRelevant(mutation: MutationRecord): boolean {
-    if (mutation.type === "childList")
-        return true;
+    if (mutation.type === "childList") {
+        for (const node of mutation.addedNodes) {
+            if (node instanceof Element && !node.classList.contains(IconStandInClass))
+                return true;
+        }
+
+        return false;
+    }
 
     const target = mutation.target;
 
@@ -83,7 +89,7 @@ function reviewBox(box: Element): void {
         if (!isStandIn(picture)) {
             box.removeAttribute(ImageFailedAttribute);
             writeStandInGlyph(box, false, false);
-        } else if (picture.getAttribute("src") !== standInFor(box)) {
+        } else {
             standIn(box, picture);
         }
     }
@@ -130,7 +136,11 @@ function applyFallback(picture: HTMLImageElement): void {
 
 /** The framework's stand-in for the box's shape: a clear square of the shape's size under its fallback glyph. */
 function standIn(box: Element, picture: HTMLImageElement): void {
-    picture.setAttribute("src", standInFor(box));
+    const source = standInFor(box);
+
+    if (picture.getAttribute("src") !== source)
+        picture.setAttribute("src", source);
+
     writeStandInGlyph(box, true, box.classList.contains(ImageCircleClass));
 }
 

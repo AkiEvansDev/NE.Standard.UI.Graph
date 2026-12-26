@@ -72,11 +72,11 @@
     }
 
     .ui-button--small@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
-        min-width: calc(@ui-button-height-sm - 2 * var(--ui-border-width, 1px));
+        min-width: calc(@ui-control-height-sm - 2 * var(--ui-border-width, 1px));
     }
 
     .ui-button--large@{ui-split-parts}[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]):is(:not([data-ui-text-badge-icon], [data-ui-text-badge-title]), .ui-button--ghost, .ui-button--link) > .ui-split-button__main {
-        min-width: calc(@ui-button-height-lg - 2 * var(--ui-border-width, 1px));
+        min-width: calc(@ui-control-height-lg - 2 * var(--ui-border-width, 1px));
     }
 
     .ui-split-button__toggle {
@@ -195,11 +195,11 @@
     }
 
     .ui-button--small.ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
-        .ui-button-square-floor(@ui-button-height-sm);
+        .ui-button-square-floor(@ui-control-height-sm);
     }
 
     .ui-button--large.ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
-        .ui-button-square-floor(@ui-button-height-lg);
+        .ui-button-square-floor(@ui-control-height-lg);
     }
 
     .ui-split-button--no-chevron[data-ui-split-mode="menu"].ui-button@{ui-button-inline-badge} {

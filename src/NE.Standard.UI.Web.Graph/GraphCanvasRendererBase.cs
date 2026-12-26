@@ -9,6 +9,7 @@ using NE.Standard.UI.Authoring.Components;
 using NE.Standard.UI.Compiled.Models;
 using NE.Standard.UI.Graph;
 using NE.Standard.UI.Primitives.Constants;
+using NE.Standard.UI.Primitives.Json;
 using NE.Standard.UI.Primitives.Styling;
 using NE.Standard.UI.Web.Abstractions.Html;
 using NE.Standard.UI.Web.Abstractions.Rendering;
@@ -86,7 +87,7 @@ public abstract class GraphCanvasRendererBase<TDocument> : TextContentRendererBa
     public const string ValueKind = "graph-document";
 
     // The wire's conventions, so the text a render writes is the text a patch would: camel-cased, an enum by its name.
-    protected static readonly JsonSerializerOptions WireJson = WebWireJson.Options;
+    protected static readonly JsonSerializerOptions WireJson = UIWireJson.Options;
 
     protected override string ClassName => "ui-graph";
 
@@ -635,18 +636,11 @@ public abstract class GraphCanvasRendererBase<TDocument> : TextContentRendererBa
 
     /// <summary>One of the canvas's own small buttons: a mark of the framework's, its word as the tooltip, and the attribute the engine finds it by.</summary>
     protected void RenderBarButton(WebRenderContext context, IHtmlElementBuilder bar, string attribute, string wordKey, string icon, string? extraClass = null)
-    {
-        _ = bar.Element("button", button =>
-        {
-            var buttonClass = string.IsNullOrEmpty(extraClass) ? $"{ClassName}__bar-button" : $"{extraClass} {ClassName}__bar-button";
-
-            _ = button.Class($"{buttonClass} {WebClassNames.Button} {WebClassNames.ButtonVariant(UIButtonVariant.Ghost)} {WebClassNames.ButtonSize(UISize.Small)}");
-            _ = button.Attribute("type", "button");
-            _ = button.Attribute(WebAttributes.TextIcon);
-            WebWords.Write(context, button, WebAttributes.Tooltip, wordKey);
-            WebWords.Write(context, button, "aria-label", wordKey);
-            _ = button.Attribute(attribute);
-            IconValueRenderer.RenderIcon(button, icon);
-        });
-    }
+        => ButtonRendererBase.RenderGhostIconButton(
+            context,
+            bar,
+            wordKey,
+            string.IsNullOrEmpty(extraClass) ? $"{ClassName}__bar-button" : $"{extraClass} {ClassName}__bar-button",
+            icon,
+            configure: button => _ = button.Attribute(attribute));
 }

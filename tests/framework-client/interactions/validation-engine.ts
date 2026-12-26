@@ -2,7 +2,7 @@
 // package's mark — in the page's language: each kept as it came and written with its mark, so a language switch writes it again.
 
 // `node --test` loads this module as it is: `.ts` on the value imports.
-import { CollapsedAttribute, ComponentSelector, cssAttributeValue, FormIdAttribute, HiddenClass, InvalidClass as ErrorClass, PopupRoleSelector, TemporalEndAttribute, ValidationMessageAttribute as MessageAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
+import { CollapsedAttribute, ComponentSelector, cssAttributeValue, FocusHolderAttribute, FormIdAttribute, HiddenClass, InvalidClass as ErrorClass, PopupRoleSelector, TemporalEndAttribute, ValidationMessageAttribute as MessageAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
 import type { ComponentResolveResult, DomRegistry } from "../addressing/dom-registry.ts";
 import { findOwningComponentAddress, readComponentId } from "../addressing/dom-registry.ts";
 import { matchesDynamicParameters } from "../addressing/dynamic-parameters.ts";
@@ -31,6 +31,7 @@ const EndValuePropertyName = "EndValue";
 const ValuePropertyNames: ReadonlySet<string> = new Set([ValuePropertyName, EndValuePropertyName]);
 const BoundPropertyNames: ReadonlySet<string> = new Set(["Min", "Max", "MinDistance"]);
 const HiddenSubmitSelector = `.${HiddenClass}, [hidden], [${CollapsedAttribute}], dialog:not([open])`;
+const CanvasHolderSelector = `[${FocusHolderAttribute}][tabindex]:not([tabindex='-1'])`;
 
 /** A package's own field marked through this engine: what the plugin surface hands out as `validation`. */
 export type FieldValidation = {
@@ -825,26 +826,38 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
 
             judged.add(resolved.element);
 
-            const rules = this.options.metadata.getValidationsForComponent(resolved.componentId)
-                .filter(rule => getValidationTrigger(rule.trigger) === "Submit");
-
-            if (rules.length > 0) {
-                this.touchedElements.add(resolved.element);
-                this.evaluateAndApply(resolved.componentId, resolved.element, rules, this.readRuleValue(resolved.element));
-            }
-
-            if (this.hasError(resolved.componentId, resolved.element)) {
+            if (!this.judgeComponentOnSubmit(resolved.componentId, resolved.element))
                 allValid = false;
-
-                // A rule that failed on a pushed value before the reader came by was never shown: the refusal says here why.
-                if (!this.touchedElements.has(resolved.element)) {
-                    this.touchedElements.add(resolved.element);
-                    this.applyCurrentState(resolved.componentId, resolved.element);
-                }
-            }
         }
 
         return allValid;
+    }
+
+    /** Evaluates submit rules on a self-submitting component without `FormId`; answers whether it is free of errors. */
+    public runComponentSubmitValidation(componentId: number, component: Element): boolean {
+        return this.isSkippedOnSubmit(component) || this.judgeComponentOnSubmit(componentId, component);
+    }
+
+    private judgeComponentOnSubmit(componentId: number, element: Element): boolean {
+        const rules = this.options.metadata.getValidationsForComponent(componentId)
+            .filter(rule => getValidationTrigger(rule.trigger) === "Submit");
+
+        if (rules.length > 0) {
+            this.touchedElements.add(element);
+            this.evaluateAndApply(componentId, element, rules, this.readRuleValue(element));
+        }
+
+        if (this.hasError(componentId, element)) {
+            // A rule that failed on a pushed value before the reader came by was never shown: the refusal says here why.
+            if (!this.touchedElements.has(element)) {
+                this.touchedElements.add(element);
+                this.applyCurrentState(componentId, element);
+            }
+
+            return false;
+        }
+
+        return true;
     }
 
     /** A form's fields, each with the component it stands in. */
@@ -904,6 +917,11 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
         return false;
     }
 
+    /** Whether an active, visible self-submitting component without `FormId` currently holds an error. */
+    public hasComponentError(componentId: number, component: Element): boolean {
+        return !this.isSkippedOnSubmit(component) && this.hasError(componentId, component);
+    }
+
     /**
      * Takes the reader to the first field of a form still showing an error after a submit failed — refused by its own rules or by the
      * server's answer — focused and brought into view; answers whether there was one. Never on a message alone: only a submit asks.
@@ -917,13 +935,24 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
         return false;
     }
 
+    /** Takes the reader to a self-submitting component without `FormId` when it still shows an error after a submit failed. */
+    public focusInvalidComponent(component: Element): boolean {
+        return !this.isSkippedOnSubmit(component) && component.classList.contains(ErrorClass) && this.focusField(component);
+    }
+
     private isSkippedOnSubmit(element: Element): boolean {
         return isInert(element) || !isInSight(element) || element.closest(HiddenSubmitSelector) !== null;
     }
 
     /** Takes the reader to a field's own control the reader types into — not a hidden value input or a popup's — focused and brought into view. */
     public focusField(component: Element): boolean {
-        const control = [...component.querySelectorAll<HTMLElement>(FieldControlSelector)].find(candidate => candidate.closest(PopupRoleSelector) === null) ?? null;
+        const canFocus = (candidate: HTMLElement): boolean =>
+            candidate.closest(PopupRoleSelector) === null &&
+            candidate.closest(HiddenSubmitSelector) === null &&
+            !isInert(candidate);
+        const control = [...component.querySelectorAll<HTMLElement>(CanvasHolderSelector)].find(canFocus)
+            ?? [...component.querySelectorAll<HTMLElement>(FieldControlSelector)].find(canFocus)
+            ?? null;
 
         if (control === null)
             return false;

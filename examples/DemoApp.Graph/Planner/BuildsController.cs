@@ -72,8 +72,7 @@ internal sealed partial class BuildsController : UIControllerBase
     {
         _resources = Store.ListResources();
 
-        foreach (UIProductionEntry entry in PlannerCatalogue.Entries(_resources, Pictures))
-            Catalogue.Add(entry);
+        Catalogue.ReplaceAll(PlannerCatalogue.Entries(_resources, Pictures));
 
         EmptyVisibility = _resources.Count == 0 ? UIVisibility.Visible : UIVisibility.Collapsed;
 
@@ -94,11 +93,13 @@ internal sealed partial class BuildsController : UIControllerBase
             builds = Store.ListBuilds();
         }
 
-        Builds.Clear();
-
         // The store lists the pinned builds first, so the strip's head is theirs as the menu's pin left it.
+        TabItem[] tabs = new TabItem[builds.Count];
+
         for (var i = 0; i < builds.Count; i++)
-            Builds.Add(new TabItem { Id = builds[i].Id, Title = builds[i].Name, Order = i, Pinned = builds[i].Pinned });
+            tabs[i] = new TabItem { Id = builds[i].Id, Title = builds[i].Name, Order = i, Pinned = builds[i].Pinned };
+
+        Builds.ReplaceAll(tabs);
 
         _openId = null;
         SelectedKey = open is not null && FindTab(open) is not null ? open : builds[0].Id;
@@ -293,7 +294,7 @@ internal sealed partial class BuildsController : UIControllerBase
     {
         var content = PlannerFiles.WriteBuilds(Store.ListBuilds());
 
-        _ = await Context.Downloads.DownloadAsync(Context.Handle, PlannerFiles.BuildsFileName, PlannerFiles.BuildsContentType, content, cancellationToken).ConfigureAwait(false);
+        _ = await Context.Downloads.DownloadAsync(PlannerFiles.BuildsFileName, PlannerFiles.BuildsContentType, content, cancellationToken).ConfigureAwait(false);
     }
 
     [UICommand]

@@ -180,7 +180,7 @@
 
 // A button group sized to a caption row or a field's actions (24px tall inside its 2px track pad).
 .ui-compact-button-group() {
-    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
 
     .ui-button-group__item > .ui-button {
         .ui-responsive-property(padding, --ui-padding, 0.125rem @ui-space-2);
@@ -199,7 +199,7 @@
 
     .ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
-        .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-button-height-sm} - 4px)");
+        .ui-responsive-property(min-width, --ui-min-width, ~"calc(@{ui-control-height-sm} - 4px)");
     }
 
     :where(&) :where(.ui-button-group__item > .ui-button[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) > .ui-button__content > .ui-text__icon) {
@@ -214,7 +214,7 @@
 // since a wash inside the field box reads heavy. A compound button's padding is its inner press's, so its root keeps none
 // here either: padded twice, it stood taller than the line and lifted the whole group off it.
 .ui-field-action-button() {
-    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
 
     &:not(@{ui-part-padded-button}) {
         .ui-responsive-property(padding, --ui-padding, @ui-space-1 @ui-space-2);
@@ -225,7 +225,7 @@
     }
 
     &:is(:not(@{ui-part-padded-button}):is([data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-theme-switcher), .ui-split-button--no-chevron[data-ui-split-mode="menu"][data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]), .ui-multi-select--button.ui-select--no-chevron[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description])) {
-        .ui-button-square-floor(@ui-button-height-sm);
+        .ui-button-square-floor(@ui-control-height-sm);
     }
 
     &:not(@{ui-part-padded-button})@{ui-button-inline-badge},

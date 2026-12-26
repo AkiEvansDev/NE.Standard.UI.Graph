@@ -33,13 +33,14 @@ public static class UIProductionPlanner
 
         List<UIResource> catalogue = [];
         Dictionary<string, UIResource> resources = [with(StringComparer.Ordinal)];
+        HashSet<string> craftIds = [with(StringComparer.Ordinal)];
         List<UICraft> crafts = [];
 
         foreach (UIProductionEntry entry in entries)
         {
             if (entry is UIResource resource && resources.TryAdd(resource.Id, resource))
                 catalogue.Add(resource);
-            else if (entry is UICraft craft)
+            else if (entry is UICraft craft && craftIds.Add(craft.Id))
                 crafts.Add(craft);
         }
 
@@ -57,7 +58,7 @@ public static class UIProductionPlanner
                 if (!makers.TryGetValue(product.Resource, out List<UICraft>? list))
                     makers[product.Resource] = list = [];
 
-                if (!list.Contains(craft))
+                if (list.Count == 0 || !ReferenceEquals(list[^1], craft))
                     list.Add(craft);
             }
         }
@@ -83,11 +84,15 @@ public static class UIProductionPlanner
 
         List<UICraft> columns = Helping(crafts, resources, makers, targets, out HashSet<string> needed);
         List<string> made = [];
+        Dictionary<string, int> rowByResource = [with(StringComparer.Ordinal)];
 
         foreach (UIResource resource in catalogue)
         {
             if (needed.Contains(resource.Id) && makers.ContainsKey(resource.Id))
+            {
+                rowByResource[resource.Id] = made.Count;
                 made.Add(resource.Id);
+            }
         }
 
         // The table is dense, so it is weighed before it is built.
@@ -101,15 +106,71 @@ public static class UIProductionPlanner
         {
             rows[row] = new double[columns.Count];
             atLeast[row] = targets.GetValueOrDefault(made[row]);
+        }
 
-            for (var column = 0; column < columns.Count; column++)
+        double[]? taken = null;
+        List<int>? catalystRows = null;
+
+        for (var column = 0; column < columns.Count; column++)
+        {
+            UICraft craft = columns[column];
+
+            foreach (UICraftAmount? product in craft.Products)
             {
-                var net = AmountOf(columns[column].Products, made[row]) - AmountOf(columns[column].Ingredients, made[row]);
+                if (product?.Resource is null || !double.IsFinite(product.Amount) || product.Amount <= 0 || !rowByResource.TryGetValue(product.Resource, out var row))
+                    continue;
 
-                if (!double.IsFinite(net))
+                var next = rows[row][column] + product.Amount;
+
+                if (!double.IsFinite(next))
                     return new UIProductionPlan(UIProductionPlanStatus.Unsettled);
 
-                rows[row][column] = net;
+                rows[row][column] = next;
+            }
+
+            foreach (UICraftAmount? ingredient in craft.Ingredients)
+            {
+                if (ingredient?.Resource is null || !double.IsFinite(ingredient.Amount) || ingredient.Amount <= 0 || !rowByResource.TryGetValue(ingredient.Resource, out var row))
+                    continue;
+
+                if (rows[row][column] > 0)
+                {
+                    taken ??= new double[made.Count];
+                    catalystRows ??= [];
+
+                    if (taken[row] == 0)
+                        catalystRows.Add(row);
+
+                    taken[row] += ingredient.Amount;
+
+                    if (!double.IsFinite(taken[row]))
+                        return new UIProductionPlan(UIProductionPlanStatus.Unsettled);
+
+                    continue;
+                }
+
+                var next = rows[row][column] - ingredient.Amount;
+
+                if (!double.IsFinite(next))
+                    return new UIProductionPlan(UIProductionPlanStatus.Unsettled);
+
+                rows[row][column] = next;
+            }
+
+            if (catalystRows is { Count: > 0 } && taken is not null)
+            {
+                foreach (var row in catalystRows)
+                {
+                    var next = rows[row][column] - taken[row];
+                    taken[row] = 0;
+
+                    if (!double.IsFinite(next))
+                        return new UIProductionPlan(UIProductionPlanStatus.Unsettled);
+
+                    rows[row][column] = next;
+                }
+
+                catalystRows.Clear();
             }
         }
 
@@ -178,19 +239,6 @@ public static class UIProductionPlanner
         }
 
         return columns;
-    }
-
-    private static double AmountOf(IReadOnlyList<UICraftAmount> amounts, string resource)
-    {
-        double sum = 0;
-
-        foreach (UICraftAmount? amount in amounts)
-        {
-            if (amount is not null && double.IsFinite(amount.Amount) && amount.Amount > 0 && string.Equals(amount.Resource, resource, StringComparison.Ordinal))
-                sum += amount.Amount;
-        }
-
-        return sum;
     }
 
     /// <summary>What one run takes of the sources together, each counted as one or at its own cost.</summary>
@@ -310,12 +358,15 @@ public static class UIProductionPlanner
 
             if (period is TimeSpan length)
             {
-                var neededWorkers = (time / length.TotalSeconds) - Eps;
+                var neededLines = (time / length.TotalSeconds) - Eps;
 
-                if (!double.IsFinite(neededWorkers))
+                if (!double.IsFinite(neededLines))
                     return new UIProductionPlan(UIProductionPlanStatus.Unsettled);
 
-                workers = (int)Math.Clamp(Math.Ceiling(neededWorkers), 0, int.MaxValue);
+                var lines = neededLines <= 0 ? 0 : Math.Ceiling(neededLines);
+                var neededWorkers = lines * Math.Max(1, craft.Workers);
+
+                workers = (int)Math.Clamp(neededWorkers, 0, int.MaxValue);
             }
 
             planned.Add(new UIPlannedCraft(craft.Id, count, Duration(time), workers));

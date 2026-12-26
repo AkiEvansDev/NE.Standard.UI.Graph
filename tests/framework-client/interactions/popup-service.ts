@@ -3,10 +3,10 @@
 // as the core's choice lists do (popup-list.ts).
 
 import type { AnchoredPopupOptions } from "./anchored-popup.ts";
-import { OwnedPopups } from "./owned-popup.ts";
+import { OwnedPopups, popupHolding } from "./owned-popup.ts";
 import type { OwnedPopupOpening } from "./owned-popup.ts";
 import type { PopupDismissReason } from "./popup-dismissal.ts";
-import { liveFocusReturn } from "./popup-focus.ts";
+import { isMouseMove, liveFocusReturn } from "./popup-focus.ts";
 import type { ComponentIndex } from "./popup-focus.ts";
 import { followPointer, handleChoiceListKey, openChoiceList } from "./popup-list.ts";
 
@@ -44,6 +44,8 @@ export type Popups = {
     listKey(domEvent: KeyboardEvent, entries: readonly HTMLElement[]): boolean;
     followPointer(entry: HTMLElement, entries: readonly HTMLElement[]): void;
     focusReturn(opener: HTMLElement | null): HTMLElement | null;
+    isMouseMove(event: Event): boolean;
+    isHolding(target: Element | null): boolean;
 };
 
 // What each open popup was opened with, for the reason its `onDismiss` hears, the ones Tab closes and the ones a phone shows as sheets.
@@ -77,7 +79,9 @@ export function createPopups(components: ComponentIndex): Popups {
         openList,
         listKey: handleChoiceListKey,
         followPointer,
-        focusReturn: opener => liveFocusReturn(opener, components)
+        focusReturn: opener => liveFocusReturn(opener, components),
+        isMouseMove,
+        isHolding: target => popupHolding(target) !== null
     };
 }
 

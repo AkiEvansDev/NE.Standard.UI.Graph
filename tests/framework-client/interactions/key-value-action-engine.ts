@@ -12,7 +12,7 @@ import { isCaretField, isCaretInput } from "./caret-fields.ts";
 import { observeComponents } from "./dom-mutations.ts";
 import { dispatchDraftDropped } from "./draft-events.ts";
 import { editingCellOf } from "./field-escape.ts";
-import { isComposing, isPlainKey } from "./keyboard-shortcut.ts";
+import { isPlainKey } from "./keyboard-shortcut.ts";
 import { FocusableSelector } from "./popup-focus.ts";
 import { popupHolding } from "./popup-dismissal.ts";
 import { isInert } from "./interactive-state.ts";
@@ -184,7 +184,7 @@ export class KeyValueActionEngine {
             return;
         }
 
-        if (domEvent.defaultPrevented || isComposing(domEvent) || !(domEvent.target instanceof Element) || (domEvent.key !== "Enter" && domEvent.key !== "Escape"))
+        if (domEvent.defaultPrevented || !isPlainKey(domEvent) || !(domEvent.target instanceof Element) || (domEvent.key !== "Enter" && domEvent.key !== "Escape"))
             return;
 
         // The key is the row's from its editor and from its save and cancel pair alike; Enter on the pair is the button's own press.

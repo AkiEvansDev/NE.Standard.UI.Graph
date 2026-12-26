@@ -51,13 +51,15 @@
 }
 
 // A bar with nothing left on one side (grid-splitter-engine.ts marks which): its line stands at that edge rather than mid-track, where
-// it met a crossing bar's end four pixels short.
+// it met a crossing bar's end four pixels short, and scales inward so the 3px thick bar never protrudes into `overflow: clip`.
 .ui-grid-splitter[data-ui-split-edge="before"]::before {
     --ui-drag-bar-offset: 0px;
+    transform-origin: left top;
 }
 
 .ui-grid-splitter[data-ui-split-edge="after"]::before {
-    --ui-drag-bar-offset: calc(100% - var(--ui-drag-bar-line));
+    --ui-drag-bar-offset: calc(100% - 1px);
+    transform-origin: right bottom;
 }
 
 // Along a folded edge the line read as a stray border: where the pointer can hover it shows only under it, a key's focus or a

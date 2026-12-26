@@ -21,10 +21,7 @@
 @ui-space-5: 1.5rem;   
 
 @ui-control-height: 2rem;
-// A button says its own size — see UISize. Unified with fields (24 / 32 / 40 px) so adjacent controls share one row height.
-@ui-button-height-sm: 1.5rem;
-@ui-button-height-lg: 2.5rem;
-// A field says its own size too — see UISize. A small one is a line of caption text with room for a glyph, for a dense surface.
+// A button or field says its own size — see UISize. Unified across buttons and fields (24 / 32 / 40 px) so adjacent controls share one row height.
 @ui-control-height-sm: 1.5rem;
 @ui-control-height-lg: 2.5rem;
 // A small field's side padding, and the gap between the parts of its row: half a medium field's padding, for a caption line.
@@ -140,8 +137,6 @@
 
 // Header and footer sit directly on the table's own ground, separated by a firmer 1px anchor rule; inter-row dividers soften to 75% of the border,
 // and striped even rows take a subtle 2% step so hover (4% in dark mode) stays clearly distinct from the stripe.
-@ui-table-tint: 0%;
-@ui-table-ground: transparent;
 @ui-table-edge-rule: color-mix(in srgb, var(--ui-color-mark) 50%, var(--ui-color-border));
 @ui-table-row-rule: color-mix(in srgb, var(--ui-color-border) 75%, transparent);
 @ui-table-stripe: color-mix(in srgb, var(--ui-color-on-surface) 2%, transparent);

@@ -325,15 +325,10 @@ public static class PlannerFiles
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        if (string.IsNullOrWhiteSpace(selectionId))
+        UIUploadedFile? upload = await context.Uploads.OpenFirstAsync(selectionId, cancellationToken: cancellationToken).ConfigureAwait(false);
+
+        if (upload is null)
             return (null, "planner.file.none");
-
-        UIUploadSelection selection = await context.Uploads.GetSelectionAsync(context.Handle, selectionId, cancellationToken).ConfigureAwait(false);
-
-        if (selection.Files.Length == 0)
-            return (null, "planner.file.none");
-
-        UIUploadedFile upload = await context.Uploads.OpenAsync(context.Handle, selection.Files[0].FileId, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         await using (upload.ConfigureAwait(false))
         {

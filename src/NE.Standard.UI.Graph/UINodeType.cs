@@ -322,7 +322,7 @@ public sealed class UINodePin
     public string? ChoicesKey { get; }
 
     /// <summary>
-    /// Gets the largest picture file this pin's editor takes, in bytes; unset, the canvas's own <c>MaxImageSize</c> applies.
+    /// Gets the largest picture file this pin's editor takes, in bytes; unset, the canvas's own <c>MaxFileSize</c> applies.
     /// </summary>
     public long? MaxFileSize
     {

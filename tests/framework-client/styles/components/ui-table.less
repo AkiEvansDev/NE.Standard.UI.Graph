@@ -79,7 +79,9 @@
 
     // Track definitions belong to `.ui-table__scroll` alone; fencing them on its direct children stops a resize or visibility pass on
     // `.ui-table` from cascading style recalculation through thousands of descendant rows and cells.
-    .ui-table__scroll > * {
+    .ui-table__scroll > [role="row"],
+    .ui-table__scroll > [data-ui-items-host],
+    .ui-table__scroll > .ui-table__fade-y {
         --ui-table-columns: initial;
         --ui-table-sized-columns: initial;
     }
@@ -99,11 +101,12 @@
     // While a non-sideways host scrolls on its own, the header and a totals row keep its classic scrollbar's gutter, or the last caption
     // stands wider than its values. Sideways tables scroll `.ui-table__scroll` as one box, so putting `overflow: hidden` on the header or
     // footer there would drop their automatic minimum height to 0 px and crush them under a bounded MaxHeight/Height.
-    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > * {
+    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > [role="row"],
+    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > [data-ui-items-host] {
         scrollbar-gutter: stable;
     }
 
-    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > :not(.ui-table__host) {
+    .ui-table[data-ui-table-scrollbar]:not(.ui-scroll-x--auto, .ui-scroll-x--always) > .ui-table__scroll > [role="row"] {
         overflow: hidden;
     }
 
@@ -252,19 +255,15 @@
     padding: @ui-space-2 @ui-space-3;
     font-size: var(--ui-text-caption-font-size);
     line-height: var(--ui-text-caption-line-height);
-    font-weight: 500;
+    font-weight: var(--ui-text-subtitle-font-weight);
     color: @ui-text-muted;
 }
 
-    // Inset, since the header's edges clip an outer ring: the box's top always, and the bottom while the header keeps a gutter.
-    .ui-table__header-cell:focus-visible {
-        outline-offset: calc(-1 * var(--ui-focus-ring-width, 0px));
-    }
-
     // The header's keyboard stop (table-header-group.ts) wears the keyboard's wash, as the row cursor does: an inset shadow over the
-    // opaque ground a pinned caption keeps, with the browser ring suppressed.
+    // opaque ground a pinned caption keeps, with the browser ring suppressed and inset so the header's edges never clip an enabled ring.
     .ui-table > .ui-table__scroll > .ui-table__header > .ui-table__header-cell@{ui-keyboard-focus} {
         box-shadow: inset 0 0 0 100vmax var(--ui-wash-hover);
+        outline-offset: calc(-1 * var(--ui-focus-ring-width, 0px));
         .ui-keyboard-frame();
     }
 
@@ -317,7 +316,7 @@
     .ui-drag-bar-line(vertical; transparent);
 
     &::before {
-        --ui-drag-bar-offset: calc(50% - var(--ui-drag-bar-line) / 2);
+        --ui-drag-bar-offset: calc(50% - 0.5px);
     }
 }
 
@@ -398,6 +397,15 @@
         box-shadow: none;
     }
 
+    // Only pinned tables read `--ui-row-wash` on cells, so unpinned tables avoid animating an inherited custom property per hover frame.
+    .ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row {
+        transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease;
+    }
+
+    .ui-table.ui-table--pinned > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-selected] {
+        transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease, --ui-row-cursor-wash @ui-motion-fast @ui-motion-ease;
+    }
+
 // :where(), or `:nth-child(of S)` counts S and outranks hover and focus on an even row. The table's own rows only, as every row rule.
 :where(.ui-table--striped > .ui-table__scroll > [data-ui-items-host]) > .ui-table__row:where(:nth-child(even of .ui-table__row)) {
     background-color: @ui-table-stripe;
@@ -415,17 +423,7 @@
 
 // A grid's keyboard stands on a cell (row-cursor.ts): its row keeps the keyboard's wash, as a list's row does, and the cell wears the
 // frame.
-.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus]:not([data-ui-selected]) {
-    .ui-row-hover(false);
-}
-
-.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus][data-ui-selected] {
-    .ui-row-cursor-layer();
-}
-
-.ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row {
-    transition: @ui-root-transition;
-}
+.ui-row-cursor(~'.ui-table[role="grid"]', ~".ui-table__row", ~".ui-table__scroll > ", @buttons: false);
 
 .ui-table[role="grid"]@{ui-row-cursor-focus} > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-focus] > [data-ui-cell-focus] {
     background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
@@ -452,6 +450,13 @@
     .ui-table__cell > [data-ui-id] {
         .ui-responsive-property(min-width, --ui-min-width, 0);
         .ui-responsive-property(max-width, --ui-max-width, 100%);
+    }
+
+    // Fence inherited row washes at cell boundaries (and below pinned cell roots) so row hover/selection never restyles cell subtrees.
+    .ui-table__cell:not(.ui-table__cell--pinned),
+    .ui-table__cell--pinned > * {
+        --ui-row-wash: initial;
+        --ui-row-cursor-wash: initial;
     }
 
 // A pinned cell sticks on an opaque ground with the row's washes painted over it, and its own row line, since the row's runs under it.
@@ -815,7 +820,7 @@
         grid-column: 1;
     }
 
-    @{ui-table-gripped-start} > .ui-table__scroll > :not([data-ui-items-host], .ui-table__fade-y)::before {
+    @{ui-table-gripped-start} > .ui-table__scroll > [role="row"]::before {
         content: "";
         grid-row: 1;
         grid-column: 1;
@@ -830,7 +835,7 @@
         .ui-table-pinned-ground();
     }
 
-    @{ui-table-gripped-start}.ui-table--pinned > .ui-table__scroll > :not([data-ui-items-host], .ui-table__fade-y)::before {
+    @{ui-table-gripped-start}.ui-table--pinned > .ui-table__scroll > [role="row"]::before {
         position: sticky;
         left: 0;
         z-index: 3;

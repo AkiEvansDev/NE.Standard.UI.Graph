@@ -172,9 +172,9 @@
 
     .ui-expander__header-action {
         position: absolute;
-        top: calc(@ui-space-3 + (var(--ui-expander-header-line-height, var(--ui-text-title-line-height, 1.75rem)) - @ui-button-height-sm) / 2);
+        top: calc(@ui-space-3 + (var(--ui-expander-header-line-height, var(--ui-text-title-line-height, 1.75rem)) - @ui-control-height-sm) / 2);
         right: calc(@ui-space-4 + @ui-glyph-md + @ui-space-2);
-        min-height: @ui-button-height-sm;
+        min-height: @ui-control-height-sm;
         display: flex;
         align-items: center;
         gap: @ui-space-1;
@@ -182,7 +182,7 @@
     }
 
     .ui-expander--quiet > .ui-expander__header-action {
-        top: calc((var(--ui-expander-header-line-height, var(--ui-text-caption-line-height, 1rem)) - @ui-button-height-sm) / 2);
+        top: calc((var(--ui-expander-header-line-height, var(--ui-text-caption-line-height, 1rem)) - @ui-control-height-sm) / 2);
         right: 0;
     }
 

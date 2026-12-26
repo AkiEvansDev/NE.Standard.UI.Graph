@@ -32,10 +32,13 @@ export type Craft = {
     readonly icon: string | null;
     readonly color: string | null;
     readonly tooltip: string | null;
+    readonly image: string | null;
     readonly ingredients: readonly CraftAmount[];
     readonly products: readonly CraftAmount[];
     /** How long one run lasts, in seconds. */
     readonly time: number;
+    /** How many machines one line of the craft takes together, at least one. */
+    readonly workers: number;
 };
 
 export type ProductionEntry = Resource | Craft;
@@ -75,9 +78,11 @@ export type CraftDraft = DraftEntry & {
     icon: string | null;
     color: string | null;
     tooltip: string | null;
+    image: string | null;
     ingredients: CraftAmount[];
     products: CraftAmount[];
     time: string;
+    workers: number;
 };
 
 export type ProductionDraft = {
@@ -190,10 +195,18 @@ function readCraft(value: unknown): Craft | null {
         icon: readText(source.icon),
         color: readText(source.color),
         tooltip: readText(source.tooltip),
+        image: readText(source.image),
         ingredients: readAmounts(source.ingredients),
         products: readAmounts(source.products),
-        time: readSpan(source.time)
+        time: readSpan(source.time),
+        workers: readWorkers(source.workers)
     };
+}
+
+function readWorkers(value: unknown): number {
+    const read = typeof value === "number" ? value : typeof value === "string" && value.trim().length > 0 ? Number(value) : Number.NaN;
+
+    return Number.isFinite(read) && read >= 1 ? Math.min(Math.trunc(read), 2_147_483_647) : 1;
 }
 
 function readAmounts(value: unknown): CraftAmount[] {
@@ -268,9 +281,11 @@ export function craftDraft(craft: Craft): CraftDraft {
         icon: craft.icon,
         color: craft.color,
         tooltip: craft.tooltip,
+        image: craft.image,
         ingredients: craft.ingredients.map(amount => ({ ...amount })),
         products: craft.products.map(amount => ({ ...amount })),
         time: writeSpan(craft.time),
+        workers: Math.max(1, Math.trunc(craft.workers)),
         created: false,
         baseline: null
     };
@@ -356,8 +371,19 @@ export type ProductionDrawing = {
 
 /** The catalogue as drawn: a craft alone making one resource takes no room of its own — ingredients run straight into it, which states the run's output. Every other craft is a junction, since only a junction ties its edges to one run. */
 export function drawProduction(entries: readonly ProductionEntry[]): ProductionDrawing {
-    const resources = new Set(entries.filter(entry => entry.kind === "resource").map(entry => entry.id));
-    const crafts = entries.filter((entry): entry is Craft => entry.kind === "craft");
+    const resources = new Set<string>();
+    const craftIds = new Set<string>();
+    const crafts: Craft[] = [];
+
+    for (const entry of entries) {
+        if (entry.kind === "resource")
+            resources.add(entry.id);
+        else if (!craftIds.has(entry.id)) {
+            craftIds.add(entry.id);
+            crafts.push(entry);
+        }
+    }
+
     const makers = new Map<string, Craft[]>();
     const craftAmounts = new Map<Craft, { readonly ingredients: readonly CraftAmount[]; readonly products: readonly CraftAmount[] }>();
 
@@ -372,7 +398,7 @@ export function drawProduction(entries: readonly ProductionEntry[]): ProductionD
 
             if (list === undefined)
                 makers.set(product.resource, [craft]);
-            else if (!list.includes(craft))
+            else if (list[list.length - 1] !== craft)
                 list.push(craft);
         }
     }

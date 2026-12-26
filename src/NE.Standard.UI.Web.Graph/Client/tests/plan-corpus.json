@@ -263,6 +263,17 @@
       ],
       "request": {"targets": [{"resource": "plate", "amount": 5}], "period": "Once", "objective": "LeastCost"},
       "expected": {"status": "Solved", "runs": {"smelt": 10, "press": 5}, "surplus": {}, "time": 35, "raw": 10, "cost": 10}
+    },
+    {
+      "case": "a paired craft rounds whole lines before multiplying by its workers, while cycle time and LeastTime stay unscaled",
+      "entries": [
+        {"kind": "Resource", "id": "ore"},
+        {"kind": "Resource", "id": "plate"},
+        {"kind": "Craft", "id": "twin-press", "time": 12, "workers": 2, "ingredients": [{"resource": "ore", "amount": 1}], "products": [{"resource": "plate", "amount": 1}]},
+        {"kind": "Craft", "id": "solo-press", "time": 15, "workers": 1, "ingredients": [{"resource": "ore", "amount": 1}], "products": [{"resource": "plate", "amount": 1}]}
+      ],
+      "request": {"targets": [{"resource": "plate", "amount": 6}], "period": "Minute", "objective": "LeastTime"},
+      "expected": {"status": "Solved", "runs": {"twin-press": 6}, "workers": {"twin-press": 4}, "surplus": {}, "time": 72, "raw": 6, "cost": 6}
     }
   ]
 }

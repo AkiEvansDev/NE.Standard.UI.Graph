@@ -55,3 +55,11 @@ function runningTransitions(element: Element): Animation[] {
 
     return element.getAnimations().filter(animation => typeof CSSTransition !== "function" || animation instanceof CSSTransition);
 }
+
+/** Motion tokens and reduced-motion / CSS transition helpers exposed on `PluginEngineContext.motion`. */
+export const pluginMotion = {
+    ...motion,
+    prefersReducedMotion,
+    finishTransitions,
+    afterTransitions
+} as const;

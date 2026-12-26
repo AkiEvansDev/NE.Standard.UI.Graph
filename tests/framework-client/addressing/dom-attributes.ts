@@ -1574,6 +1574,14 @@ export const StackPanelOnLineCaptionClass = "ui-stack-panel--on-line-caption";
 
 export const StackPanelOnLineOverlineClass = "ui-stack-panel--on-line-overline";
 
+export const SurfaceFilledClass = "ui-surface--surface";
+
+export const SurfaceTintedClass = "ui-surface--tinted";
+
+export const TableCellClass = "ui-table__cell";
+
+export const TableCellPinnedClass = "ui-table__cell--pinned";
+
 /** The names above a package reads too, handed to it as `names` so a rename here reaches it. */
 export const pluginDomNames = {
     componentId: ComponentIdAttribute,

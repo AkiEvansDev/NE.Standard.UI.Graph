@@ -44,11 +44,12 @@ internal static class ProductionSimplex
         var table = new double[height][];
         var basis = new int[height];
         double ceiling = 1;
+        var nextArtificial = 0;
 
         for (var row = 0; row < height; row++)
         {
             var line = new double[width + 1];
-            var place = artificial.IndexOf(row);
+            var place = nextArtificial < artificial.Count && artificial[nextArtificial] == row ? nextArtificial++ : -1;
 
             // A row that starts at zero is turned over, so its own surplus stands in the basis at zero and it needs no artificial.
             var sign = place < 0 ? -1 : 1;

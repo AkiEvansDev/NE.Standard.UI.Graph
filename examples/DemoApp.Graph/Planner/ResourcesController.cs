@@ -133,10 +133,12 @@ internal sealed partial class ResourcesController : UIControllerBase
         Output = resource.Output;
         Seconds = (decimal)resource.Seconds;
 
-        Ingredients.Clear();
+        AmountRow[] rows = new AmountRow[resource.Ingredients.Count];
 
-        foreach (AmountRecord ingredient in resource.Ingredients)
-            Ingredients.Add(AmountRow.From(ingredient));
+        for (var i = 0; i < resource.Ingredients.Count; i++)
+            rows[i] = AmountRow.From(resource.Ingredients[i]);
+
+        Ingredients.ReplaceAll(rows);
 
         EmptyVisibility = UIVisibility.Collapsed;
         EditorVisibility = UIVisibility.Visible;
@@ -390,7 +392,7 @@ internal sealed partial class ResourcesController : UIControllerBase
     {
         var content = PlannerFiles.WriteResources(Store.ListResources(), Store.ReadPictures());
 
-        _ = await Context.Downloads.DownloadAsync(Context.Handle, PlannerFiles.ResourcesFileName, PlannerFiles.ResourcesContentType, content, cancellationToken).ConfigureAwait(false);
+        _ = await Context.Downloads.DownloadAsync(PlannerFiles.ResourcesFileName, PlannerFiles.ResourcesContentType, content, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>Merges the starter factory resources and sample builds back into the planner's database.</summary>
@@ -568,7 +570,7 @@ internal sealed partial class ResourcesController : UIControllerBase
         }
 
         IReadOnlyList<ResourceRecord> madeFrom = PlannerCatalogue.MadeFrom(_resources, resource.Id);
-        PlannerCatalogue.Sync(Preview, PlannerCatalogue.Entries(madeFrom, Pictures));
+        PlannerCatalogue.Sync(Preview, madeFrom, Pictures);
 
         var seconds = resource.Seconds.ToString("0.##", CultureInfo.InvariantCulture);
 

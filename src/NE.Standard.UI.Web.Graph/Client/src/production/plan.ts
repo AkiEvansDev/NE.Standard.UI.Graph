@@ -74,27 +74,34 @@ function periodSeconds(period: PlanPeriod): number | null {
 
 export function solvePlan(entries: readonly ProductionEntry[], request: PlanRequest): Plan {
     const resources = new Map<string, Resource>();
+    const craftIds = new Set<string>();
+    const crafts: Craft[] = [];
 
     for (const entry of entries) {
-        if (entry.kind === "resource" && !resources.has(entry.id))
-            resources.set(entry.id, entry);
+        if (entry.kind === "resource") {
+            if (!resources.has(entry.id))
+                resources.set(entry.id, entry);
+        }
+        else if (!craftIds.has(entry.id)) {
+            craftIds.add(entry.id);
+            crafts.push(entry);
+        }
     }
 
-    const crafts = entries.filter((entry): entry is Craft => entry.kind === "craft");
     const bought = new Set(request.bought ?? []);
     const makers = new Map<string, Craft[]>();
 
     for (const craft of crafts) {
-        for (const product of amountsOf(craft.products, resources)) {
+        for (const product of craft.products) {
             // A resource the plan brings in has nothing that makes it, as far as the plan goes.
-            if (bought.has(product.resource))
+            if (!counts(product, resources) || bought.has(product.resource))
                 continue;
 
             const list = makers.get(product.resource);
 
             if (list === undefined)
                 makers.set(product.resource, [craft]);
-            else if (!list.includes(craft))
+            else if (list[list.length - 1] !== craft)
                 list.push(craft);
         }
     }
@@ -121,15 +128,17 @@ export function solvePlan(entries: readonly ProductionEntry[], request: PlanRequ
     const helping = new Set<Craft>();
     const queue = [...needed];
 
-    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    for (let head = 0; head < queue.length; head++) {
+        const next = queue[head];
+
         for (const craft of makers.get(next) ?? []) {
             if (helping.has(craft))
                 continue;
 
             helping.add(craft);
 
-            for (const ingredient of amountsOf(craft.ingredients, resources)) {
-                if (!needed.has(ingredient.resource)) {
+            for (const ingredient of craft.ingredients) {
+                if (counts(ingredient, resources) && !needed.has(ingredient.resource)) {
                     needed.add(ingredient.resource);
                     queue.push(ingredient.resource);
                 }
@@ -139,15 +148,87 @@ export function solvePlan(entries: readonly ProductionEntry[], request: PlanRequ
 
     // In the catalogue's order, which is what both ports share.
     const columns = crafts.filter(craft => helping.has(craft));
-    const made = [...resources.keys()].filter(id => needed.has(id) && makers.has(id));
-    const rows = made.map(id => columns.map(craft => amountOf(craft.products, id) - amountOf(craft.ingredients, id)));
+    const made: string[] = [];
+    const rowByResource = new Map<string, number>();
 
-    for (const row of rows) {
-        if (!row.every(Number.isFinite))
-            return unsettledPlan();
+    for (const id of resources.keys()) {
+        if (needed.has(id) && makers.has(id)) {
+            rowByResource.set(id, made.length);
+            made.push(id);
+        }
     }
 
+    const rows = Array.from({ length: made.length }, () => new Array<number>(columns.length).fill(0));
     const atLeast = made.map(id => targets.get(id) ?? 0);
+    let taken: number[] | null = null;
+    let catalystRows: number[] | null = null;
+
+    for (let column = 0; column < columns.length; column++) {
+        const craft = columns[column];
+
+        for (const product of craft.products) {
+            if (!Number.isFinite(product.amount) || product.amount <= 0)
+                continue;
+
+            const row = rowByResource.get(product.resource);
+
+            if (row === undefined)
+                continue;
+
+            const next = rows[row][column] + product.amount;
+
+            if (!Number.isFinite(next))
+                return unsettledPlan();
+
+            rows[row][column] = next;
+        }
+
+        for (const ingredient of craft.ingredients) {
+            if (!Number.isFinite(ingredient.amount) || ingredient.amount <= 0)
+                continue;
+
+            const row = rowByResource.get(ingredient.resource);
+
+            if (row === undefined)
+                continue;
+
+            if (rows[row][column] > 0) {
+                taken ??= new Array<number>(made.length).fill(0);
+                catalystRows ??= [];
+
+                if (taken[row] === 0)
+                    catalystRows.push(row);
+
+                taken[row] += ingredient.amount;
+
+                if (!Number.isFinite(taken[row]))
+                    return unsettledPlan();
+
+                continue;
+            }
+
+            const next = rows[row][column] - ingredient.amount;
+
+            if (!Number.isFinite(next))
+                return unsettledPlan();
+
+            rows[row][column] = next;
+        }
+
+        if (catalystRows !== null && catalystRows.length > 0 && taken !== null) {
+            for (const row of catalystRows) {
+                const next = rows[row][column] - taken[row];
+                taken[row] = 0;
+
+                if (!Number.isFinite(next))
+                    return unsettledPlan();
+
+                rows[row][column] = next;
+            }
+
+            catalystRows.length = 0;
+        }
+    }
     const weigh = request.objective === "LeastCost";
     const raw = columns.map(craft => rawOf(craft, resources, makers, false));
     const priced = weigh ? columns.map(craft => rawOf(craft, resources, makers, true)) : raw;
@@ -248,17 +329,26 @@ function readPlan(resources: ReadonlyMap<string, Resource>, makers: ReadonlyMap<
         let workers: number | null = null;
 
         if (period !== null) {
-            const neededWorkers = time / period - Eps;
+            const neededLines = time / period - Eps;
 
-            if (!Number.isFinite(neededWorkers))
+            if (!Number.isFinite(neededLines))
                 return unsettledPlan();
 
-            workers = Math.max(0, Math.min(Math.ceil(neededWorkers), MostWorkers));
+            const lines = neededLines <= 0 ? 0 : Math.ceil(neededLines);
+            const workersPerLine = Number.isFinite(craft.workers) && craft.workers >= 1
+                ? Math.min(Math.trunc(craft.workers), MostWorkers)
+                : 1;
+            const neededWorkers = lines * workersPerLine;
+
+            workers = Math.min(neededWorkers, MostWorkers);
         }
 
         planned.push({ craft: craft.id, runs: count, time: Math.min(time, LongestTime), workers });
 
-        for (const product of amountsOf(craft.products, resources)) {
+        for (const product of craft.products) {
+            if (!counts(product, resources))
+                continue;
+
             const next = (produced.get(product.resource) ?? 0) + count * product.amount;
 
             if (!Number.isFinite(next))
@@ -267,7 +357,10 @@ function readPlan(resources: ReadonlyMap<string, Resource>, makers: ReadonlyMap<
             produced.set(product.resource, next);
         }
 
-        for (const ingredient of amountsOf(craft.ingredients, resources)) {
+        for (const ingredient of craft.ingredients) {
+            if (!counts(ingredient, resources))
+                continue;
+
             const next = (consumed.get(ingredient.resource) ?? 0) + count * ingredient.amount;
 
             if (!Number.isFinite(next))
@@ -315,8 +408,8 @@ function readPlan(resources: ReadonlyMap<string, Resource>, makers: ReadonlyMap<
 function rawOf(craft: Craft, resources: ReadonlyMap<string, Resource>, makers: ReadonlyMap<string, Craft[]>, priced: boolean): number {
     let sum = 0;
 
-    for (const ingredient of amountsOf(craft.ingredients, resources)) {
-        if (!makers.has(ingredient.resource))
+    for (const ingredient of craft.ingredients) {
+        if (counts(ingredient, resources) && !makers.has(ingredient.resource))
             sum += ingredient.amount * (priced ? costOf(resources.get(ingredient.resource)!) : 1);
     }
 
@@ -328,20 +421,9 @@ function costOf(resource: Resource): number {
     return resource.cost !== null && Number.isFinite(resource.cost) && resource.cost >= 0 ? resource.cost : 1;
 }
 
-/** The amounts that count: of a resource the catalogue has, and above zero. */
-function amountsOf(amounts: readonly CraftAmount[], resources: ReadonlyMap<string, Resource>): CraftAmount[] {
-    return amounts.filter(amount => resources.has(amount.resource) && Number.isFinite(amount.amount) && amount.amount > 0);
-}
-
-function amountOf(amounts: readonly CraftAmount[], resource: string): number {
-    let sum = 0;
-
-    for (const amount of amounts) {
-        if (amount.resource === resource && Number.isFinite(amount.amount) && amount.amount > 0)
-            sum += amount.amount;
-    }
-
-    return sum;
+/** Whether an amount counts: of a resource the catalogue has, and above zero. */
+function counts(amount: CraftAmount, resources: ReadonlyMap<string, Resource>): boolean {
+    return resources.has(amount.resource) && Number.isFinite(amount.amount) && amount.amount > 0;
 }
 
 function settle(value: number): number {

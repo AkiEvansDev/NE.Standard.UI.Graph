@@ -67,7 +67,7 @@
     // The map and the zoom bar under it are one column of one width, and as tall as the two: a panel over the trailing side ends
     // above it.
     --ui-graph-corner-width: 10rem;
-    --ui-graph-corner-height: calc(@ui-button-height-sm + 2 * @ui-space-1 + 2 * var(--ui-border-width));
+    --ui-graph-corner-height: calc(@ui-control-height-sm + 2 * @ui-space-1 + 2 * var(--ui-border-width));
     // The corner menu panel's width open, room for an entry's words and its shortcut, and on a phone for the run panel beside it.
     --ui-graph-menu-width: 13rem;
 
@@ -539,7 +539,7 @@
     }
 
     .ui-graph[data-ui-graph-minimap] {
-        --ui-graph-corner-height: calc(@ui-button-height-sm + 2 * @ui-space-1 + 2 * var(--ui-border-width) + @ui-graph-minimap-height + @ui-space-1);
+        --ui-graph-corner-height: calc(@ui-control-height-sm + 2 * @ui-space-1 + 2 * var(--ui-border-width) + @ui-graph-minimap-height + @ui-space-1);
     }
 
     @media (max-width: (@ui-breakpoint-sm - 0.02px)) {
@@ -549,7 +549,7 @@
         }
 
         .ui-graph[data-ui-graph-minimap] {
-            --ui-graph-corner-height: calc(@ui-button-height-sm + 2 * @ui-space-1 + 2 * var(--ui-border-width) + @ui-graph-minimap-phone-height + @ui-space-1);
+            --ui-graph-corner-height: calc(@ui-control-height-sm + 2 * @ui-space-1 + 2 * var(--ui-border-width) + @ui-graph-minimap-phone-height + @ui-space-1);
         }
     }
 

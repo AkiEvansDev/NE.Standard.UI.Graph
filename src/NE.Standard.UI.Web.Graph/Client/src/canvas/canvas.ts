@@ -2,7 +2,7 @@
 // `Canvas` holds the state its concerns (`CanvasView`, `CanvasDrag`, `CanvasPointer`, …) share; a `CanvasKind` owns what an item looks like and does.
 
 import type { ComponentStates, EffectContext, PluginEngineContext } from "ne-standard-ui";
-import { CatalogAttribute, MaxImageSizeAttribute, PinChoicesAttribute } from "../nodes/nodes-kind.ts";
+import { CatalogAttribute, PinChoicesAttribute } from "../nodes/nodes-kind.ts";
 import { CanvasDocumentState } from "./canvas-document.ts";
 import { chromeButtonSelector, KindAttribute, MenuPanelAttribute, MinimapAttribute, passRootFocusToSheet, RootSelector } from "./canvas-dom.ts";
 import { CanvasDrag } from "./canvas-drag.ts";
@@ -41,36 +41,38 @@ export class GraphEngine {
 
         this.attach(context.root.querySelectorAll<HTMLElement>(RootSelector));
 
-        // Two observers, not one: a childList watch that also redrew would feed itself; this one only takes up a canvas that just arrived.
-        const attachObserver = context.observeComponents(context.root, RootSelector, { childList: true, removed: () => this.prune() }, roots => this.attach(roots));
+        // Two observers, not one: a childList watch that also redrew would feed itself; internal canvas childList edits are ignored.
+        const attachObserver = context.observeComponents(context.root, RootSelector, {
+            childList: true,
+            addedOnly: true,
+            ignoreInside: true,
+            removed: () => this.prune()
+        }, roots => this.attach(roots));
 
         // The settings, which only the server writes: none of them is an attribute the engine itself touches.
-        const settingsObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [EdgeShapeAttribute, SnapAttribute, MinimapAttribute, DirectionAttribute, NodeShapeAttribute, EditStructureAttribute, ModeAttribute] }, roots => {
+        const settingsObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [EdgeShapeAttribute, SnapAttribute, MinimapAttribute, DirectionAttribute, NodeShapeAttribute, EditStructureAttribute, ModeAttribute], ownAttributes: true }, roots => {
             for (const root of roots)
                 this.canvases.get(root)?.draw();
         });
 
-        const catalogObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [CatalogAttribute] }, roots => {
+        const catalogObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [CatalogAttribute], ownAttributes: true }, roots => {
             for (const root of roots)
                 this.canvases.get(root)?.catalogChanged();
         });
 
-        const pinChoicesObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [PinChoicesAttribute, MaxImageSizeAttribute] }, roots => {
+        const pinChoicesObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [PinChoicesAttribute, context.names.fileMaxSize], ownAttributes: true }, roots => {
             for (const root of roots)
                 this.canvases.get(root)?.nodeAttributesChanged();
         });
 
         // The read-only mark is the family's class on the root, which the engine toggles classes beside: only a change of it redraws.
-        const readOnlyObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: ["class"], relevant: mutation => mutation.target instanceof Element && mutation.target.matches(RootSelector) }, roots => {
+        const stopReadOnly = context.states.observeReadOnly(context.root, RootSelector, roots => {
             for (const root of roots)
                 this.canvases.get(root)?.readOnlyMoved();
         });
 
         // Disabled, loading or inert — on the canvas or an ancestor holding it — a picker left open would stand modal over a page nothing in it answers, and an edit drag in flight must be let go.
-        const inertObserver = context.observeComponents(context.root, RootSelector, {
-            attributeFilter: ["aria-disabled", "aria-busy", "class", "inert"],
-            relevant: mutation => mutation.target instanceof Element && (mutation.target.matches(RootSelector) || this.holdsLive(mutation.target))
-        }, () => {
+        const stopInert = context.states.observeInert(context.root, RootSelector, () => {
             for (const canvas of this.live) {
                 if (canvas.connected)
                     canvas.refuseEdits();
@@ -86,7 +88,7 @@ export class GraphEngine {
         });
 
         // A document the server pushed replaces what is on the canvas; the viewer's own edit came through the engine already.
-        const stopPatch = context.propertyPatchEngine.addValueChangeHandler(change => {
+        const stopPatch = context.properties.onChange(change => {
             if (change.local || change.propertyName !== "Value")
                 return;
 
@@ -99,8 +101,8 @@ export class GraphEngine {
             () => settingsObserver?.disconnect(),
             () => catalogObserver?.disconnect(),
             () => pinChoicesObserver?.disconnect(),
-            () => readOnlyObserver?.disconnect(),
-            () => inertObserver?.disconnect(),
+            stopReadOnly,
+            stopInert,
             () => {
                 if (typeof stopStrings === "function")
                     stopStrings();
@@ -110,18 +112,6 @@ export class GraphEngine {
                     stopPatch();
             }
         );
-    }
-
-    private holdsLive(element: Element): boolean {
-        if (typeof element.contains !== "function")
-            return false;
-
-        for (const canvas of this.live) {
-            if (element.contains(canvas.element))
-                return true;
-        }
-
-        return false;
     }
 
     private attach(roots: Iterable<HTMLElement>): void {
@@ -292,7 +282,7 @@ class Canvas {
         this.settings = new CanvasSettings(root, context.names.readOnlyClass, context.store);
         this.drawnReadOnly = this.settings.readOnly;
         this.lastPinChoices = root.getAttribute(PinChoicesAttribute);
-        this.lastMaxImageSize = root.getAttribute(MaxImageSizeAttribute);
+        this.lastMaxImageSize = root.getAttribute(context.names.fileMaxSize);
         this.documentState = new CanvasDocumentState(root, valueElement, this.settings, value => definition.readDocument(value), {
             clearSelectionSets: () => this.selection.clearSets(),
             redraw: () => this.render.draw(),
@@ -382,7 +372,7 @@ class Canvas {
     }
 
     public maxImageSizeChanged(): void {
-        this.lastMaxImageSize = this.root.getAttribute(MaxImageSizeAttribute);
+        this.lastMaxImageSize = this.root.getAttribute(this.context.names.fileMaxSize);
         this.kind.maxImageSizeChanged?.();
     }
 
@@ -390,7 +380,7 @@ class Canvas {
         if (this.root.getAttribute(PinChoicesAttribute) !== this.lastPinChoices)
             this.pinChoicesChanged();
 
-        if (this.root.getAttribute(MaxImageSizeAttribute) !== this.lastMaxImageSize)
+        if (this.root.getAttribute(this.context.names.fileMaxSize) !== this.lastMaxImageSize)
             this.maxImageSizeChanged();
     }
 

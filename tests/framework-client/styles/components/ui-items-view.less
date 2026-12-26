@@ -399,6 +399,14 @@
 }
 
 // The pointer's and the keyboard's wash: a stack's row paints it, a wrap's tile as a layer over its own ground (below).
+.ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item {
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease;
+}
+
+.ui-items-view--wrap > [data-ui-items-host] > .ui-items-view__item[data-ui-selected] {
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease, --ui-row-cursor-wash @ui-motion-fast @ui-motion-ease;
+}
+
 @media @{ui-can-hover} {
     .ui-items-view--row-hover > [data-ui-items-host] > .ui-items-view__item@{ui-row-live}:hover {
         .ui-row-hover(false);

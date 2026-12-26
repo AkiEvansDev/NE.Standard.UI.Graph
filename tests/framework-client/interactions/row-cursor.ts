@@ -123,10 +123,17 @@ export function enterRowCursor(root: HTMLElement, rows: readonly HTMLElement[]):
 
 /** Names a row by one of its parts rather than its whole content, where the content holds a control with words of its own. */
 export function nameRowBy(row: Element, label: Element | null): void {
-    if (label === null)
-        row.removeAttribute("aria-labelledby");
-    else
-        row.setAttribute("aria-labelledby", ensureElementId(label, RowNameIdPrefix));
+    if (label === null) {
+        if (row.hasAttribute("aria-labelledby"))
+            row.removeAttribute("aria-labelledby");
+
+        return;
+    }
+
+    const id = ensureElementId(label, RowNameIdPrefix);
+
+    if (row.getAttribute("aria-labelledby") !== id)
+        row.setAttribute("aria-labelledby", id);
 }
 
 /**

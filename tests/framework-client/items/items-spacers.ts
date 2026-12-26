@@ -24,6 +24,7 @@ export type VirtualEntry = {
     item: unknown;
     element: Element | null;
     height: number | null;
+    dirtyHeight?: boolean;
     projectedIndex: number;
 };
 
@@ -46,7 +47,7 @@ export type VirtualHostState = {
     nonHeaderCount: number;
     // Moved by every change to the items or to what the rules leave of them (`itemsVersion`): a package totalling them reads them again.
     version: number;
-    headers: Map<string, { element: Element | null; height: number | null }>;
+    headers: Map<string, { element: Element | null; height: number | null; dirtyHeight?: boolean }>;
     itemEstimate: number;
     headerEstimate: number;
     // Every height measured so far: an estimate from the rows in view alone swings, and every unmeasured row above with it.
@@ -69,6 +70,8 @@ export type VirtualHostState = {
     // the host narrows with it, so an older, wider one would count too few.
     across: number;
     tileWidth: number | null;
+    measuredWidth?: number;
+    measuredTracks?: string;
     scheduled: number;
     // The first laid-out row, so a pass that changed nothing about the range can leave the document alone.
     first: number;
@@ -95,7 +98,22 @@ export function ensureSpacer(host: Element, position: string, height: number): v
     spacer ??= createSpacer(position);
     seatSpacer(host, spacer, position);
 
-    (spacer as HTMLElement).style.height = `${height}px`;
+    const heightText = `${height}px`;
+
+    if ((spacer as HTMLElement).style.height !== heightText)
+        (spacer as HTMLElement).style.height = heightText;
+}
+
+/** Whether a non-zero spacer currently stands at `position` inside `host`. */
+export function hasSpacer(host: Element, position: string): boolean {
+    return findSpacer(host, position) !== null;
+}
+
+/** Reads the last written pixel height of `position`'s spacer without forcing layout (`0` when absent). */
+export function spacerHeight(host: Element, position: string): number {
+    const spacer = findSpacer(host, position);
+
+    return spacer === null ? 0 : (Number.parseFloat((spacer as HTMLElement).style.height) || 0);
 }
 
 /** Puts the host's existing spacers back at its ends before a layout measures the rows between them. */
@@ -160,8 +178,10 @@ export function focusSpacer(host: Element, height: number): Element | null {
     }
 
     const sized = spacer ?? createSpacer(FocusSpacer);
+    const heightText = `${height}px`;
 
-    (sized as HTMLElement).style.height = `${height}px`;
+    if ((sized as HTMLElement).style.height !== heightText)
+        (sized as HTMLElement).style.height = heightText;
 
     return sized;
 }
@@ -331,7 +351,7 @@ export function projectVirtualHost(host: Element, state: VirtualHostState, optio
         state.headerEstimate = DefaultItemSize;
 }
 
-export function measureVirtualRows(state: VirtualHostState, rows: readonly ProjectedRow[], first: number, last: number): void {
+export function measureVirtualRows(state: VirtualHostState, rows: readonly ProjectedRow[], first: number, last: number, wrap = false): void {
     const oldItemEstimate = state.itemEstimate;
     const oldHeaderEstimate = state.headerEstimate;
     let widest = 0;
@@ -345,18 +365,38 @@ export function measureVirtualRows(state: VirtualHostState, rows: readonly Proje
         if (slot === undefined || slot === null || element === null || element === undefined)
             continue;
 
+        const dirty = slot.dirtyHeight === true;
+        const needsTileWidth = wrap && state.tileWidth === null && !row.header;
+
+        if (slot.height !== null && !dirty && !needsTileWidth)
+            continue;
+
         const box = itemBox(element);
 
         if (box.height <= 0)
             continue;
 
-        const previous = slot.height ?? (row.header ? oldHeaderEstimate : oldItemEstimate);
+        if (slot.height === null) {
+            const estimate = row.header ? oldHeaderEstimate : oldItemEstimate;
 
-        if (Math.abs(box.height - previous) > 1e-6)
-            slotChanged = true;
+            if (Math.abs(box.height - estimate) > 1e-6)
+                slotChanged = true;
 
-        addMeasured(row.header ? state.headerHeights : state.itemHeights, slot.height, box.height);
-        slot.height = box.height;
+            addMeasured(row.header ? state.headerHeights : state.itemHeights, null, box.height);
+            slot.height = box.height;
+
+            if (dirty)
+                slot.dirtyHeight = false;
+        }
+        else if (dirty) {
+            slot.dirtyHeight = false;
+
+            if (Math.abs(box.height - slot.height) > 1e-6) {
+                addMeasured(row.header ? state.headerHeights : state.itemHeights, slot.height, box.height);
+                slot.height = box.height;
+                slotChanged = true;
+            }
+        }
 
         if (!row.header)
             widest = Math.max(widest, box.width);

@@ -5,7 +5,7 @@ import { findOwningComponentId } from "../addressing/dom-registry.ts";
 import type { MetadataIndex, WebRenderItemsFilterSortMetadata } from "../metadata/metadata-index.ts";
 import { clientStrings } from "../rendering/client-strings.ts";
 import { motion, prefersReducedMotion } from "../rendering/motion.ts";
-import { LegacyTreeFoldSlots, TreeFoldSlot, TreeFoldVersion } from "../rendering/tree-boot-fold.ts";
+import { TreeFoldSlot, TreeFoldVersion } from "../rendering/tree-boot-fold.ts";
 import type { ClientStore } from "../state/client-store.ts";
 import type { PropertyStateStore } from "../state/property-state-store.ts";
 import { getActiveSorts, hasActiveFilters, readItemsQuery } from "./interaction-evaluator.ts";
@@ -81,12 +81,6 @@ export function writeBootFold(tree: HTMLElement, stored: StoredFold, placed: Map
 
     writtenBoot.set(tree, written);
     store.writeBoot(tree, TreeFoldSlot, open.length + closed.length === 0 ? null : { fold: { version: TreeFoldVersion, open, closed } });
-
-    // The selectors per row of the shape before, once a page: the boot script no longer reads them.
-    if (previous === undefined) {
-        for (const slot of LegacyTreeFoldSlots)
-            store.writeBoot(tree, slot, null);
-    }
 }
 
 /** The rules on this tree, or null when none is in force — the common case, which costs one lookup. */
@@ -203,9 +197,13 @@ export function placeLoadingRow(row: HTMLElement, depth: number, loading: boolea
     }
 
     const placeholder = existing ?? createLoadingRow();
+    const depthText = String(depth);
 
-    placeholder.style.setProperty(DepthVariable, String(depth));
-    placeholder.classList.toggle(TreeRowFoldedClass, !shown);
+    if (placeholder.style.getPropertyValue(DepthVariable) !== depthText)
+        placeholder.style.setProperty(DepthVariable, depthText);
+
+    if (placeholder.classList.contains(TreeRowFoldedClass) !== !shown)
+        placeholder.classList.toggle(TreeRowFoldedClass, !shown);
 
     if (existing === null)
         row.after(placeholder);

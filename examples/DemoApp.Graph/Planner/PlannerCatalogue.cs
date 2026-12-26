@@ -78,81 +78,127 @@ public static class PlannerCatalogue
     public static string CraftId(string resourceId)
         => CraftPrefix + resourceId;
 
+    private readonly record struct EntrySpec(
+        string Id,
+        UIProductionEntryKind Kind,
+        string Title,
+        string? Icon,
+        string? Image,
+        string? Color,
+        TimeSpan Time,
+        IReadOnlyList<UICraftAmount> Ingredients,
+        IReadOnlyList<UICraftAmount> Products);
+
     /// <summary>Every resource — its picture over its glyph when it has one — and a craft for each that has an ingredient picked; one with none is brought in.</summary>
     public static IReadOnlyList<UIProductionEntry> Entries(IReadOnlyList<ResourceRecord> resources, PlannerPictures pictures)
     {
         ArgumentNullException.ThrowIfNull(resources);
         ArgumentNullException.ThrowIfNull(pictures);
 
-        List<UIProductionEntry> entries = [with(resources.Count * 2)];
+        List<EntrySpec> specs = BuildSpecs(resources, pictures);
+        UIProductionEntry[] entries = new UIProductionEntry[specs.Count];
 
-        foreach (ResourceRecord resource in resources)
-            entries.Add(new UIResource(resource.Id) { Title = resource.Name, Icon = resource.Icon, Image = pictures.AddressOf(resource), Color = resource.Color });
-
-        foreach (ResourceRecord resource in resources)
-        {
-            if (Craft(resource) is UICraft craft)
-                entries.Add(craft);
-        }
+        for (var i = 0; i < specs.Count; i++)
+            entries[i] = CreateEntry(specs[i]);
 
         return entries;
     }
 
     /// <summary>
-    /// Brings a bound catalogue to the entries given by key: what went is removed, what came is added, and what stayed is changed in place.
+    /// Brings a bound catalogue to <paramref name="resources"/> by key without constructing throwaway entries for surviving keys: what
+    /// went is removed, what came is added, and what stayed is changed in place.
     /// </summary>
     /// <remarks>Never cleared and filled again: an entry that leaves and comes back under its key returns to the place the canvas kept
     /// for it, which by then another entry may stand on.</remarks>
-    public static void Sync(RecursiveCollection<UIProductionEntry> target, IReadOnlyList<UIProductionEntry> entries)
+    public static void Sync(RecursiveCollection<UIProductionEntry> target, IReadOnlyList<ResourceRecord> resources, PlannerPictures pictures)
     {
         ArgumentNullException.ThrowIfNull(target);
-        ArgumentNullException.ThrowIfNull(entries);
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(pictures);
 
-        Dictionary<string, UIProductionEntry> wanted = new(entries.Count, StringComparer.Ordinal);
+        List<EntrySpec> specs = BuildSpecs(resources, pictures);
+        Dictionary<string, UIProductionEntryKind> wanted = new(specs.Count, StringComparer.Ordinal);
 
-        foreach (UIProductionEntry entry in entries)
-            wanted[entry.Id] = entry;
+        for (var i = 0; i < specs.Count; i++)
+            wanted[specs[i].Id] = specs[i].Kind;
 
         for (var i = target.Count - 1; i >= 0; i--)
         {
-            if (!wanted.TryGetValue(target[i].Id, out UIProductionEntry? entry) || entry.Kind != target[i].Kind)
+            if (wanted.TryGetValue(target[i].Id, out UIProductionEntryKind kind) && kind != target[i].Kind)
                 target.RemoveAt(i);
         }
 
-        foreach (UIProductionEntry entry in entries)
+        target.Sync(specs, static spec => spec.Id, CreateEntry, UpdateEntry);
+    }
+
+    private static List<EntrySpec> BuildSpecs(IReadOnlyList<ResourceRecord> resources, PlannerPictures pictures)
+    {
+        List<EntrySpec> specs = [with(resources.Count * 2)];
+
+        foreach (ResourceRecord resource in resources)
         {
-            UIProductionEntry? kept = null;
+            specs.Add(new EntrySpec(
+                resource.Id,
+                UIProductionEntryKind.Resource,
+                resource.Name,
+                resource.Icon,
+                pictures.AddressOf(resource),
+                resource.Color,
+                TimeSpan.Zero,
+                [],
+                []));
+        }
 
-            foreach (UIProductionEntry existing in target)
-            {
-                if (existing.Id == entry.Id)
-                {
-                    kept = existing;
-                    break;
-                }
-            }
+        foreach (ResourceRecord resource in resources)
+        {
+            if (TryBuildCraftSpec(resource, out EntrySpec craft))
+                specs.Add(craft);
+        }
 
-            switch (kept, entry)
+        return specs;
+    }
+
+    private static UIProductionEntry CreateEntry(EntrySpec spec)
+        => spec.Kind == UIProductionEntryKind.Resource
+            ? new UIResource(spec.Id)
             {
-                case (null, _):
-                    target.Add(entry);
-                    break;
-                case (UIResource resource, UIResource next):
-                    resource.Title = next.Title;
-                    resource.Icon = next.Icon;
-                    resource.Image = next.Image;
-                    resource.Color = next.Color;
-                    break;
-                case (UICraft craft, UICraft next):
-                    craft.Title = next.Title;
-                    craft.Time = next.Time;
-                    craft.Ingredients = next.Ingredients;
-                    craft.Products = next.Products;
-                    break;
-                default:
-                    // A kind that changed was removed above; nothing else is left to match.
-                    break;
+                Title = spec.Title,
+                Icon = spec.Icon,
+                Image = spec.Image,
+                Color = spec.Color
             }
+            : new UICraft(spec.Id)
+            {
+                Title = spec.Title,
+                Icon = spec.Icon,
+                Image = spec.Image,
+                Color = spec.Color,
+                Time = spec.Time,
+                Ingredients = spec.Ingredients,
+                Products = spec.Products
+            };
+
+    private static void UpdateEntry(UIProductionEntry kept, EntrySpec next)
+    {
+        switch (kept)
+        {
+            case UIResource resource when next.Kind == UIProductionEntryKind.Resource:
+                resource.Title = next.Title;
+                resource.Icon = next.Icon;
+                resource.Image = next.Image;
+                resource.Color = next.Color;
+                break;
+            case UICraft craft when next.Kind == UIProductionEntryKind.Craft:
+                craft.Title = next.Title;
+                craft.Icon = next.Icon;
+                craft.Image = next.Image;
+                craft.Color = next.Color;
+                craft.Time = next.Time;
+                craft.Ingredients = next.Ingredients;
+                craft.Products = next.Products;
+                break;
+            default:
+                break;
         }
     }
 
@@ -196,7 +242,7 @@ public static class PlannerCatalogue
         return result;
     }
 
-    private static UICraft? Craft(ResourceRecord resource)
+    private static bool TryBuildCraftSpec(ResourceRecord resource, out EntrySpec craft)
     {
         List<UICraftAmount> ingredients = [with(resource.Ingredients.Count)];
 
@@ -215,14 +261,21 @@ public static class PlannerCatalogue
         }
 
         if (ingredients.Count == 0)
-            return null;
-
-        return new UICraft(CraftId(resource.Id))
         {
-            Title = resource.Name,
-            Time = TimeSpan.FromSeconds(resource.Seconds),
-            Ingredients = ingredients,
-            Products = [new UICraftAmount(resource.Id, resource.Output)]
-        };
+            craft = default;
+            return false;
+        }
+
+        craft = new EntrySpec(
+            CraftId(resource.Id),
+            UIProductionEntryKind.Craft,
+            resource.Name,
+            null,
+            null,
+            null,
+            TimeSpan.FromSeconds(resource.Seconds),
+            ingredients,
+            [new UICraftAmount(resource.Id, resource.Output)]);
+        return true;
     }
 }

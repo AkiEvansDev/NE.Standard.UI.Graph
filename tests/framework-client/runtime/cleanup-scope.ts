@@ -43,6 +43,7 @@ export function listen<TEvent = Event>(
         return () => undefined;
 
     const raw = listener as EventListenerOrEventListenerObject;
+    const scope = activeScope;
 
     target.addEventListener(type, raw, options);
 
@@ -52,10 +53,11 @@ export function listen<TEvent = Event>(
             return;
 
         removed = true;
+        scope?.remove(stop);
         target.removeEventListener?.(type, raw, options);
     };
 
-    activeScope?.add(stop);
+    scope?.add(stop);
     return stop;
 }
 
@@ -68,11 +70,15 @@ export function trackObserver<TObserver extends { disconnect(): void } | null | 
 }
 
 export class CleanupScope {
-    private readonly cleanups: (() => void)[] = [];
+    private readonly cleanups = new Set<() => void>();
     private readonly observed = new WeakSet<object>();
 
     public add(dispose: () => void): void {
-        this.cleanups.push(dispose);
+        this.cleanups.add(dispose);
+    }
+
+    public remove(dispose: () => void): void {
+        this.cleanups.delete(dispose);
     }
 
     public observe(observer: { disconnect(): void }): void {
@@ -80,7 +86,7 @@ export class CleanupScope {
             return;
 
         this.observed.add(observer);
-        this.cleanups.push(() => observer.disconnect());
+        this.cleanups.add(() => observer.disconnect());
     }
 
     public enter(): () => void {
@@ -108,7 +114,10 @@ export class CleanupScope {
     }
 
     public dispose(): void {
-        for (const cleanup of this.cleanups.splice(0).reverse()) {
+        const pending = [...this.cleanups].reverse();
+        this.cleanups.clear();
+
+        for (const cleanup of pending) {
             try {
                 cleanup();
             }

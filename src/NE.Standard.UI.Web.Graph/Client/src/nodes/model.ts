@@ -126,7 +126,7 @@ const ArrayPrefix = "array:";
 const TextType = "text";
 const ImageType = "image";
 
-/** Parses `data-ui-graph-max-image-size` into a positive byte count, or null when unset or invalid. */
+/** Parses `data-ui-file-max-size` into a positive byte count, or null when unset or invalid. */
 export function readMaxImageSize(raw: string | null): number | null {
     if (raw === null || raw.trim().length === 0)
         return null;

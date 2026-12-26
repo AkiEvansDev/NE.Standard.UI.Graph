@@ -11,9 +11,6 @@ export const TreeFoldVersion = 1;
 /** The tree's boot record slot the fold is kept in. */
 export const TreeFoldSlot = "fold";
 
-/** The slots of the shape before it, a selector per row: never painted, and cleared once the runtime writes the fold again. */
-export const LegacyTreeFoldSlots: readonly string[] = ["fold-hidden", "fold-shown"];
-
 /** The folders the viewer holds open, and those held folded, where that differs from the authored fold or the row was not on the page. */
 export type TreeBootFold = {
     readonly version: number;

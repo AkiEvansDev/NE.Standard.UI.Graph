@@ -167,3 +167,28 @@ test("drawProduction ignores non-positive amounts and sums duplicate resource ro
     );
     assert.deepEqual(drawing.outputs.get("ingot"), { craft: "smelt-ingot", amount: 4, time: 1, edge: "smelt-ingot>ingot" });
 });
+
+test("readEntry and craftDraft preserve craft image and clamp workers to positive integers", () => {
+    const twin = readEntry({ kind: "Craft", id: "twin", image: "/img/twin.png", workers: 2, ingredients: [], products: [], time: 4 }) as Craft;
+    const clampedZero = readEntry({ kind: "Craft", id: "zero", workers: 0 }) as Craft;
+    const clampedString = readEntry({ kind: "Craft", id: "str", workers: "3" }) as Craft;
+
+    assert.equal(twin.image, "/img/twin.png");
+    assert.equal(twin.workers, 2);
+    assert.equal(clampedZero.workers, 1);
+    assert.equal(clampedString.workers, 3);
+    assert.deepEqual(craftDraft(twin), {
+        id: "twin",
+        title: null,
+        icon: null,
+        color: null,
+        tooltip: null,
+        image: "/img/twin.png",
+        ingredients: [],
+        products: [],
+        time: "00:00:04",
+        workers: 2,
+        created: false,
+        baseline: null
+    });
+});

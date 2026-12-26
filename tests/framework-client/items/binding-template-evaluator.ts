@@ -14,6 +14,28 @@ export type ItemStackEntry = {
     readonly item: unknown;
 };
 
+type CompiledPropertyToken = {
+    readonly kind: "property";
+    readonly name: string;
+    readonly camelName: string;
+    readonly lowerName: string;
+    readonly reports: boolean;
+};
+
+type CompiledBindingToken =
+    | CompiledPropertyToken
+    | { readonly kind: "dynamic"; readonly componentId: IdValue | null | undefined }
+    | { readonly kind: "fixed"; readonly value: unknown };
+
+export type CompiledBindingTemplate =
+    | { readonly kind: "identity" }
+    | { readonly kind: "invalid" }
+    | { readonly kind: "steps"; readonly tokens: readonly CompiledBindingToken[] };
+
+const IdentityTemplate: CompiledBindingTemplate = { kind: "identity" };
+const InvalidTemplate: CompiledBindingTemplate = { kind: "invalid" };
+const compiledTemplatesByBinding = new WeakMap<WebRenderBindingMetadata, CompiledBindingTemplate>();
+
 const NotResolved: BindingTemplateResolution = { ok: false };
 
 // The wire leaves an item's nulls out: a property a record does not carry is read as the null it held.
@@ -27,16 +49,27 @@ export function onNotCarried(reader: ((record: object, propertyName: string) => 
     notCarriedReader = reader;
 }
 
-export function tryResolveItemTemplateValue(
-    stack: readonly ItemStackEntry[],
+/** Compiles and caches the pre-tokenized `itemTemplate` steps once per `WebRenderBindingMetadata`. */
+export function getCompiledBindingTemplate(binding: WebRenderBindingMetadata): CompiledBindingTemplate {
+    let compiled = compiledTemplatesByBinding.get(binding);
+
+    if (compiled === undefined) {
+        compiled = compileBindingTemplate(binding.itemTemplate, binding.itemTemplateParameters);
+        compiledTemplatesByBinding.set(binding, compiled);
+    }
+
+    return compiled;
+}
+
+/** Parses an item-binding template and its parameters into pre-allocated step tokens, pruning dead pre-`Dynamic` property hops. */
+export function compileBindingTemplate(
     template: string | null | undefined,
     parameters: readonly WebRenderBindingParameterMetadata[] | null | undefined
-): BindingTemplateResolution {
-    const innermostItem = stack.length === 0 ? undefined : stack[stack.length - 1].item;
+): CompiledBindingTemplate {
     const path = template ?? "";
 
     if (path.length === 0 || path === ".")
-        return { ok: true, value: innermostItem, scope: innermostItem };
+        return IdentityTemplate;
 
     // Scope parameters index nothing here, and leaving them in would misalign every "[]" the template has.
     const effectiveParameters = (parameters ?? []).filter(parameter => getBindingParameterKind(parameter.kind) !== "Scope");
@@ -50,9 +83,7 @@ export function tryResolveItemTemplateValue(
             lastDynamic = at;
     }
 
-    let current: unknown = innermostItem;
-    let scope: unknown = innermostItem;
-    let currentValid = true;
+    const rawTokens: CompiledBindingToken[] = [];
     let parameterIndex = 0;
     let i = 0;
     let expectSegment = true;
@@ -62,7 +93,7 @@ export function tryResolveItemTemplateValue(
 
         if (character === ".") {
             if (expectSegment)
-                return NotResolved;
+                return InvalidTemplate;
 
             expectSegment = true;
             i++;
@@ -71,35 +102,18 @@ export function tryResolveItemTemplateValue(
 
         if (character === "[") {
             if ((expectSegment && i > 0) || i + 1 >= path.length || path[i + 1] !== "]")
-                return NotResolved;
+                return InvalidTemplate;
 
             if (parameterIndex >= effectiveParameters.length)
-                return NotResolved;
+                return InvalidTemplate;
 
             const parameter = effectiveParameters[parameterIndex];
             parameterIndex++;
 
-            if (getBindingParameterKind(parameter.kind) === "Dynamic") {
-                const scoped = resolveStackItem(stack, parameter.componentId);
-
-                if (!scoped.ok)
-                    return NotResolved;
-
-                current = scoped.value;
-                scope = scoped.value;
-                currentValid = true;
-            }
-            else {
-                if (!currentValid)
-                    return NotResolved;
-
-                const resolved = tryReadCollectionItem(current, parameter.value);
-
-                if (!resolved.ok)
-                    return NotResolved;
-
-                current = resolved.value;
-            }
+            if (getBindingParameterKind(parameter.kind) === "Dynamic")
+                rawTokens.push({ kind: "dynamic", componentId: parameter.componentId });
+            else
+                rawTokens.push({ kind: "fixed", value: parameter.value });
 
             i += 2;
             expectSegment = false;
@@ -107,7 +121,7 @@ export function tryResolveItemTemplateValue(
         }
 
         if (!expectSegment)
-            return NotResolved;
+            return InvalidTemplate;
 
         const start = i;
 
@@ -115,23 +129,106 @@ export function tryResolveItemTemplateValue(
             i++;
 
         if (i === start)
-            return NotResolved;
+            return InvalidTemplate;
+
+        const name = path.slice(start, i);
+
+        rawTokens.push({
+            kind: "property",
+            name,
+            camelName: toCamelCase(name),
+            lowerName: name.toLowerCase(),
+            reports: parameterIndex > lastDynamic
+        });
+
+        expectSegment = false;
+    }
+
+    if (expectSegment || parameterIndex !== effectiveParameters.length)
+        return InvalidTemplate;
+
+    // Unreported property steps with no intervening `Fixed` lookup before a `Dynamic` scope reset are pure dead work.
+    const tokens: CompiledBindingToken[] = [];
+    let overwrittenByDynamic = false;
+
+    for (let index = rawTokens.length - 1; index >= 0; index--) {
+        const token = rawTokens[index];
+
+        if (token.kind === "dynamic") {
+            tokens.push(token);
+            overwrittenByDynamic = true;
+        }
+        else if (token.kind === "fixed") {
+            tokens.push(token);
+            overwrittenByDynamic = false;
+        }
+        else if (!overwrittenByDynamic) {
+            tokens.push(token);
+        }
+    }
+
+    tokens.reverse();
+
+    return { kind: "steps", tokens };
+}
+
+/** Evaluates a pre-compiled item-binding template against `stack` without string slicing or parameter array allocation. */
+export function evaluateCompiledBindingTemplate(
+    stack: readonly ItemStackEntry[],
+    compiled: CompiledBindingTemplate
+): BindingTemplateResolution {
+    if (compiled.kind === "invalid")
+        return NotResolved;
+
+    const innermostItem = stack.length === 0 ? undefined : stack[stack.length - 1].item;
+
+    if (compiled.kind === "identity")
+        return { ok: true, value: innermostItem, scope: innermostItem };
+
+    let current: unknown = innermostItem;
+    let scope: unknown = innermostItem;
+    let currentValid = true;
+    const tokens = compiled.tokens;
+
+    for (let i = 0; i < tokens.length; i++) {
+        const token = tokens[i];
+
+        if (token.kind === "dynamic") {
+            const scoped = resolveStackItem(stack, token.componentId);
+
+            if (!scoped.ok)
+                return NotResolved;
+
+            current = scoped.value;
+            scope = scoped.value;
+            currentValid = true;
+            continue;
+        }
+
+        if (token.kind === "fixed") {
+            if (!currentValid)
+                return NotResolved;
+
+            const resolved = tryReadCollectionItem(current, token.value);
+
+            if (!resolved.ok)
+                return NotResolved;
+
+            current = resolved.value;
+            continue;
+        }
 
         if (currentValid) {
-            const propertyResolution = readItemProperty(current, path.slice(start, i), parameterIndex > lastDynamic);
+            const propertyResolution = readCompiledItemProperty(current, token);
 
             if (propertyResolution.ok)
                 current = propertyResolution.value;
             else
                 currentValid = false;
         }
-
-        expectSegment = false;
     }
 
-    return expectSegment || parameterIndex !== effectiveParameters.length || !currentValid
-        ? NotResolved
-        : { ok: true, value: current, scope };
+    return currentValid ? { ok: true, value: current, scope } : NotResolved;
 }
 
 /** Whether a cloned element reads the scope of a row the server drew inside the template (or mounted surface), whose own host hydrates it. */
@@ -244,6 +341,40 @@ function readItemProperty(item: unknown, propertyName: string, reports: boolean)
     return NotCarried;
 }
 
+function readCompiledItemProperty(item: unknown, token: CompiledPropertyToken): BindingTemplateResolution {
+    if (item === null || item === undefined)
+        return NotResolved;
+
+    if (token.name === ".")
+        return { ok: true, value: item };
+
+    if (typeof item !== "object")
+        return NotResolved;
+
+    const record = item as Record<string, unknown>;
+
+    if (Object.hasOwn(record, token.name))
+        return { ok: true, value: record[token.name] };
+
+    if (Object.hasOwn(record, token.camelName))
+        return { ok: true, value: record[token.camelName] };
+
+    const length = token.name.length;
+
+    for (const key in record) {
+        if (key.length === length && Object.hasOwn(record, key) && key.toLowerCase() === token.lowerName)
+            return { ok: true, value: record[key] };
+    }
+
+    if (Array.isArray(item))
+        return NotResolved;
+
+    if (token.reports)
+        notCarriedReader?.(record, token.name);
+
+    return NotCarried;
+}
+
 /** The key this record holds a property under, or the wire form to create it as; reads and writes must use this one rule. */
 export function resolveItemPropertyKey(record: Record<string, unknown>, propertyName: string): string {
     if (Object.hasOwn(record, propertyName))
@@ -291,7 +422,7 @@ export type ItemValuePath = {
     readonly scopeComponentId: number;
 };
 
-/** Reads a binding template as a path into the item, or null when it addresses none; the same walk as `tryResolveItemTemplateValue`. */
+/** Reads a binding template as a path into the item, or null when it addresses none; the same walk as `evaluateCompiledBindingTemplate`. */
 export function readItemValuePath(binding: WebRenderBindingMetadata): ItemValuePath | null {
     const template = binding.itemTemplate;
 

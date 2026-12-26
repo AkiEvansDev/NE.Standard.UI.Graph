@@ -2,7 +2,7 @@
 // `.ts` on the value import, `import type` on the rest: `node --test` resolves files literally.
 import { NumberCultureAttribute } from "../addressing/dom-attributes.ts";
 
-/** What `WebNumberCulturePack` carries: .NET's `NumberFormatInfo`, the parts a formatted number reads. */
+/** What `UINumberCulturePack` carries: .NET's `NumberFormatInfo`, the parts a formatted number reads. */
 export type NumberCulturePack = {
     readonly decimalSeparator: string;
     readonly groupSeparator: string;

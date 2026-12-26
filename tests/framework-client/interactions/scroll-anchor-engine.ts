@@ -7,6 +7,8 @@ import { componentParts } from "../addressing/dom-registry.ts";
 import { observeMutations } from "./dom-mutations.ts";
 import { letGoOfRowsUnder } from "../addressing/item-reveal.ts";
 import { readWindowFlag } from "../addressing/items-host-mode.ts";
+import { noteProgrammaticScroll } from "../addressing/items-viewport.ts";
+import { prefersReducedMotion } from "../rendering/motion.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 
 const EndAnchor = "End";
@@ -572,8 +574,10 @@ export class ScrollAnchorEngine {
 
         const maxDistance = Math.max(container.clientHeight * 1.5, 640);
 
-        if (remaining > maxDistance)
+        if (remaining > maxDistance) {
+            noteProgrammaticScroll();
             container.scrollTop = target - maxDistance;
+        }
 
         const existing = activeChases.get(container);
 
@@ -614,6 +618,7 @@ export class ScrollAnchorEngine {
             const alpha = 1 - Math.exp(-dt / ChaseTauMs);
             const step = Math.min(remaining, Math.max(1, remaining * alpha));
 
+            noteProgrammaticScroll();
             container.scrollTop += step;
             chase.lastTime = now;
             chase.lastTop = container.scrollTop;
@@ -678,15 +683,13 @@ function isSmoothAnchored(container: Element): boolean {
     if (!container.hasAttribute(ScrollAnchorSmoothAttribute) || typeof requestAnimationFrame !== "function")
         return false;
 
-    if (typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-        return false;
-
-    return true;
+    return !prefersReducedMotion();
 }
 
 // All the way, not to within `isAtEnd`'s slack: that slack says the reader is still at the end, but a list stopped inside it shows its
 // last row a few pixels short. A list already there is not moved and raises no scroll.
 function scrollToEnd(container: Element): void {
+    noteProgrammaticScroll();
     container.scrollTop = container.scrollHeight;
 }
 

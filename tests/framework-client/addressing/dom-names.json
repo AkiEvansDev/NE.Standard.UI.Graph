@@ -3961,5 +3961,21 @@
     {
         "constant":  "StackPanelOnLineOverlineClass",
         "value":  "ui-stack-panel--on-line-overline"
+    },
+    {
+        "constant":  "SurfaceFilledClass",
+        "value":  "ui-surface--surface"
+    },
+    {
+        "constant":  "SurfaceTintedClass",
+        "value":  "ui-surface--tinted"
+    },
+    {
+        "constant":  "TableCellClass",
+        "value":  "ui-table__cell"
+    },
+    {
+        "constant":  "TableCellPinnedClass",
+        "value":  "ui-table__cell--pinned"
     }
 ]

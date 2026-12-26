@@ -115,8 +115,17 @@ export class ProductionKind extends DraftedLayeredKind<ProductionDocument, Produ
     /** What the picker offers: every resource that is not a target yet, by the name and the picture the sheet wears. */
     private targetChoices(): PickerEntry[] {
         const targets = new Set(this.document.plan.targets.map(target => target.resource));
+        const urls = this.services.context.urls;
 
-        return this.collection.items.flatMap(entry => (entry.kind === "resource" && !targets.has(entry.id) ? [{ key: entry.id, title: entry.title ?? entry.id, category: entry.category, icon: entry.image ?? entry.icon }] : []));
+        return this.collection.items.flatMap(entry => {
+            if (entry.kind !== "resource" || targets.has(entry.id))
+                return [];
+
+            const image = entry.image !== null && urls.isImageSource(entry.image) ? entry.image : null;
+            const icon = entry.icon !== null && entry.icon.trim().length > 0 ? entry.icon : null;
+
+            return [{ key: entry.id, title: entry.title ?? entry.id, category: entry.category, image, icon }];
+        });
     }
 
     /** Whether the graph is put to planning rather than to its catalogue. */
@@ -182,7 +191,9 @@ export class ProductionKind extends DraftedLayeredKind<ProductionDocument, Produ
             const planned = this.reading?.crafts.get(entry.id);
 
             return renderCraft(item, entry, {
+                icons: this.services.context.icons,
                 tooltips: this.services.context.tooltips,
+                urls: this.services.context.urls,
                 word: words.text("ui.graph.recipe"),
                 connectable: this.editable,
                 conflict,

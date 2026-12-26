@@ -5,6 +5,7 @@
 // `.ts` on the value imports: `node --test` loads this module as it is.
 import { SwitcherFieldValue } from "../addressing/dom-attributes.ts";
 import { isPlainKey } from "./keyboard-shortcut.ts";
+import { isInert } from "./interactive-state.ts";
 import { isMouseMove } from "./popup-focus.ts";
 import { OwnedPopups } from "./owned-popup.ts";
 import { followPointer, handleChoiceListKey, openChoiceList } from "./popup-list.ts";
@@ -94,7 +95,7 @@ export class SwitcherList {
 
         const switcher = this.switcherOf(event.target);
 
-        if (switcher === null)
+        if (switcher === null || isInert(switcher))
             return;
 
         const choices = this.choicesOf(switcher);

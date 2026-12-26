@@ -279,10 +279,6 @@ public static class UIGraphRegions
 
     /// <summary>The button that opens the picker of resources to plan for.</summary>
     public const string PlanAdd = "graph-plan-add";
-
-    /// <summary>Builds a legacy per-pin editor region key; inline pin editors now share the <c>Editor*</c> template slots.</summary>
-    public static string Editor(string typeKey, string pinName)
-        => EditorPrefix + typeKey + ":" + pinName;
 }
 
 /// <summary>

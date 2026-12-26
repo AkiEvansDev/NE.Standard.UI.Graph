@@ -65,7 +65,7 @@
     .ui-tabs__actions > .ui-flyout > .ui-flyout__anchor,
     .ui-tabs__actions > .ui-tabs__tab-actions > .ui-flyout > .ui-flyout__anchor {
         .ui-on-glyph-hung(~"> "; {
-            --ui-glyph-box: @ui-button-height-sm;
+            --ui-glyph-box: @ui-control-height-sm;
         });
     }
 
@@ -135,7 +135,7 @@
     // No bottom border: the mark is placed from the padding edge, and a border would lift it a pixel above the strip's rule.
     .ui-responsive-property(border-width, --ui-border-thickness, 1px 1px 0);
     .ui-responsive-property(border-radius, --ui-border-radius, ~"var(--ui-radius-row) var(--ui-radius-row) 0 0");
-    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
     .ui-responsive-property(padding, --ui-padding, calc(@ui-space-1 - 1px) @ui-space-3 @ui-space-1);
 }
 

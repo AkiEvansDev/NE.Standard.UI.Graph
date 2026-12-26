@@ -508,7 +508,7 @@ export function refusesTemporal(root: HTMLElement): boolean {
 
 /** The moment an empty end's edit starts from: now, on the step, inside the bounds that end may stand in. */
 export function defaultMoment(root: HTMLElement, end = false): Date {
-    const snapped = clampToStep(root, clampToRange(root, nowFor(root), end));
+    const snapped = clampToStep(root, clampToRange(root, nowFor(root, end), end));
     const min = readOfferBounds(root, end).min;
 
     // A step snaps down, so a Min off the step's grid would be undercut: the next step up, or Max where that passes it.
@@ -521,11 +521,44 @@ export function defaultMoment(root: HTMLElement, end = false): Date {
     return readMode(root) === "time" && next.getDate() !== snapped.getDate() ? min : clampToRange(root, next, end);
 }
 
-/** Now as the input holds a moment: a time of day on the day its bounds are read on, or the two never compare. */
-function nowFor(root: HTMLElement): Date {
+/** Now as the input holds a moment: at the end's written offset where it carries one, or a time of day on the day its bounds use. */
+function nowFor(root: HTMLElement, end = false): Date {
     const now = new Date();
+    const mode = readMode(root);
 
-    return readMode(root) === "time" ? new Date(TimeOnlyBaseYear, 0, 1, now.getHours(), now.getMinutes(), now.getSeconds()) : now;
+    if (mode === "time")
+        return new Date(TimeOnlyBaseYear, 0, 1, now.getHours(), now.getMinutes(), now.getSeconds());
+
+    const held = mode === "date-time" ? heldOffset(root, end) : null;
+
+    return held === null ? now : fromWallTime(now.getTime() + (offsetMinutes(held) * 60000));
+}
+
+/** Whether the present moment lies inside what a time or date-time picker offers for the end `choosingEnd` names. */
+export function isMomentNowOffered(root: HTMLElement, choosingEnd: boolean): boolean {
+    const mode = readMode(root);
+    const now = nowFor(root, choosingEnd);
+
+    if (mode === "date-time" && isUnmarkedDay(root, toCanonical(now, "date")))
+        return false;
+
+    const range = isRange(root);
+
+    if (range && choosingEnd && mode === "date-time") {
+        const start = readValueOf(root, false);
+
+        if (start !== null && now.getTime() >= start.getTime())
+            return isWithinMomentBounds(now, readEndBounds(root, true));
+
+        return isWithinMomentBounds(now, readOfferBounds(root, false));
+    }
+
+    return isWithinMomentBounds(now, range && mode === "time" ? readEndBounds(root, choosingEnd) : readOfferBounds(root, range && choosingEnd));
+}
+
+function isWithinMomentBounds(moment: Date, bounds: { readonly min: Date | null; readonly max: Date | null }): boolean {
+    return (bounds.min === null || moment.getTime() >= bounds.min.getTime())
+        && (bounds.max === null || moment.getTime() <= bounds.max.getTime());
 }
 
 /** A moment held inside the bounds the start, or a period's end, may stand in (`readOfferBounds`). */

@@ -24,6 +24,7 @@ public enum UINodeLogLevel
 /// <summary>
 /// Appends one line to a canvas's run log, naming the node it came from. The log is not saved and clears when a new run starts.
 /// </summary>
+[UIClientEffect(EffectKind)]
 public sealed class AddNodeLogEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's log line travels under.</summary>

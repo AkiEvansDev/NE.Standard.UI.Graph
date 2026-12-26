@@ -6,6 +6,13 @@ export type SubtreeObserverInit = {
     readonly childList?: boolean;
     readonly characterData?: boolean;
     readonly attributeFilter?: readonly string[];
+    /** Only attribute mutations whose target matches `selector` itself count; descendant attribute churn is ignored. Default: false. */
+    readonly ownAttributes?: boolean;
+    /**
+     * Ignores mutations inside an existing instance (`true` uses `selector` itself, a string names an inner part selector) unless a
+     * `childList` addition mounts a nested element matching `selector`.
+     */
+    readonly ignoreInside?: boolean | string;
     /** Which records the engine answers at all; the rest are skipped before their components are looked for. Default: every one. */
     readonly relevant?: (mutation: MutationRecord) => boolean;
     /**
@@ -319,6 +326,7 @@ export function observeComponents(root: ParentNode, selector: string, init: Subt
     const wantsChildList = (init.childList ?? false) || init.removed !== undefined;
     const attributeFilter = init.attributeFilter !== undefined && init.attributeFilter.length > 0 ? new Set(init.attributeFilter) : null;
     const addedOnly = init.addedOnly ?? false;
+    const relevant = buildRelevanceFilter(selector, init);
     const dispose = getOrCreateHub(root).add({
         childList: wantsChildList,
         characterData: init.characterData ?? false,
@@ -326,7 +334,7 @@ export function observeComponents(root: ParentNode, selector: string, init: Subt
         attributeFilter,
         includePressWave: false,
         dispatch: (matched, hasRemoved) => {
-            const records = init.relevant === undefined ? matched : matched.filter(init.relevant);
+            const records = relevant === undefined ? matched : matched.filter(relevant);
 
             if (records.length === 0)
                 return;
@@ -336,12 +344,32 @@ export function observeComponents(root: ParentNode, selector: string, init: Subt
             if (components !== null)
                 handler(components);
 
-            if (init.removed !== undefined && hasRemoved && (init.relevant === undefined || records.some(mutation => mutation.type === "childList" && mutation.removedNodes.length > 0)))
+            if (init.removed !== undefined && hasRemoved && (relevant === undefined || records.some(mutation => mutation.type === "childList" && mutation.removedNodes.length > 0)))
                 init.removed();
         }
     });
 
     return createObserverHandle(dispose);
+}
+
+function buildRelevanceFilter(selector: string, init: SubtreeObserverInit): ((mutation: MutationRecord) => boolean) | undefined {
+    const ownAttributes = init.ownAttributes === true;
+    const ignoreInside = init.ignoreInside;
+    const insidePart = ignoreInside === true ? selector : typeof ignoreInside === "string" && ignoreInside.length > 0 ? ignoreInside : null;
+    const custom = init.relevant;
+
+    if (!ownAttributes && insidePart === null && custom === undefined)
+        return undefined;
+
+    return mutation => {
+        if (ownAttributes && mutation.type === "attributes" && (!(mutation.target instanceof Element) || !mutation.target.matches(selector)))
+            return false;
+
+        if (insidePart !== null && (ignoreInside !== true || mutation.type !== "attributes") && happenedInside(mutation, insidePart, selector))
+            return false;
+
+        return custom === undefined || custom(mutation);
+    };
 }
 
 /** Synchronously dispatches any queued `MutationObserver` records on `root` so newly mounted subtrees settle before focus. */
@@ -361,10 +389,16 @@ export function collectComponents(root: ParentNode, mutations: readonly Mutation
         if (target === null)
             continue;
 
-        // A row put into a long list is that row's alone: every stamp of the list read again per row is the cost this spares.
-        if (addedOnly && mutation.type === "childList" && target.closest(selector) === null) {
-            collectAdded(mutation.addedNodes, selector, components);
-            continue;
+        // A row put into a long list is that row's alone; a nested component mounted inside an outer one (a detail grid, table or tree)
+        // is collected from `addedNodes` before `searched` or `owner` short-circuits on the outer component.
+        if (mutation.type === "childList") {
+            const addedNodes = mutation.addedNodes as NodeList | undefined;
+
+            if (addedNodes !== undefined && addedNodes.length > 0 && (addedOnly || target.closest(selector) !== null))
+                collectAdded(root, addedNodes, selector, components);
+
+            if (addedOnly && target.closest(selector) === null)
+                continue;
         }
 
         if (searched.has(target))
@@ -391,9 +425,11 @@ export function collectComponents(root: ParentNode, mutations: readonly Mutation
 }
 
 /** The components among nodes put in, and under them; a node gone again before the batch is read (drawn and dropped) is passed over. */
-function collectAdded(nodes: NodeList, selector: string, components: Set<HTMLElement>): void {
+function collectAdded(root: ParentNode, nodes: NodeList, selector: string, components: Set<HTMLElement>): void {
+    const rootConnected = !(root instanceof Node) || root.isConnected;
+
     for (const node of nodes) {
-        if (!(node instanceof Element) || !node.isConnected)
+        if (!(node instanceof Element) || (rootConnected ? !node.isConnected : !root.contains(node)))
             continue;
 
         if (node instanceof HTMLElement && node.matches(selector))
@@ -404,9 +440,19 @@ function collectAdded(nodes: NodeList, selector: string, components: Set<HTMLEle
     }
 }
 
-/** Whether a record happened inside a part (a tab's page) rather than elsewhere in its component, judged by the nearer of the two. */
+/** Whether a record happened inside a part (a tab's page) without mounting a nested component matching `rootSelector`. */
 export function happenedInside(mutation: MutationRecord, partSelector: string, rootSelector: string): boolean {
     const target = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
 
-    return target?.closest(`${partSelector}, ${rootSelector}`)?.matches(partSelector) === true;
+    if (target?.closest(`${partSelector}, ${rootSelector}`)?.matches(partSelector) !== true)
+        return false;
+
+    if (mutation.type === "childList") {
+        for (const node of mutation.addedNodes) {
+            if (node instanceof Element && (node.matches(rootSelector) || node.querySelector(rootSelector) !== null))
+                return false;
+        }
+    }
+
+    return true;
 }

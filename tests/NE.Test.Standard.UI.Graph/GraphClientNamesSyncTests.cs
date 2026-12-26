@@ -143,11 +143,18 @@ public sealed partial class GraphClientNamesSyncTests
         return spellings.Any(spelling => Regex.IsMatch(code, $@"\.(?:setAttribute|toggleAttribute)\(\s*{spelling}"));
     }
 
-    /// <summary>The string constants of both Graph assemblies, public or not, nested types included.</summary>
+    /// <summary>The string constants and component type keys of both Graph assemblies, public or not, nested types included.</summary>
     private static HashSet<string> ServerConstants()
         => typeof(UIGraphCommands).Assembly.GetTypes()
             .Concat(typeof(GraphStrings).Assembly.GetTypes())
             .SelectMany(static type => Constants(type))
+            .Concat(
+            [
+                NodesComponent.ComponentTypeKey,
+                NodesParametersComponent.ComponentTypeKey,
+                LayeredGraphComponent.ComponentTypeKey,
+                ProductionGraphComponent.ComponentTypeKey
+            ])
             .ToHashSet(StringComparer.Ordinal);
 
     /// <summary>A prefix the client composes a name on (<c>graph:</c>, <c>graph:color:</c>): one some server name starts with.</summary>

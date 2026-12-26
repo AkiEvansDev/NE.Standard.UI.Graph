@@ -817,7 +817,9 @@
         min-width: 0;
     }
 
-        @{ui-menu-rail-entry} > .ui-button__content > .ui-text__body > .ui-text__header {
+        // Matched to ui-button.less's trailing-badge grid (0-10-0), which precedes ui-menu.less: the badge stands out of flow on the
+        // icon's corner, so the grid's empty second track and 0.5em column-gap would shift the centred label half a gap to the start.
+        .ui-menu.ui-menu--rail > .ui-menu__host > .ui-menu__item > .ui-menu-item.ui-button > .ui-button__content.ui-text > .ui-text__body > .ui-text__header {
             display: flex;
             justify-content: center;
             width: 100%;

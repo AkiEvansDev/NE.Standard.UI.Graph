@@ -294,28 +294,28 @@
     // The pointer's wash on every cell but a chosen one, which keeps its ground (the dial's reading stands in the band).
     // A resting pointer's day stays quiet while a key lit another; the pointer takes it by moving (temporal-picker-engine.ts).
     .ui-temporal-input__day {
-        .ui-entry-hover(~":is(.ui-temporal-input__day--selected, :disabled)");
+        .ui-entry-hover(~":is(.ui-temporal-input__day--selected, :disabled, [aria-disabled='true'])");
     }
 
     .ui-temporal-input__days {
-        .ui-entry-quiet(~"> .ui-temporal-input__day"; ~""; ~":is(.ui-temporal-input__day--selected, :disabled)");
+        .ui-entry-quiet(~"> .ui-temporal-input__day"; ~""; ~":is(.ui-temporal-input__day--selected, :disabled, [aria-disabled='true'])");
     }
 
     .ui-temporal-input__month {
-        .ui-entry-hover(~":is(.ui-temporal-input__month--selected, :disabled)");
+        .ui-entry-hover(~":is(.ui-temporal-input__month--selected, :disabled, [aria-disabled='true'])");
     }
 
     .ui-temporal-input__time-cell {
-        .ui-entry-hover(~":is(.ui-temporal-input__time-cell--selected, :disabled)");
+        .ui-entry-hover(~":is(.ui-temporal-input__time-cell--selected, :disabled, [aria-disabled='true'])");
     }
 
     // A resting pointer's dial cell stays quiet while a key lit another, in any column (temporal-picker-engine.ts).
     .ui-temporal-input__time-columns {
-        .ui-entry-quiet(~"> .ui-temporal-input__time-column > .ui-temporal-input__time-cell"; ~""; ~":is(.ui-temporal-input__time-cell--selected, :disabled)");
+        .ui-entry-quiet(~"> .ui-temporal-input__time-column > .ui-temporal-input__time-cell"; ~""; ~":is(.ui-temporal-input__time-cell--selected, :disabled, [aria-disabled='true'])");
     }
 
     .ui-temporal-input__nav {
-        .ui-entry-hover(~":disabled");
+        .ui-entry-hover(~":is(:disabled, [aria-disabled='true'])");
     }
 
     // The keyboard's cell, lit only while a key put it there; a chosen cell is the keyboard's already.
@@ -336,10 +336,10 @@
     }
 
     // Every cell off offer reads so at rest, a month and an arrow past a bound as a day does, not only under the pointer.
-    .ui-temporal-input__day:disabled,
-    .ui-temporal-input__month:disabled,
-    .ui-temporal-input__time-cell:disabled,
-    .ui-temporal-input__nav:disabled {
+    .ui-temporal-input__day:is(:disabled, [aria-disabled="true"]),
+    .ui-temporal-input__month:is(:disabled, [aria-disabled="true"]),
+    .ui-temporal-input__time-cell:is(:disabled, [aria-disabled="true"]),
+    .ui-temporal-input__nav:is(:disabled, [aria-disabled="true"]) {
         color: var(--ui-text-muted);
         .ui-disabled-state();
     }
@@ -433,25 +433,11 @@
         inset-inline-end: 50%;
     }
 
-// Which end the next click on the calendar sets, quietly at the bottom-left rather than taking a header band above the month.
-.ui-temporal-input__period-caption {
-    align-self: flex-start;
-    margin-inline-end: auto;
-    color: var(--ui-text-muted);
-    font-size: var(--ui-text-caption-font-size);
-    font-weight: normal;
-}
-
-    .ui-temporal-input__popup-footer > .ui-temporal-input__period-caption {
-        align-self: center;
-        padding-inline-start: @ui-space-1;
-    }
-
 .ui-temporal-input__period-ends {
     display: inline-flex;
+    align-self: center;
     align-items: center;
     gap: 2px;
-    margin-inline-end: auto;
     padding: 2px;
     border: 1px solid var(--ui-color-mark);
     border-radius: calc(@ui-list-entry-radius + 2px);
@@ -575,6 +561,10 @@
         font-size: var(--ui-text-caption-font-size);
     }
 
+    .ui-temporal-input__popup-footer > .ui-temporal-input__nav[data-ui-temporal-nav="now"] {
+        margin-inline-end: auto;
+    }
+
 .ui-temporal-input__popup[data-ui-sheet][popover] {
     --ui-temporal-dial-row: @ui-temporal-sheet-cell-height;
 
@@ -608,7 +598,7 @@
         min-height: @ui-temporal-sheet-cell-height;
     }
 
-    .ui-temporal-input__popup-footer .ui-temporal-input__nav {
+    :is(.ui-temporal-input__popup-footer, .ui-temporal-input__period-ends) > .ui-temporal-input__nav {
         min-height: 2rem;
         font-size: var(--ui-text-body-font-size);
     }

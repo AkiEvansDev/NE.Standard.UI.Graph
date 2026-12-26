@@ -326,7 +326,7 @@ internal readonly record struct UIResourceLooks(string? Icon, string? Tooltip, s
 /// viewer first changed it.
 /// </summary>
 [method: JsonConstructor]
-public sealed class UICraftDraft(string id, string? title = null, string? icon = null, string? color = null, string? tooltip = null, UICraftAmount[]? ingredients = null, UICraftAmount[]? products = null, TimeSpan time = default, bool created = false, string? baseline = null) : IEquatable<UICraftDraft>
+public sealed class UICraftDraft(string id, string? title = null, string? icon = null, string? color = null, string? tooltip = null, string? image = null, UICraftAmount[]? ingredients = null, UICraftAmount[]? products = null, TimeSpan time = default, int workers = 1, bool created = false, string? baseline = null) : IEquatable<UICraftDraft>
 {
     /// <summary>Gets the craft's key.</summary>
     public string Id { get; } = id;
@@ -343,6 +343,9 @@ public sealed class UICraftDraft(string id, string? title = null, string? icon =
     /// <summary>Gets the craft's tooltip.</summary>
     public string? Tooltip { get; } = tooltip;
 
+    /// <summary>Gets the address of the craft's picture.</summary>
+    public string? Image { get; } = image;
+
     /// <summary>Gets what one run takes.</summary>
     public UICraftAmount[] Ingredients { get; } = UIGraphDraftSupport.Present(ingredients);
 
@@ -352,6 +355,9 @@ public sealed class UICraftDraft(string id, string? title = null, string? icon =
     /// <summary>Gets how long one run lasts.</summary>
     public TimeSpan Time { get; } = time;
 
+    /// <summary>Gets how many machines one line of the craft takes together.</summary>
+    public int Workers { get; } = Math.Max(1, workers);
+
     /// <summary>Gets whether the viewer added the craft rather than changed one the application had.</summary>
     public bool Created { get; } = created;
 
@@ -359,7 +365,7 @@ public sealed class UICraftDraft(string id, string? title = null, string? icon =
     public string? Baseline { get; } = baseline;
 
     /// <summary>What the craft carries beside what the canvas edits.</summary>
-    internal UICraftLooks Looks => new(Icon, Tooltip);
+    internal UICraftLooks Looks => new(Icon, Tooltip, Image, Workers);
 
     /// <summary>Writes what the canvas edits onto a craft — its name, a colour <paramref name="colors"/> holds, its amounts and run length — each setter leaving alone what already matches.</summary>
     internal void WriteTo(UICraft craft, HashSet<string> colors)
@@ -402,14 +408,16 @@ public sealed class UICraftDraft(string id, string? title = null, string? icon =
 }
 
 /// <summary>What a craft carries beside what the canvas edits: what an added one keeps only as a copy of one already there.</summary>
-internal readonly record struct UICraftLooks(string? Icon, string? Tooltip)
+internal readonly record struct UICraftLooks(string? Icon, string? Tooltip, string? Image, int Workers)
 {
     public static UICraftLooks Of(UICraft craft)
-        => new(craft.Icon, craft.Tooltip);
+        => new(craft.Icon, craft.Tooltip, craft.Image, craft.Workers);
 
     public void WriteTo(UICraft craft)
     {
         craft.Icon = Icon;
         craft.Tooltip = Tooltip;
+        craft.Image = Image;
+        craft.Workers = Workers;
     }
 }

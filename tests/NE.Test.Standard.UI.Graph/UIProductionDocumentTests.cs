@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using NE.Standard.UI.Abstractions.Recursive;
 using NE.Standard.UI.Graph;
-using NE.Standard.UI.Web.Abstractions.Rendering;
+using NE.Standard.UI.Primitives.Json;
 using Xunit;
 
 namespace NE.Test.Standard.UI.Graph;
@@ -19,20 +20,24 @@ public sealed class UIProductionDocumentTests
         UIProductionEntry craft = new UICraft("smelt")
         {
             Title = "Smelting",
+            Image = "/img/smelter.png",
             Ingredients = [new UICraftAmount("ore", 2)],
             Products = [new UICraftAmount("plate", 1)],
-            Time = TimeSpan.FromSeconds(3.5)
+            Time = TimeSpan.FromSeconds(3.5),
+            Workers = 2
         };
 
         // As the collection carries an item: an object, written by what it is rather than by what it was declared as.
-        using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize<object>(craft, WebWireJson.CreateOptions()));
+        using JsonDocument json = JsonDocument.Parse(JsonSerializer.Serialize<object>(craft, UIWireJson.CreateOptions()));
         JsonElement root = json.RootElement;
 
         Assert.Equal("Craft", root.GetProperty("kind").GetString());
         Assert.Equal("smelt", root.GetProperty("id").GetString());
+        Assert.Equal("/img/smelter.png", root.GetProperty("image").GetString());
         Assert.Equal("ore", Assert.Single(root.GetProperty("ingredients").EnumerateArray()).GetProperty("resource").GetString());
         Assert.Equal(1, Assert.Single(root.GetProperty("products").EnumerateArray()).GetProperty("amount").GetDouble());
         Assert.Equal("00:00:03.5000000", root.GetProperty("time").GetString());
+        Assert.Equal(2, root.GetProperty("workers").GetInt32());
     }
 
     [Fact]
@@ -49,7 +54,7 @@ public sealed class UIProductionDocumentTests
             }
             """;
 
-        UIProductionDocument? read = JsonSerializer.Deserialize<UIProductionDocument>(json, WebWireJson.CreateOptions());
+        UIProductionDocument? read = JsonSerializer.Deserialize<UIProductionDocument>(json, UIWireJson.CreateOptions());
 
         Assert.NotNull(read);
 
@@ -68,9 +73,9 @@ public sealed class UIProductionDocumentTests
     public void AKeyTravelsBothWaysAndOutlivesEveryCopy()
     {
         UIProductionDocument keyed = UIProductionDocument.Empty.WithKey("build-2");
-        var json = JsonSerializer.Serialize(keyed, WebWireJson.CreateOptions());
+        var json = JsonSerializer.Serialize(keyed, UIWireJson.CreateOptions());
 
-        UIProductionDocument? read = JsonSerializer.Deserialize<UIProductionDocument>(json, WebWireJson.CreateOptions());
+        UIProductionDocument? read = JsonSerializer.Deserialize<UIProductionDocument>(json, UIWireJson.CreateOptions());
 
         Assert.Contains("\"key\":\"build-2\"", json, StringComparison.Ordinal);
         Assert.NotNull(read);
@@ -90,7 +95,7 @@ public sealed class UIProductionDocumentTests
             }
             """;
 
-        UIProductionDocument? read = JsonSerializer.Deserialize<UIProductionDocument>(json, WebWireJson.CreateOptions());
+        UIProductionDocument? read = JsonSerializer.Deserialize<UIProductionDocument>(json, UIWireJson.CreateOptions());
 
         Assert.NotNull(read);
         Assert.Equal(new UIProductionTarget("plate", 6), Assert.Single(read.Plan.Targets));
@@ -103,7 +108,7 @@ public sealed class UIProductionDocumentTests
         Assert.Empty(UIProductionDocument.Empty.Plan.Targets);
         Assert.Equal(["old"], read.WithPlan(UIProductionPlanRequest.Empty).Draft.Removed);
 
-        using JsonDocument written = JsonDocument.Parse(JsonSerializer.Serialize(read, WebWireJson.CreateOptions()));
+        using JsonDocument written = JsonDocument.Parse(JsonSerializer.Serialize(read, UIWireJson.CreateOptions()));
 
         Assert.Equal("Hour", written.RootElement.GetProperty("plan").GetProperty("period").GetString());
     }
@@ -140,7 +145,7 @@ public sealed class UIProductionDocumentTests
             }
             """;
 
-        UIProductionDraft? draft = JsonSerializer.Deserialize<UIProductionDraft>(json, WebWireJson.CreateOptions());
+        UIProductionDraft? draft = JsonSerializer.Deserialize<UIProductionDraft>(json, UIWireJson.CreateOptions());
         UICraft smelt = new("smelt");
         List<UIProductionEntry> catalogue = [new UIResource("ore"), new UIResource("plate"), smelt];
 
@@ -152,5 +157,62 @@ public sealed class UIProductionDocumentTests
 
         Assert.Equal(3, catalogue.Count);
         Assert.Equal(new UICraftAmount("ore", 2), Assert.Single(smelt.Ingredients));
+    }
+
+    [Fact]
+    public void ACraftClampsWorkersToAtLeastOneAndCarriesImageAndWorkersInMatchingLooks()
+    {
+        UICraft smelt = new("smelt")
+        {
+            Icon = "ms-bolt",
+            Image = "/img/smelter.png",
+            Workers = 0,
+            Ingredients = [new UICraftAmount("ore", 1)],
+            Products = [new UICraftAmount("plate", 1)],
+            Time = TimeSpan.FromSeconds(2)
+        };
+
+        Assert.Equal(1, smelt.Workers);
+
+        ObservedCatalogue observed = [smelt];
+        observed.Notified.Clear();
+        smelt.Workers = 4;
+        smelt.SetRecursiveValue("Workers", -2);
+
+        Assert.Equal(1, smelt.Workers);
+        Assert.True(smelt.TryGetRecursiveValue("Workers", out var readWorkers));
+        Assert.Equal(1, readWorkers);
+        Assert.Equal(["[\"smelt\"].Workers", "[\"smelt\"].Workers"], observed.Notified);
+
+        List<UIProductionEntry> catalogue = [new UIResource("ore"), new UIResource("plate"), new UICraft("smelt")
+        {
+            Icon = "ms-bolt",
+            Image = "/img/smelter.png",
+            Workers = 2,
+            Ingredients = [new UICraftAmount("ore", 1)],
+            Products = [new UICraftAmount("plate", 1)],
+            Time = TimeSpan.FromSeconds(2)
+        }];
+        UIProductionDraft copied = new(
+            [],
+            [new UICraftDraft("smelt-copy", "Copied smelter", icon: "ms-bolt", image: "/img/smelter.png", ingredients: [new UICraftAmount("ore", 1)], products: [new UICraftAmount("plate", 1)], time: TimeSpan.FromSeconds(2), workers: 2, created: true)]
+        );
+
+        Assert.True(copied.ApplyTo(catalogue, editStructure: true, UIProductionMode.Constructor));
+
+        UICraft added = Assert.IsType<UICraft>(catalogue[3]);
+        Assert.Equal("/img/smelter.png", added.Image);
+        Assert.Equal(2, added.Workers);
+
+        UICraftDraft clampedDraft = new("bad", workers: -4);
+        Assert.Equal(1, clampedDraft.Workers);
+    }
+
+    private sealed class ObservedCatalogue : RecursiveCollection<UIProductionEntry>
+    {
+        public List<string> Notified { get; } = [];
+
+        protected override void OnNotify(RecursiveChange change)
+            => Notified.Add(change.Path.ToString());
     }
 }

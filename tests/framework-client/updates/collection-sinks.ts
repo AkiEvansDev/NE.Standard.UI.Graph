@@ -1,6 +1,7 @@
 // `.ts` on the value import and `import type` on the rest: `node --test` runs this module and resolves files literally.
 import type { CollectionUpdateActionName, ServerCollectionChangeUIUpdate } from "../metadata/metadata-index";
 import { getCollectionUpdateAction } from "../metadata/metadata-index.ts";
+import { logWarn } from "../metadata/logger.ts";
 
 // A component naming a sink (`data-ui-collection-sink`) takes its bound collection as values, not rows (a chart's points, a canvas's
 // nodes): the sink gets every change the items machinery would turn into rows.
@@ -40,6 +41,21 @@ export type CollectionSinkRegistration = {
 
 export class CollectionSinkRegistry {
     private readonly handlers = new Map<string, CollectionSinkHandler>();
+    private readonly pendingHydration: { readonly kind: string; readonly change: CollectionChange }[] = [];
+    private hydrating = false;
+
+    public beginHydration(): void {
+        this.hydrating = true;
+    }
+
+    public endHydration(): void {
+        this.hydrating = false;
+
+        for (const pending of this.pendingHydration.splice(0)) {
+            if (!this.dispatch(pending.kind, pending.change))
+                logWarn("no collection sink is registered for the kind the component names.", { kind: pending.kind, update: pending.change });
+        }
+    }
 
     public register(registration: CollectionSinkRegistration): void {
         this.handlers.set(registration.kind, registration.handler);
@@ -54,8 +70,14 @@ export class CollectionSinkRegistry {
     public dispatch(kind: string, change: CollectionChange): boolean {
         const handler = this.handlers.get(kind);
 
-        if (handler === undefined)
+        if (handler === undefined) {
+            if (this.hydrating) {
+                this.pendingHydration.push({ kind, change });
+                return true;
+            }
+
             return false;
+        }
 
         handler(change);
 

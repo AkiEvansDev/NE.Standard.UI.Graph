@@ -1,13 +1,12 @@
 // A table's columns sized, hidden and ordered by the viewer: client-only state, laid over the authored order as a permutation.
 
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
-import { ColumnLimitsAttribute, ScrollXAlwaysClass, ScrollXAutoClass, SelectionAttribute, TableCaptionClass, TableCellHiddenAttribute, TableCellLastAttribute, TableClass, TableColumnAttribute, TableDraggingAttribute, TableDropAttribute, TableFixedAttribute, TableHeaderCellClass, TableHeaderCellPinnedClass, TableHiddenAttribute, TableHostClass, TableLastAttribute, TableReorderableClass, TableReorderingAttribute, TableResizerClass, TableRowClass, TableScrollbarAttribute, TableScrollClass as ScrollClass, TableSelectAllAttribute, writeAttribute } from "../addressing/dom-attributes.ts";
+import { ColumnLimitsAttribute, DragHandleStartClass, HasSurfaceColorAttribute, ScrollXAlwaysClass, ScrollXAutoClass, SelectionAttribute, SurfaceFilledClass, SurfaceTintedClass, TableCaptionClass, TableCellClass, TableCellHiddenAttribute, TableCellLastAttribute, TableCellPinnedClass, TableClass, TableColumnAttribute, TableDraggingAttribute, TableDropAttribute, TableFixedAttribute, TableHeaderCellClass, TableHeaderCellPinnedClass, TableHiddenAttribute, TableHostClass, TableLastAttribute, TableReorderableClass, TableReorderingAttribute, TableResizerClass, TableRowClass, TableScrollbarAttribute, TableScrollClass as ScrollClass, TableSelectAllAttribute, TableUnpinnedAttribute, TreeNodeWrapperClass, writeAttribute } from "../addressing/dom-attributes.ts";
 import { onTierChange } from "../rendering/responsive-tier.ts";
 import { OnceWarner } from "../metadata/logger.ts";
-import { listen } from "../runtime/cleanup-scope.ts";
+import { listen, registerRuntimeCleanup, withoutRuntimeCleanup } from "../runtime/cleanup-scope.ts";
 import { ClientStore } from "../state/client-store.ts";
 import { observeComponents } from "./dom-mutations.ts";
-import { observeSize } from "./element-size.ts";
 import { isInert } from "./interactive-state.ts";
 import { isPlainKey } from "./keyboard-shortcut.ts";
 import { announceMoved } from "./live-announcer.ts";
@@ -17,8 +16,8 @@ import { showPointerDragPicture } from "./drag-picture.ts";
 import { PointerDrag, swallowReleaseClick } from "./pointer-drag.ts";
 import { SwipeSlop } from "./swipe-follow.ts";
 import { trackInnerPointer } from "./surface-press-engine.ts";
-import { addsTableParts, captionHandle, changesHostRows, clearDropMarks, columnSizes, columnsInOrder, columnsOf, hiddenByAuthor, isArrangementOf, leadsWithGrip, middleOf, OrderVariablePrefix, pinTableColumns, placesOf, readSidewaysEmptyViewport, readStickyRowHeights, setStyleProperty, stampColumnIndices, writeSidewaysEmptyViewport, writeStickyRowHeights } from "./table-column-layout.ts";
-import type { Column, ColumnState } from "./table-column-layout.ts";
+import { addsTableParts, captionHandle, changesHostRows, clearDropMarks, columnSizes, columnsInOrder, columnsOf, countPinnedTableColumns, hiddenByAuthor, isArrangementOf, leadsWithGrip, middleOf, OrderVariablePrefix, placesOf, readSidewaysEmptyViewport, readStickyRowHeights, readTablePinLayout, removesTable, scrollOfTable, setStyleProperty, stampColumnIndices, writeSidewaysEmptyViewport, writeStickyRowHeights, writeTablePinLayout } from "./table-column-layout.ts";
+import type { Column, ColumnState, TablePinLayout } from "./table-column-layout.ts";
 
 export { hiddenByAuthor, leadsWithGrip };
 
@@ -104,12 +103,25 @@ export class TableColumnsEngine {
     private readonly columnStates = new WeakMap<Element, ColumnState>();
     private readonly stampedStates = new WeakMap<Element, string>();
     private readonly indexedStates = new WeakMap<Element, string>();
+    private readonly classKeys = new WeakMap<Element, string>();
+    private readonly resizes: ResizeObserver | null;
+    private readonly resizeTargets = new WeakMap<Element, { readonly kind: "table" | "scroll" | "host"; readonly table: HTMLElement; readonly scroll: HTMLElement | null }>();
+    private readonly tableResizeElements = new WeakMap<HTMLElement, readonly Element[]>();
+    private readonly observedTables = new Set<HTMLElement>();
     private readonly warner = new OnceWarner();
     private readonly drag: PointerDrag<ResizeContext>;
     private readonly reorder: PointerDrag<ReorderContext>;
 
     public constructor(options: TableColumnsEngineOptions = {}) {
         this.root = options.root ?? document;
+        this.resizes = typeof ResizeObserver === "function"
+            ? withoutRuntimeCleanup(() => new ResizeObserver(entries => this.handleResizeEntries(entries)))
+            : null;
+
+        if (this.resizes !== null)
+            registerRuntimeCleanup(() => this.disposeResizes());
+        else if (typeof window !== "undefined")
+            listen(window, "resize", () => this.handleWindowResizeFallback());
 
         this.drag = new PointerDrag<ResizeContext>({
             root: this.root,
@@ -160,27 +172,53 @@ export class TableColumnsEngine {
 
         this.restoreEach(this.root.querySelectorAll<HTMLElement>(`.${TableClass}`));
 
+        // Rows arriving or leaving can start or end vertical overflow without resizing a fixed-height table under overlay scrollbars.
+        // Registered before `addsTableParts` so overflow and sticky pin measurements share one clean layout pass ahead of `aria-colindex` writes.
+        observeComponents(this.root, `.${TableClass}`, { childList: true, attributeFilter: ["class", "hidden"], relevant: changesHostRows }, tables => {
+            this.markScrollbars(tables);
+        });
+
         // A table arriving is restored; rows arriving bring cells past the styled columns to write; a cell's content brings neither.
-        observeComponents(this.root, `.${TableClass}`, { childList: true, relevant: addsTableParts }, tables => {
+        observeComponents(this.root, `.${TableClass}`, {
+            childList: true,
+            addedOnly: true,
+            relevant: mutation => addsTableParts(mutation) || (this.observedTables.size > 0 && removesTable(mutation)),
+            removed: () => this.pruneDisconnectedTables()
+        }, tables => {
+            const restored: HTMLElement[] = [];
+            const pins: TablePinLayout[] = [];
+
             for (const table of tables) {
                 if (this.restored.has(table)) {
-                    this.stampUnstyledColumns(table, true);
-                    this.indexColumns(table, true);
-                    this.pin(table);
+                    restored.push(table);
+                    const pin = this.readPin(table);
+
+                    if (pin !== null)
+                        pins.push(pin);
                 }
+            }
+
+            for (const pin of pins)
+                writeTablePinLayout(pin);
+
+            for (const table of restored) {
+                this.stampUnstyledColumns(table, true);
+                this.indexColumns(table, true);
             }
 
             this.restoreEach(tables);
         });
 
-        // The sideways-scroll mode decides how a content column is written; only the table's own class says it, not a cell's.
-        observeComponents(this.root, `.${TableClass}`, { attributeFilter: ["class", SelectionAttribute], relevant: mutation => mutation.target instanceof Element && mutation.target.classList.contains(TableClass) }, tables => {
+        // The sideways-scroll mode decides how a content column is written; only layout-affecting classes on the table root trigger it
+        // (ignoring `.ui-table--pinned` self-writes from `writeTablePinLayout` and transient state classes).
+        observeComponents(this.root, `.${TableClass}`, { attributeFilter: ["class", SelectionAttribute], relevant: mutation => this.isRelevantTableAttribute(mutation) }, tables => {
             const changed: HTMLElement[] = [];
 
             for (const table of tables) {
                 if (!this.restored.has(table))
                     continue;
 
+                this.classKeys.set(table, tableLayoutClassKey(table));
                 changed.push(table);
                 this.layoutTracks(table);
 
@@ -188,57 +226,236 @@ export class TableColumnsEngine {
                     this.rememberBoot(table);
             }
 
-            for (const table of changed)
-                this.pin(table);
+            const pins: TablePinLayout[] = [];
+
+            for (const table of changed) {
+                const pin = this.readPin(table);
+
+                if (pin !== null)
+                    pins.push(pin);
+            }
+
+            for (const pin of pins)
+                writeTablePinLayout(pin);
 
             this.markScrollbars(changed);
         });
+    }
 
-        // Rows arriving or leaving can start or end vertical overflow without resizing a fixed-height table under overlay scrollbars.
-        observeComponents(this.root, `.${TableClass}`, { childList: true, attributeFilter: ["class", "hidden"], relevant: changesHostRows }, tables => {
-            this.markScrollbars(tables);
-        });
+    private disposeResizes(): void {
+        this.resizes?.disconnect();
+        this.observedTables.clear();
+    }
+
+    private isRelevantTableAttribute(mutation: MutationRecord): boolean {
+        if (!(mutation.target instanceof Element) || !mutation.target.classList.contains(TableClass))
+            return false;
+
+        if (mutation.attributeName !== "class")
+            return true;
+
+        if (!this.restored.has(mutation.target))
+            return false;
+
+        const nextKey = tableLayoutClassKey(mutation.target);
+
+        if (this.classKeys.get(mutation.target) === nextKey)
+            return false;
+
+        this.classKeys.set(mutation.target, nextKey);
+        return true;
+    }
+
+    private observeTableResizes(table: HTMLElement, scroll: HTMLElement | null, host: HTMLElement | null): void {
+        if (this.observedTables.has(table))
+            return;
+
+        this.observedTables.add(table);
+
+        const elements: Element[] = [table];
+
+        this.observeResizeTarget(table, { kind: "table", table, scroll });
+
+        if (scroll !== null) {
+            elements.push(scroll);
+            this.observeResizeTarget(scroll, { kind: "scroll", table, scroll });
+        }
+
+        if (host !== null) {
+            elements.push(host);
+            this.observeResizeTarget(host, { kind: "host", table, scroll });
+        }
+
+        this.tableResizeElements.set(table, elements);
+    }
+
+    private unobserveTable(table: HTMLElement): void {
+        this.observedTables.delete(table);
+
+        const elements = this.tableResizeElements.get(table);
+
+        if (elements !== undefined) {
+            this.tableResizeElements.delete(table);
+
+            for (const element of elements) {
+                this.resizeTargets.delete(element);
+                this.resizes?.unobserve(element);
+            }
+        }
+    }
+
+    private pruneDisconnectedTables(): void {
+        for (const table of [...this.observedTables]) {
+            if (!table.isConnected)
+                this.unobserveTable(table);
+        }
+    }
+
+    private observeResizeTarget(element: Element, info: { readonly kind: "table" | "scroll" | "host"; readonly table: HTMLElement; readonly scroll: HTMLElement | null }): void {
+        this.resizeTargets.set(element, info);
+        this.resizes?.observe(element);
+    }
+
+    private handleResizeEntries(entries: readonly ResizeObserverEntry[]): void {
+        const needPin = new Set<HTMLElement>();
+        const needSticky = new Set<HTMLElement>();
+        const needScrollbar = new Set<HTMLElement>();
+
+        for (const entry of entries) {
+            const target = entry.target;
+            const info = this.resizeTargets.get(target);
+
+            if (info === undefined) {
+                this.resizes?.unobserve(target);
+                continue;
+            }
+
+            if (!info.table.isConnected) {
+                this.unobserveTable(info.table);
+                continue;
+            }
+
+            if (!target.isConnected) {
+                this.resizeTargets.delete(target);
+                this.resizes?.unobserve(target);
+                continue;
+            }
+
+            if (info.kind === "table") {
+                needPin.add(info.table);
+            }
+            else if (info.kind === "scroll") {
+                if (info.scroll !== null)
+                    needSticky.add(info.scroll);
+
+                needScrollbar.add(info.table);
+            }
+            else {
+                needScrollbar.add(info.table);
+            }
+        }
+
+        this.applyBatchedResizeLayout(needPin, needSticky, needScrollbar);
+    }
+
+    private handleWindowResizeFallback(): void {
+        const needPin = new Set<HTMLElement>();
+        const needSticky = new Set<HTMLElement>();
+        const needScrollbar = new Set<HTMLElement>();
+
+        for (const table of [...this.observedTables]) {
+            if (!table.isConnected) {
+                this.observedTables.delete(table);
+                continue;
+            }
+
+            const scroll = scrollOfTable(table);
+
+            needPin.add(table);
+            needScrollbar.add(table);
+
+            if (scroll !== null)
+                needSticky.add(scroll);
+        }
+
+        this.applyBatchedResizeLayout(needPin, needSticky, needScrollbar);
+    }
+
+    /** Reads all geometry across resized tables first, then writes pin offsets, sticky heights and scrollbar marks without interleaved reflows. */
+    private applyBatchedResizeLayout(needPin: ReadonlySet<HTMLElement>, needSticky: ReadonlySet<HTMLElement>, needScrollbar: ReadonlySet<HTMLElement>): void {
+        const pins: TablePinLayout[] = [];
+
+        for (const table of needPin) {
+            const pin = this.readPin(table);
+
+            if (pin !== null)
+                pins.push(pin);
+        }
+
+        const stickies: { readonly scroll: HTMLElement; readonly heights: { readonly top: number; readonly bottom: number } }[] = [];
+
+        for (const scroll of needSticky)
+            stickies.push({ scroll, heights: readStickyRowHeights(scroll) });
+
+        const scrollbars: { readonly table: HTMLElement; readonly overflows: boolean | null; readonly emptyViewport: { readonly placeholder: HTMLElement; readonly width: number } | null }[] = [];
+
+        for (const table of needScrollbar) {
+            const scroll = scrollOfTable(table);
+
+            scrollbars.push({
+                table,
+                overflows: this.readsScrollbarOverflow(table),
+                emptyViewport: readSidewaysEmptyViewport(table, scroll)
+            });
+        }
+
+        for (const pin of pins)
+            writeTablePinLayout(pin);
+
+        for (const { scroll, heights } of stickies)
+            writeStickyRowHeights(scroll, heights);
+
+        for (const { table, overflows, emptyViewport } of scrollbars) {
+            this.writeScrollbarMark(table, overflows);
+            writeSidewaysEmptyViewport(emptyViewport);
+        }
     }
 
     private restoreEach(tables: Iterable<HTMLElement>): void {
         const added: HTMLElement[] = [];
 
         for (const table of tables) {
-            if (this.restored.has(table))
+            const firstRestore = !this.restored.has(table);
+
+            if (!firstRestore && this.observedTables.has(table))
                 continue;
 
-            this.restored.add(table);
-            added.push(table);
-            this.restore(table);
-            this.layoutTracks(table);
-
-            // A content or star track changes with the table's width, and the pinned columns after it move with it.
-            observeSize(table, () => this.pin(table));
-
             const scroll = table.querySelector<HTMLElement>(ScrollSelector);
-
-            // Read sticky heights, sideways empty viewport width and scrollbar overflow before mutating styles or attributes so ResizeObserver never forces a reflow.
-            if (scroll !== null) {
-                observeSize(scroll, () => {
-                    const heights = readStickyRowHeights(scroll);
-                    const overflows = this.readsScrollbarOverflow(table);
-                    const emptyViewport = readSidewaysEmptyViewport(table, scroll);
-
-                    writeStickyRowHeights(scroll, heights);
-                    this.writeScrollbarMark(table, overflows);
-                    writeSidewaysEmptyViewport(emptyViewport);
-                });
-            }
-
             const host = table.querySelector<HTMLElement>(HostSelector);
 
-            // A scrollbar coming changes the host's content box, whether rows arrived or the table was resized.
-            if (host !== null)
-                observeSize(host, () => this.markScrollbar(table));
+            if (firstRestore) {
+                this.restored.add(table);
+                this.classKeys.set(table, tableLayoutClassKey(table));
+                this.restore(table);
+                this.layoutTracks(table);
+                unfenceOuterRowWashes(table, scroll);
+            }
+
+            added.push(table);
+            this.observeTableResizes(table, scroll, host);
         }
 
-        for (const table of added)
-            this.pin(table);
+        const pins: TablePinLayout[] = [];
+
+        for (const table of added) {
+            const pin = this.readPin(table);
+
+            if (pin !== null)
+                pins.push(pin);
+        }
+
+        for (const pin of pins)
+            writeTablePinLayout(pin);
 
         this.markScrollbars(added);
     }
@@ -277,7 +494,7 @@ export class TableColumnsEngine {
             return;
 
         const overflows = list.map(table => this.readsScrollbarOverflow(table));
-        const emptyViewports = list.map(table => readSidewaysEmptyViewport(table, table.querySelector<HTMLElement>(ScrollSelector)));
+        const emptyViewports = list.map(table => readSidewaysEmptyViewport(table, scrollOfTable(table)));
 
         for (let i = 0; i < list.length; i++) {
             this.writeScrollbarMark(list[i], overflows[i]);
@@ -285,18 +502,19 @@ export class TableColumnsEngine {
         }
     }
 
-    /** Names on the root whether the table's vertical scroller overflows, so the stylesheet keeps the scrollbar's gutter clear of the cells. */
-    private markScrollbar(table: HTMLElement): void {
-        const overflows = this.readsScrollbarOverflow(table);
-        const emptyViewport = readSidewaysEmptyViewport(table, table.querySelector<HTMLElement>(ScrollSelector));
-
-        this.writeScrollbarMark(table, overflows);
-        writeSidewaysEmptyViewport(emptyViewport);
-    }
-
     private readsScrollbarOverflow(table: HTMLElement): boolean | null {
         const sideways = table.classList.contains(ScrollXAutoClass) || table.classList.contains(ScrollXAlwaysClass);
-        const scroller = table.querySelector<HTMLElement>(sideways ? ScrollSelector : HostSelector);
+        const scroll = scrollOfTable(table);
+        let scroller: HTMLElement | null = sideways ? scroll : null;
+
+        if (!sideways && scroll !== null) {
+            for (const child of scroll.children) {
+                if (child instanceof HTMLElement && child.classList.contains(TableHostClass)) {
+                    scroller = child;
+                    break;
+                }
+            }
+        }
 
         if (scroller === null)
             return null;
@@ -516,9 +734,20 @@ export class TableColumnsEngine {
         return columnsInOrder(this.placesOf(table, columns)).map(index => byIndex.get(index)?.key ?? "").filter(key => key.length > 0);
     }
 
+    /** Reads sticky pin layout when the table has pinned columns; returns null to fast-skip unpinned tables. */
+    private readPin(table: HTMLElement): TablePinLayout | null {
+        if (countPinnedTableColumns(table) === 0 && !table.hasAttribute(TableUnpinnedAttribute))
+            return null;
+
+        return readTablePinLayout(table);
+    }
+
     /** Writes where each pinned column after the first sticks: the laid-out widths before it, read after every change to them. */
     private pin(table: HTMLElement): void {
-        pinTableColumns(table);
+        const pin = this.readPin(table);
+
+        if (pin !== null)
+            writeTablePinLayout(pin);
     }
 
     private handleKeyDown(domEvent: Event): void {
@@ -864,6 +1093,47 @@ export class TableColumnsEngine {
 }
 
 /** Lifts a compact floating pill carrying the column's caption words (or the header cell when untitled) in 2nd-degree surface ink. */
+function tableLayoutClassKey(table: Element): string {
+    return `${table.classList.contains(ScrollXAutoClass) ? 1 : 0}${table.classList.contains(ScrollXAlwaysClass) ? 1 : 0}${table.classList.contains(TableReorderableClass) ? 1 : 0}${table.classList.contains(DragHandleStartClass) ? 1 : 0}`;
+}
+
+function isOpaqueTableSurface(element: Element): boolean {
+    return element.classList.contains(SurfaceFilledClass)
+        || element.classList.contains(SurfaceTintedClass)
+        || element.hasAttribute(HasSurfaceColorAttribute);
+}
+
+/**
+ * Lets an enclosing cell or tree node pass `--ui-row-wash` and `--ui-row-cursor-wash` through to a nested transparent table so a sticky
+ * sideways header paints the outer hovered/selected row wash without unfencing ordinary cells or `:has()` rules.
+ */
+function unfenceOuterRowWashes(table: HTMLElement, scroll: HTMLElement | null): void {
+    if (scroll !== null && isOpaqueTableSurface(scroll))
+        return;
+
+    if (table.parentElement?.classList.contains(TableCellPinnedClass) === true) {
+        setStyleProperty(table, "--ui-row-wash", "inherit");
+        setStyleProperty(table, "--ui-row-cursor-wash", "inherit");
+    }
+
+    for (let current = table.parentElement; current !== null; current = current.parentElement) {
+        if (isOpaqueTableSurface(current) || current.classList.contains(ScrollClass))
+            return;
+
+        if (current.hasAttribute("aria-colspan") && !current.hasAttribute(TableColumnAttribute))
+            return;
+
+        const isUnpinnedCell = current.classList.contains(TableCellClass) && !current.classList.contains(TableCellPinnedClass);
+        const isPinnedCellChild = current.parentElement?.classList.contains(TableCellPinnedClass) === true;
+        const isTreeNodeSlot = current.classList.contains(TreeNodeWrapperClass);
+
+        if (isUnpinnedCell || isPinnedCellChild || isTreeNodeSlot) {
+            setStyleProperty(current, "--ui-row-wash", "inherit");
+            setStyleProperty(current, "--ui-row-cursor-wash", "inherit");
+        }
+    }
+}
+
 function showColumnPicture(cell: HTMLElement, clientX: number, clientY: number, touch: boolean): { move(x: number, y: number): void; finish(): void } | null {
     const caption = cell.querySelector<HTMLElement>(`.${TableCaptionClass}`);
     const source = caption !== null && (caption.textContent?.trim().length ?? 0) > 0 ? caption : cell;

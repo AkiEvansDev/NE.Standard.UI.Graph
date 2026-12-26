@@ -33,7 +33,7 @@ import { hostOf, KeyboardRowsRootSelector, rowBox, rowKey, SelectionRootSelector
 import { SwipeSlop } from "./swipe-follow.ts";
 import { stripHostOf } from "./tab-rows.ts";
 import { readColumnLayout } from "./table-column-layout.ts";
-import { readHostScroll, scrollHostTo, viewportTop } from "../addressing/items-viewport.ts";
+import { minHostScrollTop, readHostScroll, scrollHostTo, viewportTop } from "../addressing/items-viewport.ts";
 
 const RowSelector = `.${ItemsViewItemClass}, .${TableRowClass}`;
 // Written on the marked row's box: how far out from its edge the drop line's middle stands (ui-items-view.less).
@@ -411,11 +411,12 @@ export class ItemsReorderEngine {
         if (scroll.height <= 0 || scroll.contentHeight <= scroll.height)
             return;
 
+        const minTop = minHostScrollTop(host);
         const topEdge = viewportTop(host);
         const bottomEdge = topEdge + scroll.height;
 
-        if (clientY < topEdge + AutoScrollBand && scroll.top > 0) {
-            scrollHostTo(host, Math.max(0, scroll.top - AutoScrollStep));
+        if (clientY < topEdge + AutoScrollBand && scroll.top > minTop) {
+            scrollHostTo(host, Math.max(minTop, scroll.top - AutoScrollStep));
             this.dropView();
         }
         else if (clientY > bottomEdge - AutoScrollBand && scroll.top + scroll.height < scroll.contentHeight) {

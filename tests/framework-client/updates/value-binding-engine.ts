@@ -135,11 +135,7 @@ export class ValueBindingEngine {
             this.typed.add(target);
         }
 
-        // A field with no form is left to `change`, which says once that it can never be submitted, not at every keystroke.
-        if (this.bufferedElements.has(target) || this.formIdOf(target) === null)
-            return;
-
-        if (resolveWritableBinding(target, this.options.metadata)?.buffered === true)
+        if (!this.bufferedElements.has(target) && resolveWritableBinding(target, this.options.metadata)?.buffered === true)
             this.bufferValue(target);
     }
 
@@ -364,8 +360,14 @@ export class ValueBindingEngine {
 
         const typed = this.options.valueReaders.readBound(element);
 
-        if (typed === pressed.text || typeof typed !== "string")
-            return this.isHeld(element);
+        if (typed === pressed.text || typeof typed !== "string") {
+            const held = this.isHeld(element);
+
+            if (!held && (typeof value === "string" || value === null || value === undefined))
+                this.pressedText.set(element, { text: value ?? "", press: pressed.press });
+
+            return held;
+        }
 
         if (typed.startsWith(pressed.text) && (typeof value === "string" || value === null || value === undefined)) {
             const pushed = value ?? "";
@@ -379,6 +381,19 @@ export class ValueBindingEngine {
         this.commitTyped(element);
 
         return true;
+    }
+
+    /** Refreshes a pressed submit's baseline words after a server push writes into an unedited caret field. */
+    public notePushed(element: Element): void {
+        const pressed = this.pressedText.get(element);
+
+        if (pressed === undefined || !isCaretField(element))
+            return;
+
+        const current = this.options.valueReaders.readBound(element);
+
+        if (typeof current === "string")
+            this.pressedText.set(element, { text: current, press: pressed.press });
     }
 
     /** Sends the reader's words as a change sends them, past the commit gate, which may hold them as committed already. */
@@ -469,18 +484,17 @@ export class ValueBindingEngine {
         await this.syncValueAsync(target, writable.bindingId);
     }
 
-    /** Holds an `OnSubmit` value back until its form is submitted; a field with no form id could never be submitted. */
+    /** Holds an `OnSubmit` value back until its form or its own self-submitting save event submits it. */
     private bufferValue(element: Element): boolean {
-        if (this.formIdOf(element) === null) {
-            logWarn("value binding engine: an OnSubmit value has no form to be submitted with.", { element: element.tagName });
-            return false;
-        }
-
         if (!this.bufferedElements.has(element))
             this.pruneDetached();
 
         this.bufferedElements.add(element);
         return true;
+    }
+
+    private ownsElement(component: Element, element: Element): boolean {
+        return (this.options.dom.resolveNearestComponent(element, () => true)?.element ?? element.closest(ComponentSelector)) === component;
     }
 
     private formIdOf(element: Element): string | null {
@@ -566,6 +580,44 @@ export class ValueBindingEngine {
         };
     }
 
+    /** A self-submitting component without `FormId` as it stands at its save's press. */
+    public pressComponent(component: Element): PressedForm {
+        const values = new Map<Element, unknown>();
+        const press = {};
+        const fields: Element[] = [];
+
+        for (const element of this.bufferedElements) {
+            if (element.isConnected && this.formIdOf(element) === null && this.ownsElement(component, element) && !this.conflicted.has(element))
+                values.set(element, this.options.valueReaders.readBound(element));
+        }
+
+        const candidates = isCaretField(component) ? [component] : [...component.querySelectorAll("input, textarea")];
+
+        for (const field of candidates) {
+            if (!isCaretField(field) || this.pressedText.get(field)?.press === press || this.formIdOf(field) !== null || !this.ownsElement(component, field))
+                continue;
+
+            const text = field.hasAttribute(ValueBindingAttribute) || resolveWritableBinding(field, this.options.metadata) !== null
+                ? this.options.valueReaders.readBound(field)
+                : null;
+
+            if (typeof text === "string") {
+                this.pressedText.set(field, { text, press });
+                fields.push(field);
+            }
+        }
+
+        return {
+            values,
+            close: () => {
+                for (const field of fields) {
+                    if (this.pressedText.get(field)?.press === press)
+                        this.pressedText.delete(field);
+                }
+            }
+        };
+    }
+
     /** Groups synchronous value commits (debounced flushes and buffered form fields) into one `ProcessChangeSet` message. */
     public batch<T>(work: () => T): T {
         return typeof this.options.dispatcher.batch === "function" ? this.options.dispatcher.batch(work) : work();
@@ -579,13 +631,28 @@ export class ValueBindingEngine {
         readonly components: readonly Element[];
         readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
     } {
-        const flushed = this.flushFormBufferedValues(formId, pressed, readsNow);
+        return this.queueScopedSubmit(element => this.formIdOf(element) === formId, pressed, readsNow);
+    }
+
+    /** Queues every buffered value of a self-submitting `component` without `FormId` ahead of its save command. */
+    public queueComponentSubmit(component: Element, pressed?: FormValues): {
+        readonly components: readonly Element[];
+        readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
+    } {
+        return this.queueScopedSubmit(element => this.formIdOf(element) === null && this.ownsElement(component, element), pressed);
+    }
+
+    private queueScopedSubmit(matches: (element: Element) => boolean, pressed?: FormValues, readsNow?: (element: Element) => boolean): {
+        readonly components: readonly Element[];
+        readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
+    } {
+        const flushed = this.flushBufferedValues(matches, pressed, readsNow);
 
         for (const sync of flushed.pending)
             sync.catch(error => this.fail(error));
 
         for (const element of this.unanswered.keys()) {
-            if (!element.isConnected || this.formIdOf(element) !== formId)
+            if (!element.isConnected || !matches(element))
                 continue;
 
             const resolved = this.options.dom.resolveNearestComponent(element, () => true);
@@ -602,17 +669,7 @@ export class ValueBindingEngine {
         return { components: flushed.components, addresses: flushed.addresses };
     }
 
-    /**
-     * Writes back every buffered value of this form in one pass, before the submit command runs. Given the values read at the press,
-     * those go rather than the fields' own, but for the ones `readsNow` names — a picker's, whose upload the submit waited for.
-     */
-    public async submitFormAsync(formId: string, pressed?: FormValues, readsNow?: (element: Element) => boolean): Promise<void> {
-        const { pending } = this.flushFormBufferedValues(formId, pressed, readsNow);
-
-        await Promise.all(pending);
-    }
-
-    private flushFormBufferedValues(formId: string, pressed?: FormValues, readsNow?: (element: Element) => boolean): {
+    private flushBufferedValues(matches: (element: Element) => boolean, pressed?: FormValues, readsNow?: (element: Element) => boolean): {
         readonly pending: readonly Promise<void>[];
         readonly components: Element[];
         readonly addresses: { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
@@ -626,7 +683,7 @@ export class ValueBindingEngine {
 
             for (const element of [...this.bufferedElements]) {
                 // Held over another writer's value, it goes only with the reader's next edit of it; the submit is refused (`conflictedField`).
-                if (this.formIdOf(element) !== formId || this.conflicted.has(element))
+                if (!matches(element) || this.conflicted.has(element))
                     continue;
 
                 const current = pressed === undefined || readsNow?.(element) === true;
@@ -760,6 +817,16 @@ export class ValueBindingEngine {
         for (const [element, component] of this.conflicted) {
             if (element.isConnected && this.formIdOf(element) === formId)
                 return component;
+        }
+
+        return null;
+    }
+
+    /** The self-submitting component without `FormId` held over another writer's value, which refuses its save; null where none is. */
+    public conflictedInComponent(component: Element): Element | null {
+        for (const [element, marked] of this.conflicted) {
+            if (element.isConnected && this.formIdOf(element) === null && this.ownsElement(component, element))
+                return marked;
         }
 
         return null;

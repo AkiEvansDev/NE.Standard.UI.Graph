@@ -4,7 +4,7 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import { isAtEnd, isEndAnchored } from "../interactions/scroll-anchor-engine.ts";
 import { giveRowCursor, planRowRemoval, restoreWaitingCursor, rowCursorRoot, takeRowCursor } from "../interactions/row-cursor.ts";
-import { ComponentKeyAttribute, GroupHeaderAttribute } from "../addressing/dom-attributes.ts";
+import { ComponentKeyAttribute, ComponentSelector, GroupHeaderAttribute, TableClass, TableHiddenAttribute } from "../addressing/dom-attributes.ts";
 import { findOwningComponentAddress } from "../addressing/dom-registry.ts";
 import type { DomRegistry } from "../addressing/dom-registry.ts";
 import type { MetadataIndex } from "../metadata/metadata-index.ts";
@@ -16,7 +16,7 @@ import { ensureEmptyState, findEmptyPlaceholder, getRealItemElements, toNodes } 
 import { drawGroupHeader, markGroupEdges, markGroupHeader } from "./items-group-runs.ts";
 import { DefaultItemSize, resolveHostMode } from "../addressing/items-host-mode.ts";
 import { renderItemRow } from "./items-row-renderer.ts";
-import { BottomSpacer, TopSpacer, bumpItemsVersion, dropMeasured, ensureColumnPrefix, ensureSpacer, firstColumnLine, focusSpacer, groupOf, holdsFocus, holdTopLine, holdTopLineColumn, isColumn, isWrap, keepVirtualCursorShown, lastColumnLine, lineIndexOf, measureVirtualRows, pitchOfVirtualRow, projectVirtualHost, readGap, readPixels, refusesChoice, setElement, sum, tilesAcross, wrapLines } from "./items-spacers.ts";
+import { BottomSpacer, TopSpacer, addMeasured, bumpItemsVersion, dropMeasured, ensureColumnPrefix, ensureSpacer, firstColumnLine, focusSpacer, groupOf, holdsFocus, holdTopLine, holdTopLineColumn, isColumn, isWrap, keepVirtualCursorShown, lastColumnLine, lineIndexOf, measureVirtualRows, pitchOfVirtualRow, projectVirtualHost, readGap, readPixels, refusesChoice, setElement, sum, tilesAcross, wrapLines } from "./items-spacers.ts";
 import type { VirtualEntry, VirtualHostState } from "./items-spacers.ts";
 import { stampRowIndices } from "./table-row-indices.ts";
 import type { ItemsTemplateRegistry } from "./items-template-registry.ts";
@@ -24,6 +24,7 @@ import { wearsSameItemTemplates, writeItemValuePath } from "./items-template-ren
 import type { ItemsTemplateRenderer } from "./items-template-renderer.ts";
 import { hostsOfScrollTarget, itemBox, readHostScroll, resolveScroller, scrollHostTo } from "../addressing/items-viewport.ts";
 import { logWarn } from "../metadata/logger.ts";
+import { onTierChange } from "../rendering/responsive-tier.ts";
 import { listen, registerRuntimeCleanup } from "../runtime/cleanup-scope.ts";
 
 // How many rows beyond the visible ones are kept drawn on each side, so a short scroll has nothing to do.
@@ -54,8 +55,15 @@ export class ItemsVirtualizationEngine {
 
     // A host that changed size without a scroll — a flyout opened over it, a window widened past another tile a line — shows other rows.
     private readonly resizes = typeof ResizeObserver === "function" ? new ResizeObserver(entries => this.handleResize(entries)) : null;
+    private readonly tableTracks = typeof MutationObserver === "function" ? new MutationObserver(records => this.handleTableTrackMutations(records)) : null;
     private readonly observedHosts = new WeakSet<Element>();
-    private readonly rowHosts = new WeakMap<Element, Element>();
+    private readonly hostTables = new WeakMap<Element, HTMLElement>();
+    private readonly tableHosts = new WeakMap<HTMLElement, Set<Element>>();
+    private readonly rowBoxes = new WeakMap<Element, Element>();
+    private readonly observedRows = new WeakMap<Element, { readonly host: Element; readonly row: Element }>();
+    private trackedTableCount = 0;
+    private readonly stopTierChange: () => void;
+    private readonly stopFontsListener: (() => void) | null;
 
     // Rows kept as drawn through a change of their item for the focus they hold, drawn anew from it once the focus has left them.
     private readonly keptAsDrawn = new WeakSet<Element>();
@@ -71,6 +79,21 @@ export class ItemsVirtualizationEngine {
         if (typeof window !== "undefined")
             listen(window, "resize", () => this.handleWindowResize());
 
+        this.stopTierChange = onTierChange(() => this.invalidateAllHeldHeights());
+
+        const ownerDoc = "fonts" in this.root ? this.root : this.root.ownerDocument ?? (typeof document !== "undefined" ? document : null);
+        const fonts = (ownerDoc as { fonts?: EventTarget } | null)?.fonts;
+
+        if (fonts !== null && fonts !== undefined && typeof fonts.addEventListener === "function") {
+            const onFontsLoaded = (): void => this.invalidateAllHeldHeights();
+
+            fonts.addEventListener("loadingdone", onFontsLoaded);
+            this.stopFontsListener = () => fonts.removeEventListener?.("loadingdone", onFontsLoaded);
+        }
+        else {
+            this.stopFontsListener = null;
+        }
+
         registerRuntimeCleanup(() => this.dispose());
     }
 
@@ -80,6 +103,9 @@ export class ItemsVirtualizationEngine {
 
         this.disposed = true;
         this.resizes?.disconnect();
+        this.tableTracks?.disconnect();
+        this.stopTierChange();
+        this.stopFontsListener?.();
 
         for (const host of this.held) {
             const state = this.states.get(host);
@@ -136,27 +162,124 @@ export class ItemsVirtualizationEngine {
         if (!this.observedHosts.has(host)) {
             this.observedHosts.add(host);
             this.resizes?.observe(host);
+
+            const table = owningTableOf(host);
+
+            if (table !== null) {
+                this.hostTables.set(host, table);
+                let hosts = this.tableHosts.get(table);
+
+                if (hosts === undefined) {
+                    hosts = new Set();
+                    this.tableHosts.set(table, hosts);
+                    this.trackedTableCount++;
+                    this.tableTracks?.observe(table, { attributes: true, attributeFilter: ["style", TableHiddenAttribute] });
+                }
+
+                hosts.add(host);
+            }
+
+            const state = this.states.get(host);
+
+            if (state !== undefined) {
+                for (const entry of state.mounted)
+                    this.observeRow(host, entry.element);
+
+                for (const header of state.headers.values())
+                    this.observeRow(host, header.element);
+            }
         }
     }
 
     private unobserveHost(host: Element): void {
-        if (this.observedHosts.delete(host))
+        const wasObserved = this.observedHosts.delete(host);
+
+        if (wasObserved) {
             this.resizes?.unobserve(host);
+
+            const table = this.hostTables.get(host);
+
+            if (table !== undefined) {
+                this.hostTables.delete(host);
+
+                const hosts = this.tableHosts.get(table);
+
+                if (hosts !== undefined) {
+                    hosts.delete(host);
+
+                    if (hosts.size === 0) {
+                        this.tableHosts.delete(table);
+
+                        if (--this.trackedTableCount <= 0) {
+                            this.trackedTableCount = 0;
+                            this.tableTracks?.disconnect();
+                        }
+                    }
+                }
+            }
+        }
+
+        const state = this.states.get(host);
+
+        if (state !== undefined) {
+            if (state.scheduled !== 0) {
+                window.clearTimeout(state.scheduled);
+                state.scheduled = 0;
+            }
+
+            for (const entry of state.mounted)
+                this.unobserveRow(entry.element);
+
+            for (const header of state.headers.values())
+                this.unobserveRow(header.element);
+        }
     }
 
     private observeRow(host: Element, element: Element | null): void {
-        if (element === null || this.rowHosts.get(element) === host)
+        if (element === null)
             return;
 
-        this.rowHosts.set(element, host);
-        this.resizes?.observe(element);
+        const box = isWrap(host) && !element.hasAttribute(GroupHeaderAttribute) && element.firstElementChild !== null
+            ? element.firstElementChild
+            : element;
+        const previousBox = this.rowBoxes.get(element);
+
+        if (previousBox === box && this.observedRows.get(box)?.host === host)
+            return;
+
+        if (previousBox !== undefined && previousBox !== box) {
+            this.observedRows.delete(previousBox);
+            this.resizes?.unobserve(previousBox);
+        }
+
+        this.rowBoxes.set(element, box);
+        this.observedRows.set(box, { host, row: element });
+        this.resizes?.observe(box);
     }
 
     private unobserveRow(element: Element | null): void {
-        if (element === null || !this.rowHosts.delete(element))
+        if (element === null)
             return;
 
-        this.resizes?.unobserve(element);
+        const box = this.rowBoxes.get(element);
+
+        if (box !== undefined) {
+            this.rowBoxes.delete(element);
+            this.observedRows.delete(box);
+            this.resizes?.unobserve(box);
+            return;
+        }
+
+        const observed = this.observedRows.get(element);
+
+        if (observed !== undefined) {
+            this.observedRows.delete(element);
+
+            if (this.rowBoxes.get(observed.row) === element)
+                this.rowBoxes.delete(observed.row);
+
+            this.resizes?.unobserve(element);
+        }
     }
 
     /** The row drawn for the item of `key`, or null while it is not drawn. */
@@ -289,6 +412,8 @@ export class ItemsVirtualizationEngine {
 
         if (state === null)
             return;
+
+        this.invalidateHostTracksIfChanged(host, state);
 
         const atEnd = isEndAnchored(host) && isAtEnd(host);
         const shown = state.projected;
@@ -602,22 +727,35 @@ export class ItemsVirtualizationEngine {
             return false;
 
         entry.item = writeItemValuePath(entry.item, path, value);
-        state.prefixValid = false;
         bumpItemsVersion(host, state);
 
         // A whole new item is a new row; a property written into the old one already reached the drawn row through its own patch.
         if (path.length === 0) {
+            state.prefixValid = false;
             entry.element = this.renewRow(host, entry.element);
 
             if (entry.element === null) {
                 state.mounted.delete(entry);
-                dropMeasured(state.itemHeights, entry.height);
-                entry.height = null;
-                state.itemEstimate = state.itemHeights.count > 0 ? state.itemHeights.sum / state.itemHeights.count : DefaultItemSize;
+                this.forgetEntryHeight(state, entry);
             }
+        }
+        else if (entry.element === null) {
+            if (entry.height !== null)
+                this.forgetEntryHeight(state, entry);
+        }
+        else if (entry.height !== null) {
+            entry.dirtyHeight = true;
         }
 
         return true;
+    }
+
+    private forgetEntryHeight(state: VirtualHostState, entry: VirtualEntry): void {
+        dropMeasured(state.itemHeights, entry.height);
+        entry.height = null;
+        entry.dirtyHeight = false;
+        state.itemEstimate = state.itemHeights.count > 0 ? state.itemHeights.sum / state.itemHeights.count : DefaultItemSize;
+        state.prefixValid = false;
     }
 
     // ---- the document
@@ -663,26 +801,34 @@ export class ItemsVirtualizationEngine {
 
         for (const entry of entries) {
             const target = entry.target;
-            const rowHost = this.rowHosts.get(target);
+            const observed = this.observedRows.get(target);
 
-            if (rowHost !== undefined) {
-                if (!target.isConnected || !rowHost.isConnected || resolveHostMode(rowHost) !== "virtualized") {
+            if (observed !== undefined) {
+                if (!target.isConnected || !observed.row.isConnected || !observed.host.isConnected || resolveHostMode(observed.host) !== "virtualized") {
                     this.unobserveRow(target);
                     continue;
                 }
 
-                const state = this.states.get(rowHost);
+                const state = this.states.get(observed.host);
 
-                if (state !== undefined && this.rowSizeChanged(rowHost, state, target))
-                    hosts.add(rowHost);
+                if (state !== undefined && this.rowSizeChanged(observed.host, state, observed.row))
+                    hosts.add(observed.host);
 
                 continue;
             }
 
-            if (target.isConnected && resolveHostMode(target) === "virtualized")
+            if (target.isConnected && resolveHostMode(target) === "virtualized") {
+                const state = this.states.get(target);
+
+                if (state !== undefined)
+                    this.invalidateHostWidthIfChanged(target, state);
+
                 hosts.add(target);
-            else
+            }
+            else {
+                this.held.delete(target);
                 this.unobserveHost(target);
+            }
         }
 
         // The next frame, not here: rows drawn inside the observer's callback grow a host it watches, which the browser reports as a loop.
@@ -696,6 +842,106 @@ export class ItemsVirtualizationEngine {
         }
     }
 
+    private clearCachedHeights(state: VirtualHostState): void {
+        for (const entry of state.entries) {
+            entry.height = null;
+            entry.dirtyHeight = false;
+        }
+
+        for (const header of state.headers.values()) {
+            header.height = null;
+            header.dirtyHeight = false;
+        }
+
+        state.itemHeights.sum = 0;
+        state.itemHeights.count = 0;
+        state.headerHeights.sum = 0;
+        state.headerHeights.count = 0;
+        state.itemEstimate = DefaultItemSize;
+        state.headerEstimate = DefaultItemSize;
+        state.tileWidth = null;
+        state.prefixValid = false;
+    }
+
+    private invalidateAllHeldHeights(): void {
+        if (this.disposed)
+            return;
+
+        this.letGoOffPage();
+
+        for (const host of this.held) {
+            if (!host.isConnected || resolveHostMode(host) !== "virtualized")
+                continue;
+
+            const state = this.states.get(host);
+
+            if (state !== undefined) {
+                this.clearCachedHeights(state);
+                this.relayout(host);
+            }
+        }
+    }
+
+    private invalidateHostTracksIfChanged(host: Element, state: VirtualHostState): boolean {
+        const signature = readTableTrackSignature(owningTableOf(host));
+        const previous = state.measuredTracks;
+
+        state.measuredTracks = signature;
+
+        if (previous !== undefined && previous !== signature) {
+            this.clearCachedHeights(state);
+            return true;
+        }
+
+        return false;
+    }
+
+    private handleTableTrackMutations(records: readonly MutationRecord[]): void {
+        if (this.disposed)
+            return;
+
+        const seenTables = new Set<HTMLElement>();
+
+        for (const record of records) {
+            if (!(record.target instanceof HTMLElement) || seenTables.has(record.target))
+                continue;
+
+            seenTables.add(record.target);
+
+            const hosts = this.tableHosts.get(record.target);
+
+            if (hosts === undefined)
+                continue;
+
+            for (const host of [...hosts]) {
+                if (!host.isConnected || resolveHostMode(host) !== "virtualized") {
+                    this.held.delete(host);
+                    this.unobserveHost(host);
+                    continue;
+                }
+
+                const state = this.states.get(host);
+
+                if (state !== undefined && this.invalidateHostTracksIfChanged(host, state))
+                    this.relayout(host);
+            }
+        }
+    }
+
+    private invalidateHostWidthIfChanged(host: Element, state: VirtualHostState): void {
+        const width = itemBox(host).width;
+
+        if (width <= 0)
+            return;
+
+        const previousWidth = state.measuredWidth ?? 0;
+
+        if (previousWidth > 0 && Math.abs(width - previousWidth) > 1e-6)
+            this.clearCachedHeights(state);
+
+        state.measuredWidth = width;
+    }
+
     private rowSizeChanged(host: Element, state: VirtualHostState, element: Element): boolean {
         const box = itemBox(element);
 
@@ -704,8 +950,21 @@ export class ItemsVirtualizationEngine {
 
         if (element.hasAttribute(GroupHeaderAttribute)) {
             for (const header of state.headers.values()) {
-                if (header.element === element)
-                    return header.height === null || Math.abs(box.height - header.height) > 1e-6;
+                if (header.element === element) {
+                    if (header.height === null)
+                        return true;
+
+                    if (Math.abs(box.height - header.height) > 1e-6) {
+                        addMeasured(state.headerHeights, header.height, box.height);
+                        header.height = box.height;
+                        header.dirtyHeight = false;
+                        state.headerEstimate = state.headerHeights.count > 0 ? state.headerHeights.sum / state.headerHeights.count : DefaultItemSize;
+                        state.prefixValid = false;
+                        return true;
+                    }
+
+                    return false;
+                }
             }
 
             return true;
@@ -714,10 +973,25 @@ export class ItemsVirtualizationEngine {
         const key = element.getAttribute(ComponentKeyAttribute);
         const entry = key === null ? undefined : state.byKey.get(key);
 
-        if (entry === undefined || entry.height === null || Math.abs(box.height - entry.height) > 1e-6)
+        if (entry === undefined || entry.height === null)
             return true;
 
-        return isWrap(host) && (state.tileWidth === null || Math.abs(box.width - state.tileWidth) > 1e-6);
+        if (Math.abs(box.height - entry.height) > 1e-6) {
+            addMeasured(state.itemHeights, entry.height, box.height);
+            entry.height = box.height;
+            entry.dirtyHeight = false;
+            state.itemEstimate = state.itemHeights.count > 0 ? state.itemHeights.sum / state.itemHeights.count : DefaultItemSize;
+            state.prefixValid = false;
+            return true;
+        }
+
+        if (isWrap(host) && (state.tileWidth === null || Math.abs(box.width - state.tileWidth) > 1e-6)) {
+            state.tileWidth = null;
+            state.prefixValid = false;
+            return true;
+        }
+
+        return false;
     }
 
     private relayout(host: Element): void {
@@ -812,7 +1086,7 @@ export class ItemsVirtualizationEngine {
         // The row holding the focus stays drawn out of range, where it belongs between two spacers: dropped, a grid's open editor and
         // its draft would go with it. Let go at the first pass after the focus left it.
         const focused = document.activeElement;
-        let held: { readonly element: Element; readonly line: number } | null = null;
+        let held: { readonly element: Element; readonly line: number; readonly rowIndex: number } | null = null;
 
         for (let i = first; i < last; i++) {
             const row = rows[i];
@@ -826,6 +1100,10 @@ export class ItemsVirtualizationEngine {
                 this.keptAsDrawn.delete(element);
                 this.dropRow(host, element);
                 setElement(state, row, null);
+
+                if (!row.header)
+                    this.forgetEntryHeight(state, row.entry);
+
                 element = null;
                 changed = true;
             }
@@ -853,6 +1131,12 @@ export class ItemsVirtualizationEngine {
                 restoreWaitingCursor(host, rendered);
 
             setElement(state, row, rendered);
+
+            const mountedSlot = row.header ? state.headers.get(groupOf(row.entry)) : row.entry;
+
+            if (mountedSlot !== undefined && mountedSlot.height !== null)
+                mountedSlot.dirtyHeight = true;
+
             this.observeRow(host, rendered);
             drawn.push(rendered);
 
@@ -877,24 +1161,26 @@ export class ItemsVirtualizationEngine {
                 continue;
 
             const holdsFocused = focused !== null && element.contains(focused);
-
-            if (!holdsFocused && this.keptAsDrawn.has(element))
-                this.keptAsDrawn.delete(element);
-
             const rowIndex = entry.projectedIndex;
 
             if (rowIndex >= 0 && holdsFocused && rows[rowIndex]?.entry === entry) {
-                held = { element, line: lines === null ? rowIndex : lineIndexOf(lines.starts, rowIndex) };
+                held = { element, line: lines === null ? rowIndex : lineIndexOf(lines.starts, rowIndex), rowIndex };
                 kept.add(element);
                 this.observeRow(host, element);
                 placed.push([element, headersBefore === null ? rowIndex : rowIndex - headersBefore[rowIndex]]);
                 continue;
             }
 
+            const retiredDirty = this.keptAsDrawn.delete(element) || entry.dirtyHeight === true;
+
             // A row scrolled away keeps the keyboard's cursor waiting for it, as a row drawn anew does.
             this.dropRow(host, element);
             entry.element = null;
             state.mounted.delete(entry);
+
+            if (retiredDirty)
+                this.forgetEntryHeight(state, entry);
+
             changed = true;
         }
 
@@ -957,18 +1243,23 @@ export class ItemsVirtualizationEngine {
         state.firstLine = firstLine;
         state.lastLine = lastLine;
 
-        // Measured after every write of the pass, so the pass forces one layout, not one per row.
-        measureVirtualRows(state, rows, first, last);
+        // Measured after every write of the first pass for newly unmeasured slots alone; a remeasured spacer pass skips re-reading boxes.
+        if (!remeasured) {
+            measureVirtualRows(state, rows, first, last, lines !== null);
 
-        // A line holds as many tiles as fit it, known once one is drawn: a pass that learned another count or row height lays the spacers out again.
-        if (lines !== null) {
-            state.across = tilesAcross(host, style, state.tileWidth) ?? state.across;
+            if (held !== null && (held.rowIndex < first || held.rowIndex >= last))
+                measureVirtualRows(state, rows, held.rowIndex, held.rowIndex + 1, lines !== null);
 
-            if (state.across !== across || (!remeasured && !state.prefixValid))
+            // A line holds as many tiles as fit it, known once one is drawn: a pass that learned another count or row height lays the spacers out again.
+            if (lines !== null) {
+                state.across = tilesAcross(host, style, state.tileWidth) ?? state.across;
+
+                if (state.across !== across || !state.prefixValid)
+                    this.layout(host, state, true);
+            }
+            else if (column && !state.prefixValid) {
                 this.layout(host, state, true);
-        }
-        else if (column && !remeasured && !state.prefixValid) {
-            this.layout(host, state, true);
+            }
         }
     }
 
@@ -1051,6 +1342,8 @@ export class ItemsVirtualizationEngine {
             lastLine: -1,
             across: 1,
             tileWidth: null,
+            measuredWidth: itemBox(host).width,
+            measuredTracks: readTableTrackSignature(owningTableOf(host)),
             scheduled: 0,
             first: -1,
             last: -1,
@@ -1067,4 +1360,17 @@ export class ItemsVirtualizationEngine {
 
         return state;
     }
+}
+
+function owningTableOf(host: Element): HTMLElement | null {
+    const table = host.closest(`.${TableClass}`);
+
+    return table instanceof HTMLElement && host.closest(ComponentSelector) === table ? table : null;
+}
+
+function readTableTrackSignature(table: HTMLElement | null): string {
+    if (table === null)
+        return "";
+
+    return `${table.style.getPropertyValue("--ui-table-sized-columns")}|${table.style.getPropertyValue("--ui-table-columns")}|${table.getAttribute(TableHiddenAttribute) ?? ""}`;
 }

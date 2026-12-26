@@ -34,12 +34,22 @@ public sealed partial class NodesParametersComponentTests
     }
 
     [Fact]
-    public async Task AColumnAimedAtNothingTheViewHasNamesNoCanvas()
+    public async Task AColumnWithNoCanvasNamesNoneAndInvalidCanvasTargetsFailCompilation()
     {
         var html = await RenderAsync();
 
         Assert.DoesNotContain(NodesParametersComponentRenderer.TargetAttribute, RenderedView.TagWith(html, "data-ui-name=\"loose\""), StringComparison.Ordinal);
-        Assert.DoesNotContain(NodesParametersComponentRenderer.TargetAttribute, RenderedView.TagWith(html, "data-ui-name=\"stray\""), StringComparison.Ordinal);
+
+        NodesComponent typed = new("typed-sheet");
+        Assert.Equal("typed-sheet", new NodesParametersComponent().SetCanvas(typed).Canvas);
+
+        InvalidOperationException missing = await Assert.ThrowsAsync<InvalidOperationException>(
+            static () => RenderedView.RenderRouteAsync<StrayParametersWebStartup, StrayParametersUIStartup>(Route, services: static services => _ = services.AddGraph()));
+        Assert.Contains("nowhere", missing.Message, StringComparison.Ordinal);
+
+        InvalidOperationException wrongType = await Assert.ThrowsAsync<InvalidOperationException>(
+            static () => RenderedView.RenderRouteAsync<WrongCanvasWebStartup, WrongCanvasUIStartup>(Route, services: static services => _ = services.AddGraph()));
+        Assert.Contains(LayeredGraphComponent.ComponentTypeKey, wrongType.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -87,7 +97,41 @@ public sealed partial class NodesParametersComponentTests
             => new StackPanelComponent()
                 .AddChild(new NodesParametersComponent("column").SetCanvas("sheet"))
                 .AddChild(new NodesComponent("sheet"))
-                .AddChild(new NodesParametersComponent("loose"))
+                .AddChild(new NodesParametersComponent("loose"));
+    }
+
+    private sealed class StrayParametersUIStartup : UIStartupBase
+    {
+        protected override void ConfigureApplication(UIApplicationBuilder application)
+            => application.Route<StrayParametersView, CatalogController>(Route);
+    }
+
+    private sealed class StrayParametersWebStartup : WebStartupBase<StrayParametersUIStartup>;
+
+    private sealed class StrayParametersView : UIViewBase, IUIViewDefinition
+    {
+        public static string ViewKey => "test.graph.parameters.stray";
+
+        protected override IVisualComponent CreateContent()
+            => new StackPanelComponent()
                 .AddChild(new NodesParametersComponent("stray").SetCanvas("nowhere"));
+    }
+
+    private sealed class WrongCanvasUIStartup : UIStartupBase
+    {
+        protected override void ConfigureApplication(UIApplicationBuilder application)
+            => application.Route<WrongCanvasView, CatalogController>(Route);
+    }
+
+    private sealed class WrongCanvasWebStartup : WebStartupBase<WrongCanvasUIStartup>;
+
+    private sealed class WrongCanvasView : UIViewBase, IUIViewDefinition
+    {
+        public static string ViewKey => "test.graph.parameters.wrong";
+
+        protected override IVisualComponent CreateContent()
+            => new StackPanelComponent()
+                .AddChild(new LayeredGraphComponent("layered"))
+                .AddChild(new NodesParametersComponent("wrong").SetCanvas("layered"));
     }
 }

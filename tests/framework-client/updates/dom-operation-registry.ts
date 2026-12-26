@@ -1,5 +1,6 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import type { ResolvedPropertyAddress } from "../addressing/address-resolver.ts";
+import { isAwaitingDeferredAssets } from "../addressing/deferred-surface.ts";
 import { AutolinksAttribute, PlainTextAttribute, writeAttribute } from "../addressing/dom-attributes.ts";
 import { isNullishValue, toDomString } from "../extensions/value-readers.ts";
 import { getDomOperationKind, getValueCondition } from "../metadata/metadata-index.ts";
@@ -11,7 +12,7 @@ import { forgetWords } from "../rendering/client-strings.ts";
 import { logError, logWarn } from "../metadata/logger.ts";
 import { CardHeaderShownOperationKind, writeCardHeaderShown } from "./card-header.ts";
 import { ContentFillsOperationKind, writeContentFills } from "./content-fills.ts";
-import { DefaultWordsOperationKind, writeDefaultWords } from "./default-words.ts";
+import { DefaultWordsOperationKind, FallbackNameOperationKind, writeDefaultWords, writeFallbackName } from "./default-words.ts";
 import { FormOwnerOperationKind, writeFormOwner } from "./form-owner.ts";
 import { IconStandInOperationKind, writeIconStandIn } from "../rendering/icon-stand-in.ts";
 import { MenuCurrentOperationKind, writeMenuCurrent } from "../rendering/menu-current.ts";
@@ -44,13 +45,45 @@ const attributeOperationState = new WeakMap<Element, Map<string, Set<string>>>()
 
 export class DomOperationRegistry {
     private readonly handlers = new Map<string, DomOperationHandler>();
+    private readonly overriddenDefaults = new Set<string>();
+    private readonly pendingHydration: DomOperationContext[] = [];
+    private isRegisteringDefaults = false;
+    private hydrating = false;
+    private version = 0;
 
     public constructor() {
         this.registerDefaults();
     }
 
+    public get revision(): number {
+        return this.version;
+    }
+
+    public beginHydration(): void {
+        this.hydrating = true;
+    }
+
+    public endHydration(): void {
+        this.hydrating = false;
+
+        for (const context of this.pendingHydration.splice(0))
+            this.apply(context);
+    }
+
+    public isOverriddenDefault(kind: string): boolean {
+        return this.overriddenDefaults.has(kind);
+    }
+
     public register(kind: WebDomOperationKind, handler: DomOperationHandler): void {
-        this.handlers.set(getDomOperationKind(kind), handler);
+        const normalizedKind = getDomOperationKind(kind);
+
+        if (!this.isRegisteringDefaults && this.handlers.has(normalizedKind))
+            this.overriddenDefaults.add(normalizedKind);
+
+        this.handlers.set(normalizedKind, handler);
+
+        if (!this.isRegisteringDefaults)
+            this.version++;
     }
 
     public apply(context: DomOperationContext): void {
@@ -58,6 +91,14 @@ export class DomOperationRegistry {
         const handler = this.handlers.get(operationKind);
 
         if (handler === undefined) {
+            if (this.hydrating) {
+                this.pendingHydration.push(context);
+                return;
+            }
+
+            if (isAwaitingDeferredAssets(context.target))
+                return;
+
             logWarn("DOM operation kind is not supported.", {
                 kind: context.operation.kind,
                 operation: context.operation
@@ -76,9 +117,12 @@ export class DomOperationRegistry {
     }
 
     private registerDefaults(): void {
-        // Every write is guarded by what the element holds, since an attach replays the whole change set; a text or an attribute a
-        // property writes is the property's from then on, so a word the chrome marked there is forgotten.
-        this.register("Text", context => writeText(context));
+        this.isRegisteringDefaults = true;
+
+        try {
+            // Every write is guarded by what the element holds, since an attach replays the whole change set; a text or an attribute a
+            // property writes is the property's from then on, so a word the chrome marked there is forgotten.
+            this.register("Text", context => writeText(context));
 
         // An element the render marked as written takes its words as text: the operation is one per type, the mark is the instance's.
         this.register("Markup", context => {
@@ -173,6 +217,8 @@ export class DomOperationRegistry {
 
         this.register(DefaultWordsOperationKind, context => writeDefaultWords(context.target, context.operation, context.convertedValue));
 
+        this.register(FallbackNameOperationKind, context => writeFallbackName(context.resolved.component, context.target, context.operation, context.convertedValue));
+
         this.register(FormOwnerOperationKind, context => writeFormOwner(context.target, context.value));
 
         this.register(CardHeaderShownOperationKind, context => writeCardHeaderShown(context.resolved.component));
@@ -206,6 +252,11 @@ export class DomOperationRegistry {
             if (target[name] !== value)
                 target[name] = value;
         });
+        }
+        finally {
+            this.isRegisteringDefaults = false;
+            this.version = 0;
+        }
     }
 }
 

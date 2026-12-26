@@ -39,9 +39,9 @@
     }
 
     &.ui-input--ghost:not(.ui-input--large) > .ui-color-input__row {
-        .ui-responsive-property(width, --ui-width, @ui-button-height-sm);
-        .ui-responsive-floor(min-width, --ui-min-width, @ui-button-height-sm, --ui-width);
-        .ui-responsive-floor(min-height, --ui-min-height, @ui-button-height-sm, --ui-height);
+        .ui-responsive-property(width, --ui-width, @ui-control-height-sm);
+        .ui-responsive-floor(min-width, --ui-min-width, @ui-control-height-sm, --ui-width);
+        .ui-responsive-floor(min-height, --ui-min-height, @ui-control-height-sm, --ui-height);
     }
 
     &.ui-input--small > .ui-color-input__row {
@@ -177,7 +177,7 @@
     display: flex;
     align-self: stretch;
     align-items: stretch;
-    min-height: @ui-button-height-sm;
+    min-height: @ui-control-height-sm;
     gap: 2px;
     padding: 2px;
     border: 0;

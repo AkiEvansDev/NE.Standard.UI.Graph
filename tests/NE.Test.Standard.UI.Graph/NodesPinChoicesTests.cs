@@ -187,9 +187,9 @@ public sealed partial class NodesPinChoicesTests
     [Fact]
     public async Task MaxImageSizeAndPerPinMaxFileSizeValidateAndRenderMetadata()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new NodesComponent().SetMaxImageSize(0));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new NodesComponent().SetMaxImageSize(-8));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new NodesComponent { MaxImageSize = 0 }.ValidateConfiguration());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new NodesComponent().SetMaxFileSize(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new NodesComponent().SetMaxFileSize(-8));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new NodesComponent { MaxFileSize = 0 }.ValidateConfiguration());
         _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new GraphInputAttribute { MaxFileSize = -1 });
         _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new UINodePin("Img", "Img", UINodePinTypes.Image, UINodeEditor.Image, maxFileSize: 0));
         _ = Assert.Throws<ArgumentOutOfRangeException>(static () => new UINodePin("Img", "Img", UINodePinTypes.Image, UINodeEditor.Image) { MaxFileSize = -4 });
@@ -204,7 +204,7 @@ public sealed partial class NodesPinChoicesTests
 
         NamedRenderValues values = new(new Dictionary<string, object?>(StringComparer.Ordinal)
         {
-            [nameof(NodesComponent.MaxImageSize)] = 8_388_608L
+            [nameof(NodesComponent.MaxFileSize)] = 8_388_608L
         });
 
         (var html, WebRenderMetadata metadata) = await RenderedView.RenderRouteResultAsync<PinChoicesWebStartup, PinChoicesUIStartup>(Route, values, static services => _ = services.AddGraph());
@@ -213,15 +213,15 @@ public sealed partial class NodesPinChoicesTests
         var boundLimitCanvas = RenderedView.TagWith(html, "data-ui-name=\"bound\"");
         var emptyCanvas = RenderedView.TagWith(html, "data-ui-name=\"empty\"");
 
-        Assert.Contains($"{NodesComponentRenderer.MaxImageSizeAttribute}=\"4194304\"", staticLimitCanvas, StringComparison.Ordinal);
-        Assert.Contains($"{NodesComponentRenderer.MaxImageSizeAttribute}=\"8388608\"", boundLimitCanvas, StringComparison.Ordinal);
+        Assert.Contains($"{WebAttributes.FileMaxSize}=\"4194304\"", staticLimitCanvas, StringComparison.Ordinal);
+        Assert.Contains($"{WebAttributes.FileMaxSize}=\"8388608\"", boundLimitCanvas, StringComparison.Ordinal);
         Assert.Contains("&quot;maxFileSize&quot;:2097152", boundLimitCanvas, StringComparison.Ordinal);
-        Assert.DoesNotContain(NodesComponentRenderer.MaxImageSizeAttribute, emptyCanvas, StringComparison.Ordinal);
+        Assert.DoesNotContain(WebAttributes.FileMaxSize, emptyCanvas, StringComparison.Ordinal);
 
         WebRenderPropertyDefinitionMetadata maxSizeDef = Assert.Single(
             metadata.PropertyDefinitions,
             static definition => definition.Operations.Any(static op =>
-                string.Equals(op.Name, NodesComponentRenderer.MaxImageSizeAttribute, StringComparison.Ordinal)
+                string.Equals(op.Name, WebAttributes.FileMaxSize, StringComparison.Ordinal)
                 && string.Equals(op.Converter, WebDomConverters.PositiveCount, StringComparison.Ordinal)));
         Assert.Contains(metadata.Bindings, binding => string.Equals(binding.PropertyId, maxSizeDef.PropertyId, StringComparison.Ordinal));
     }
@@ -309,11 +309,11 @@ public sealed partial class NodesPinChoicesTests
                 .AddChild(new NodesComponent("bound")
                     .SetCatalog(typeof(DynamicPromptNode), typeof(PictureLimitNode))
                     .BindPinChoices<PinChoicesController>(x => x.Choices)
-                    .BindMaxImageSize<PinChoicesController>(x => x.MaxImageSize)
+                    .BindMaxFileSize<PinChoicesController>(x => x.MaxFileSize)
                 )
                 .AddChild(new NodesComponent("static")
                     .SetCatalog(typeof(DynamicPromptNode))
-                    .SetMaxImageSize(4_194_304)
+                    .SetMaxFileSize(4_194_304)
                     .SetPinChoices(new Dictionary<string, IReadOnlyList<UIChoice>>(StringComparer.Ordinal)
                     {
                         ["models"] = [new UIChoice("gemini", "Gemini")]
@@ -337,5 +337,5 @@ internal sealed partial class PinChoicesController : UIControllerBase
     public partial UINodeCatalog? Catalog { get; set; }
 
     [RecursiveMember]
-    public partial long? MaxImageSize { get; set; }
+    public partial long? MaxFileSize { get; set; }
 }

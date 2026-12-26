@@ -47,6 +47,7 @@
     background-image: linear-gradient(var(--ui-row-cursor-wash, transparent), var(--ui-row-cursor-wash, transparent));
     .ui-selected-ink();
     .ui-selected-mark();
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-cursor-wash @ui-motion-fast @ui-motion-ease;
 }
 
 // A chosen tile: a chosen row over the tile's own picture and its dim, which the row's `background` shorthand would reset (`.ui-tile-wash()`
@@ -62,12 +63,12 @@
 // writes and row-idle.ts keeps) disabled or loading. In :where(), so the chosen row's ground still wins.
 @ui-row-live: ~":where(:not(.ui-disabled, .ui-loading, [data-ui-row-idle]))";
 
-// A row at rest: its wash fenced from nested hosts and faded both ways (`--ui-row-wash` is registered, ui-table.less); a row may be
-// a component's root, so the root's fade leads the list.
+// A row at rest: its wash fenced from nested hosts and its own background faded; `--ui-row-wash` and `--ui-row-cursor-wash` only
+// join the transition where pinned cells, wrapped tiles or a chosen row read them, so ordinary hover sweeps never restyle cell subtrees.
 .ui-row-ground() {
     --ui-row-wash: transparent;
     --ui-row-cursor-wash: transparent;
-    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease, --ui-row-wash @ui-motion-fast @ui-motion-ease, --ui-row-cursor-wash @ui-motion-fast @ui-motion-ease;
+    transition: @ui-root-transition, background-color @ui-motion-fast @ui-motion-ease;
 }
 
 // The floating layers and spanning detail sub-panels a row may hold — its action bar, a right-click menu, a control's popup in its
@@ -192,7 +193,8 @@
         .ui-row-cursor-layer();
     }
 
-    @{host}@{ui-row-cursor-focus} > @{via}[data-ui-items-host] > @{row} {
+    @{host}@{ui-row-cursor-focus} > @{via}[data-ui-items-host] > @{row},
+    @{host}@{ui-row-cursor-focus} > @{via}[data-ui-items-host] > @{row}[data-ui-selected] {
         transition: @ui-root-transition;
     }
 }
@@ -209,7 +211,8 @@
         .ui-row-cursor-layer();
     }
 
-    @{host}:focus-within > @{via}[data-ui-items-host] > @{row} {
+    @{host}:focus-within > @{via}[data-ui-items-host] > @{row},
+    @{host}:focus-within > @{via}[data-ui-items-host] > @{row}[data-ui-selected] {
         transition: @ui-root-transition;
     }
 

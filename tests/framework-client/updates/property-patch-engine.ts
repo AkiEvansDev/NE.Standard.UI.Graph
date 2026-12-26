@@ -24,7 +24,9 @@ type PatchExtensions = {
 };
 
 /** The value engine's word on a field a push lands on: whether it holds an edit, and whether it keeps this push out (docs/VALUES.md §3). */
-type HeldFields = Pick<ValueBindingEngine, "isHeld" | "holdsPush">;
+type HeldFields = Pick<ValueBindingEngine, "isHeld" | "holdsPush"> & {
+    notePushed?(element: Element): void;
+};
 
 const NoHeldFields: HeldFields = { isHeld: () => false, holdsPush: () => false };
 
@@ -111,6 +113,9 @@ export class PropertyPatchEngine {
                         }
 
                         this.applyOperation(resolved, operation, target, shown, convertedValue, markup, local);
+
+                        if (!local && !this.restoring)
+                            this.held.notePushed?.(target);
                     }
                 }
             }

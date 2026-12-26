@@ -2,6 +2,7 @@
 
 // `.ts` on the value import: `node --test` runs this module directly.
 import { EventBoundaryAttribute, RenameFieldAttribute } from "../addressing/dom-attributes.ts";
+import { observeSize } from "./element-size.ts";
 import { isComposing } from "./keyboard-shortcut.ts";
 import { clientStrings } from "../rendering/client-strings.ts";
 
@@ -137,17 +138,21 @@ function takeFocus(input: HTMLInputElement): void {
 
 /** Runs once an element is laid out; answers what stops the wait. */
 function whenShown(element: HTMLElement, shown: () => void): () => void {
-    const observer = new ResizeObserver(() => {
+    let stop: (() => void) | null = null;
+
+    stop = observeSize(element, () => {
         if (element.getClientRects().length === 0)
             return;
 
-        observer.disconnect();
+        stop?.();
+        stop = null;
         shown();
     });
 
-    observer.observe(element);
-
-    return () => observer.disconnect();
+    return () => {
+        stop?.();
+        stop = null;
+    };
 }
 
 function placeOver(element: HTMLElement, target: HTMLElement, container: HTMLElement): void {

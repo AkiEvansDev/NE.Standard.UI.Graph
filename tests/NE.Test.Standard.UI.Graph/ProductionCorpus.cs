@@ -29,6 +29,7 @@ internal static class ProductionCorpus
             read.Add(new UICraft(id)
             {
                 Time = entry.TryGetProperty("time", out JsonElement time) ? TimeSpan.FromSeconds(time.GetDouble()) : TimeSpan.Zero,
+                Workers = entry.TryGetProperty("workers", out JsonElement workers) ? workers.GetInt32() : 1,
                 Ingredients = entry.TryGetProperty("ingredients", out JsonElement ingredients) ? Amounts(ingredients) : [],
                 Products = entry.TryGetProperty("products", out JsonElement products) ? Amounts(products) : []
             });

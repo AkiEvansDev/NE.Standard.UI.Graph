@@ -21,9 +21,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 const monorepoClient = resolve(here, "../../../../../../src/Platforms/Web/NE.Standard.UI.Web/Client/src");
 const client = existsSync(monorepoClient) ? monorepoClient : resolve(here, "../../../../tests/framework-client");
 const markup = resolve(client, "rendering/inline-markup.ts");
+const urlSafety = resolve(client, "rendering/url-safety.ts");
 const { escapeInlineMarkup, inlineMarkupToPlainText } = await import(pathToFileURL(markup).href) as {
     readonly escapeInlineMarkup: (text: string) => string;
     readonly inlineMarkupToPlainText: (text: string) => string;
+};
+const { isImageSource } = await import(pathToFileURL(urlSafety).href) as {
+    readonly isImageSource: (value: unknown) => boolean;
 };
 
 // A name a viewer could type, which read as markup would lose its stars and turn into a link.
@@ -55,18 +59,18 @@ function resource(id: string, title: string) {
     return { kind: "resource" as const, id, title, icon: null, color: null, tooltip: null, image: null, category: null, unit: null, cost: null };
 }
 
-function craft(tooltip: string | null) {
-    return { kind: "craft" as const, id: "smelt", title: null, icon: null, color: null, tooltip, ingredients: [{ resource: "ore", amount: 1 }], products: [{ resource: "ingot", amount: 2 }], time: 2 };
+function craft(tooltip: string | null, icon: string | null = null, image: string | null = null) {
+    return { kind: "craft" as const, id: "smelt", title: null, icon, color: null, tooltip, image, ingredients: [{ resource: "ore", amount: 1 }], products: [{ resource: "ingot", amount: 2 }], time: 2, workers: 1 };
 }
 
 function cardOptions(tooltips: Tooltips) {
     return { names: real<Parameters<typeof renderCard>[2]["names"]>({}), icons: real<Icons>({ apply: () => {} }), tooltips, urls: real<Urls>({ isImageSource: () => false }), shape: "icon" as const, connectable: false, conflict: null };
 }
 
-function craftOptions(tooltips: Tooltips) {
+function craftOptions(tooltips: Tooltips, icons: Icons = real<Icons>({ apply: () => {} }), urls: Urls = real<Urls>({ isImageSource })) {
     const resources = new Map([["ore", resource("ore", Named)], ["ingot", resource("ingot", "Ingot")]]);
 
-    return { tooltips, word: "Recipe", connectable: false, conflict: null, resource: (id: string) => resources.get(id), number: (value: number) => String(value) };
+    return { icons, tooltips, urls, word: "Recipe", connectable: false, conflict: null, resource: (id: string) => resources.get(id), number: (value: number) => String(value) };
 }
 
 test("a circle's title the viewer gave reads as written in its tooltip", () => {
@@ -143,6 +147,7 @@ test("a plan's row names its item as written in the tooltip its attribute carrie
             names: { tooltip: "data-ui-tooltip" },
             tooltips,
             icons: { apply: () => {} },
+            urls: { isImageSource },
             numbers: { readCulture: () => null, format: (value: number) => String(value) },
             store: { read: () => null, write: () => {} },
             strings: { text: (key: string) => key, format: (key: string) => key },
@@ -164,4 +169,109 @@ test("a plan's row names its item as written in the tooltip its attribute carrie
     new PlanPanel(real(services), real(host)).draw("one");
 
     assert.equal(inlineMarkupToPlainText(targets.querySelector("[data-ui-graph-plan-item]")!.getAttribute("data-ui-tooltip")!), Named);
+});
+
+test("a craft pill and plan row prefer a valid image over icon, support bare relative image filenames, and fall back to icon when image is invalid", () => {
+    const { tooltips } = recordingTooltips();
+    const applied: string[] = [];
+    const icons = real<Icons>({
+        apply: (_element: Element, value: unknown) => {
+            applied.push(String(value));
+        }
+    });
+
+    const plainPill = real<FakeElement>(renderCraft({ id: "smelt", x: 0, y: 0 }, craft(null, null, null), craftOptions(tooltips, icons)));
+    assert.equal(plainPill.querySelector(".ui-graph__craft-icon"), null);
+
+    const iconPill = real<FakeElement>(renderCraft({ id: "smelt", x: 0, y: 0 }, craft(null, "ms-bolt", null), craftOptions(tooltips, icons)));
+    assert.notEqual(iconPill.querySelector(".ui-graph__craft-icon"), null);
+
+    // Both rooted `/img/smelter.png` and bare relative `smelter.png` render `<img>` inside `[data-ui-graph-picture]` without invoking `icons.apply`.
+    const imagePill = real<FakeElement>(renderCraft({ id: "smelt", x: 0, y: 0 }, craft(null, "ms-bolt", "/img/smelter.png"), craftOptions(tooltips, icons)));
+    assert.equal(imagePill.querySelector(".ui-graph__craft-icon")?.hasAttribute("data-ui-graph-picture"), true);
+    assert.equal((imagePill.querySelector(".ui-graph__craft-icon > img") as unknown as { src?: string })?.src, "/img/smelter.png");
+
+    const bareImagePill = real<FakeElement>(renderCraft({ id: "smelt", x: 0, y: 0 }, craft(null, "ms-bolt", "smelter.png"), craftOptions(tooltips, icons)));
+    assert.equal(bareImagePill.querySelector(".ui-graph__craft-icon")?.hasAttribute("data-ui-graph-picture"), true);
+    assert.equal((bareImagePill.querySelector(".ui-graph__craft-icon > img") as unknown as { src?: string })?.src, "smelter.png");
+
+    // An unsafe/invalid image falls back to `craft.icon` via `icons.apply`.
+    const refusedImagePill = real<FakeElement>(renderCraft({ id: "smelt", x: 0, y: 0 }, craft(null, "ms-bolt", "javascript:alert(1)"), craftOptions(tooltips, icons)));
+    assert.equal(refusedImagePill.querySelector(".ui-graph__craft-icon")?.hasAttribute("data-ui-graph-picture"), false);
+    assert.deepEqual(applied, ["ms-bolt", "ms-bolt"]);
+
+    // A runtime image load failure (`error` event) strips `[data-ui-graph-picture]` and falls back to `craft.icon`.
+    (imagePill.querySelector(".ui-graph__craft-icon > img") as unknown as FakeElement).dispatchEvent(new FakeEvent("error"));
+    assert.equal(imagePill.querySelector(".ui-graph__craft-icon")?.hasAttribute("data-ui-graph-picture"), false);
+    assert.equal(imagePill.querySelector(".ui-graph__craft-icon > img"), null);
+    assert.deepEqual(applied, ["ms-bolt", "ms-bolt", "ms-bolt"]);
+
+    applied.length = 0;
+    const craftsRows = FakeElement.of("", { "data-ui-graph-plan-rows": "crafts" });
+    const craftsSection = FakeElement.of("", { "data-ui-graph-plan-section": "crafts" }).append(craftsRows);
+    const root = FakeElement.of("ui-graph").append(FakeElement.of("", { "data-ui-graph-plan": "" }).append(craftsSection));
+    const services = {
+        root,
+        settings: { readOnly: false },
+        context: {
+            names: { tooltip: "data-ui-tooltip" },
+            tooltips,
+            icons,
+            urls: { isImageSource },
+            numbers: { readCulture: () => null, format: (value: number) => String(value) },
+            store: { read: () => null, write: () => {} },
+            strings: { text: (key: string) => key, format: (key: string) => key },
+            properties: { set: () => true }
+        }
+    };
+    const host = {
+        request: () => ({ targets: [{ resource: "ingot", amount: 2 }], period: "Minute", objective: "LeastRaw" }),
+        reading: () => ({
+            plan: {
+                status: "Solved",
+                crafts: [
+                    { craft: "smelt", runs: 1, time: 2, workers: 2 },
+                    { craft: "cast", runs: 1, time: 2, workers: 1 },
+                    { craft: "press", runs: 1, time: 2, workers: 1 }
+                ],
+                resources: [],
+                time: 6,
+                raw: 1,
+                cost: 1
+            },
+            period: "Minute",
+            crafts: new Map(),
+            resources: new Map()
+        }),
+        failure: () => null,
+        resource: (id: string) => (id === "ingot" ? { ...resource("ingot", "Ingot"), image: "ingot.png" } : undefined),
+        craft: (id: string) => {
+            if (id === "smelt")
+                return craft(null, "ms-bolt", "smelter.png");
+            if (id === "cast")
+                return { ...craft(null, "ms-fire", "javascript:alert(1)"), id: "cast" };
+            if (id === "press")
+                return { ...craft(null, null, "javascript:alert(1)"), id: "press" };
+
+            return undefined;
+        },
+        change: () => {},
+        target: () => {},
+        pick: () => {},
+        show: () => {}
+    };
+
+    new PlanPanel(real(services), real(host)).draw("crafts-image");
+
+    const rows = craftsRows.querySelectorAll(".ui-graph__plan-icon");
+    assert.equal(rows.length, 3);
+    // `smelt` renders `<img>` for bare relative `smelter.png`.
+    assert.equal(rows[0]?.hasAttribute("data-ui-graph-picture"), true);
+    assert.equal((rows[0]?.querySelector("img") as unknown as { src?: string })?.src, "smelter.png");
+    // `cast` refuses `javascript:` and falls back to its own `ms-fire` glyph.
+    assert.equal(rows[1]?.hasAttribute("data-ui-graph-picture"), false);
+    assert.deepEqual(applied, ["ms-fire"]);
+    // `press` refuses `javascript:`, has no icon of its own, and falls back to `made.image` (`ingot.png`).
+    assert.equal(rows[2]?.hasAttribute("data-ui-graph-picture"), true);
+    assert.equal((rows[2]?.querySelector("img") as unknown as { src?: string })?.src, "ingot.png");
 });

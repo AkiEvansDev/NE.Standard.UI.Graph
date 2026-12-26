@@ -4,7 +4,7 @@
 
 declare module "ne-standard-ui" {
     /** The contract's version, moved by a breaking change: a package checks `GlobalApi.contractVersion` first, so a stale copy fails loudly. */
-    export type ContractVersion = 4;
+    export type ContractVersion = 5;
 
     /** One DOM operation of a bound property, as the compiled metadata carries it; a package's own kind arrives by its name. */
     export type DomOperation = {
@@ -41,7 +41,6 @@ declare module "ne-standard-ui" {
 
     /** A converter by name, as a renderer names it in a `WebDomOperation`'s converter. */
     export type ValueConverterRegistration = {
-        readonly name: string;
         canConvert?(context: ValueConverterContext): boolean;
         convert(context: ValueConverterContext): unknown;
     };
@@ -178,11 +177,6 @@ declare module "ne-standard-ui" {
         readonly components: readonly Element[];
     };
 
-    /** What applies a property's value to the page, and says so after. */
-    export type PropertyPatchEngine = {
-        addValueChangeHandler(handler: (change: PropertyValueChange) => void): () => void;
-    };
-
     /**
      * A moment as a word's argument, as the server's `UIMoment` travels: the instant in UTC (`2026-09-30T14:05:00.000Z`) and a
      * timestamp's format, the day and the time where none is named; written in the reader's zone as a timestamp is.
@@ -231,6 +225,13 @@ declare module "ne-standard-ui" {
         readonly childList?: boolean;
         readonly characterData?: boolean;
         readonly attributeFilter?: readonly string[];
+        /** Only attribute mutations whose target matches `selector` itself count; descendant attribute churn is ignored. Default: false. */
+        readonly ownAttributes?: boolean;
+        /**
+         * Ignores mutations inside an existing instance (`true` uses `selector` itself, a string names an inner part selector) unless a
+         * `childList` addition mounts a nested element matching `selector`.
+         */
+        readonly ignoreInside?: boolean | string;
         /** Which records the engine answers at all; the rest are skipped before their components are looked for. Default: every one. */
         readonly relevant?: (mutation: MutationRecord) => boolean;
         /** Whether nodes put in name only the component they landed in, else the components they are or hold — never the rest of the host they joined. Default: false. */
@@ -249,9 +250,6 @@ declare module "ne-standard-ui" {
 
     /** Calls back whenever an element's box changes; returns what stops it. The first size is the caller's to read. */
     export type ObserveSize = (element: Element, handler: (element: Element) => void) => () => void;
-
-    /** The matching descendants that belong to `root` rather than to one of the same kind nested inside it. */
-    export type OwnDescendants = <TElement extends Element = HTMLElement>(root: Element, selector: string, rootSelector: string) => TElement[];
 
     /** The page's dialogs by key — a view's declared ones and the ones a component registered with `AddDialog`. */
     export type Dialogs = {
@@ -277,7 +275,7 @@ declare module "ne-standard-ui" {
         writeJson(component: Element, slot: string, value: unknown): void;
     };
 
-    /** What `WebNumberCulturePack` carries — .NET's `NumberFormatInfo`, the parts a formatted number reads — as `data-ui-number-culture` holds it. */
+    /** What `UINumberCulturePack` carries — .NET's `NumberFormatInfo`, the parts a formatted number reads — as `data-ui-number-culture` holds it. */
     export type NumberCulturePack = {
         readonly decimalSeparator: string;
         readonly groupSeparator: string;
@@ -314,7 +312,7 @@ declare module "ne-standard-ui" {
         parseInvariant(text: string): number | null;
     };
 
-    /** What `WebTemporalCulturePack` carries — the month and day names, the AM and PM words — as `data-ui-temporal-culture` holds it. */
+    /** What `UITemporalCulturePack` carries — the month and day names, the AM and PM words — as `data-ui-temporal-culture` holds it. */
     export type TemporalCulturePack = {
         readonly monthNames: readonly string[];
         /** Languages that decline month names use these when a day number precedes the month. */
@@ -398,6 +396,8 @@ declare module "ne-standard-ui" {
     /** Sets a core component's property the package's renderer exposed (`RenderRegion`) as a push does; false, warned, for one not exposed. */
     export type PropertyWriting = {
         set(element: Element, propertyName: string, value: unknown): boolean;
+        /** Hears every property patch applied to the page, local or server-pushed; answers what stops listening. */
+        onChange(handler: (change: PropertyValueChange) => void): () => void;
     };
 
     /** Windowed hosts: a `data-ui-window-paged` one follows a pager, not its scroll, and loads the window starting at `offset`. */
@@ -538,6 +538,10 @@ declare module "ne-standard-ui" {
          * component's root, made focusable for that one return — never the body; null where nothing of the opener is left.
          */
         focusReturn(opener: HTMLElement | null): HTMLElement | null;
+        /** Whether `event` is a genuine mouse cursor movement rather than touch/pen or a synthetic scroll-under-cursor `pointermove`. */
+        isMouseMove(event: Event): boolean;
+        /** Whether an open owned popup holds `target`, claiming Enter and Escape until it closes. */
+        isHolding(target: Element | null): boolean;
     };
 
     export type RovingAxis = "vertical" | "horizontal" | "both";
@@ -698,6 +702,50 @@ declare module "ne-standard-ui" {
          * A row's checkbox is marked on its input, or the whole row would read as disabled.
          */
         setDisabled(element: Element, disabled: boolean): void;
+        /** Watches disabled, loading and `inert` transitions on matching roots or ancestors holding them; answers what stops it. */
+        observeInert(root: ParentNode, selector: string, handler: (components: Iterable<HTMLElement>) => void): () => void;
+        /** Watches read-only transitions (and optional own attributes) directly on matching roots; answers what stops it. */
+        observeReadOnly(root: ParentNode, selector: string, handler: (components: Iterable<HTMLElement>) => void, extraAttributes?: readonly string[]): () => void;
+    };
+
+    /** Motion tokens (`@ui-motion-*`, durations in ms) and reduced-motion / CSS transition helpers matching the stylesheet. */
+    export type Motion = {
+        readonly fast: number;
+        readonly normal: number;
+        readonly ripple: number;
+        readonly ease: string;
+        readonly enter: string;
+        readonly exit: string;
+        readonly spring: string;
+        prefersReducedMotion(): boolean;
+        finishTransitions(element: Element): void;
+        afterTransitions(element: Element, limit: number, then: () => void): void;
+    };
+
+    export type ListenTarget = {
+        addEventListener(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | AddEventListenerOptions): void;
+        removeEventListener?(type: string, listener: EventListenerOrEventListenerObject, options?: boolean | EventListenerOptions): void;
+    };
+
+    /** Runtime-scoped custom DOM operations for this page's runtime instance. */
+    export type PluginDomOperations = {
+        register(registration: DomOperationRegistration): void;
+    };
+
+    /** Runtime-scoped collection sinks for this page's runtime instance. */
+    export type PluginCollectionSinks = {
+        register(registration: CollectionSinkRegistration): void;
+    };
+
+    /** Runtime-scoped client effect handlers for this page's runtime instance. */
+    export type PluginEffects = {
+        register(registration: EffectRegistration): void;
+    };
+
+    /** Runtime-scoped event lifecycle listeners for events declared through `GlobalApi.registerEvent`. */
+    export type PluginEvents = {
+        onStarted<TEvent extends Event = Event>(name: string, handler: (context: EventDispatchContext<TEvent>) => void): () => void;
+        onCompleted<TEvent extends Event = Event>(name: string, handler: (context: EventCompletionContext<TEvent>) => void): () => void;
     };
 
     /** A field's severity as the framework's validation weighs it: an error refuses the value, a warning and a note only speak. */
@@ -937,11 +985,13 @@ declare module "ne-standard-ui" {
     export type PluginEngineContext = {
         readonly root: ParentNode;
         readonly dom: DomRegistry;
-        readonly propertyPatchEngine: PropertyPatchEngine;
+        readonly domOperations: PluginDomOperations;
+        readonly collectionSinks: PluginCollectionSinks;
+        readonly effects: PluginEffects;
+        readonly events: PluginEvents;
         readonly strings: ClientStrings;
         readonly observeComponents: ObserveComponents;
         readonly observeSize: ObserveSize;
-        readonly ownDescendants: OwnDescendants;
         readonly dialogs: Dialogs;
         readonly store: ClientStore;
         readonly numbers: NumberFormatting;
@@ -963,17 +1013,32 @@ declare module "ne-standard-ui" {
         readonly typeAhead: TypeAhead;
         readonly focus: Focus;
         readonly states: ComponentStates;
+        readonly motion: Motion;
         readonly validation: FieldValidation;
         readonly wheel: WheelReading;
         readonly colors: SeriesColors;
         readonly shortcuts: ShortcutWords;
         readonly names: DomNames;
+        /** Attaches an event listener bound to this runtime's disposal scope; returns an explicit remover. */
+        listen<TEvent extends Event = Event>(
+            target: ListenTarget | null | undefined,
+            type: string,
+            listener: ((event: TEvent) => void) | EventListenerObject,
+            options?: boolean | AddEventListenerOptions
+        ): () => void;
+        /** Registers a cleanup callback run automatically when this runtime is disposed. */
+        onDispose(dispose: () => void): void;
     };
 
     /** What an engine may return to clean up its work when the runtime is disposed. */
     export type EngineDisposable = (() => void) | { readonly dispose?: () => void };
 
     export type PluginEngine = (context: PluginEngineContext) => EngineDisposable | void;
+
+    export type PluginEngineOptions = {
+        /** Component type keys (`ComponentTypeKey`) the engine serves; when set, the runtime skips starting it on views that hold none of them. */
+        readonly componentTypes?: readonly string[];
+    };
 
     /**
      * What `window.NEStandardUI` holds, read with this type (the framework's own declaration carries more); a registration made
@@ -988,9 +1053,7 @@ declare module "ne-standard-ui" {
         registerEffect(registration: EffectRegistration): void;
         registerValueReader(registration: ValueReaderRegistration): void;
         registerCollectionSink(registration: CollectionSinkRegistration): void;
-        /** Words the client writes itself, by key — an override of a built-in one; a package's own come from the server. */
-        registerStrings(words: Readonly<Record<string, string>>): void;
-        /** Starts a package's engine after every built-in one. */
-        registerEngine(start: PluginEngine): void;
+        /** Starts a package's engine after every built-in one, optionally gated to views carrying `options.componentTypes`. */
+        registerEngine(start: PluginEngine, options?: PluginEngineOptions): void;
     };
 }

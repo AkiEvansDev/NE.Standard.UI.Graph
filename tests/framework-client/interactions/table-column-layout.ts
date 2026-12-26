@@ -14,7 +14,6 @@ export const OrderVariablePrefix = "--ui-table-order-";
 const ScrollSelector = `:scope > .${ScrollClass}`;
 const ResizerSelector = `.${TableResizerClass}`;
 const HeaderCellSelector = `${ScrollSelector} > .${TableHeaderClass} > .${TableHeaderCellClass}`;
-const PinnedHeaderSelector = `${ScrollSelector} > .${TableHeaderClass} > .${TableHeaderCellPinnedClass}`;
 const TablePartSelector = `.${TableClass}, .${TableRowClass}, [${TableColumnAttribute}]`;
 const StickyTopVariable = "--ui-table-sticky-top";
 const StickyBottomVariable = "--ui-table-sticky-bottom";
@@ -147,20 +146,58 @@ export function placesOf(columns: readonly Column[], order: readonly string[] | 
     return places;
 }
 
-/** Writes where each pinned column after the first sticks, and unpins sticky columns when they exceed the narrow viewport share. */
-export function pinTableColumns(table: HTMLElement): void {
-    const pinned = table.querySelectorAll(PinnedHeaderSelector).length;
-    const scroll = table.querySelector<HTMLElement>(ScrollSelector);
-
-    if (pinned === 0) {
-        if (table.hasAttribute(TableUnpinnedAttribute))
-            table.removeAttribute(TableUnpinnedAttribute);
-
-        if (scroll !== null)
-            setStyleProperty(scroll, PinEdgeVariable, null);
-
-        return;
+/** Direct-child walk for `.ui-table__scroll`, avoiding `:scope >` subtree scans across all rendered rows. */
+export function scrollOfTable(table: Element): HTMLElement | null {
+    for (const child of table.children) {
+        if (child instanceof HTMLElement && child.classList.contains(ScrollClass))
+            return child;
     }
+
+    return null;
+}
+
+/** Counts `.ui-table__header-cell--pinned` in `O(columns)` without walking row subtrees. */
+export function countPinnedTableColumns(table: Element): number {
+    return countPinnedHeadersInScroll(scrollOfTable(table));
+}
+
+function countPinnedHeadersInScroll(scroll: Element | null): number {
+    if (scroll === null)
+        return 0;
+
+    for (const child of scroll.children) {
+        if (!child.classList.contains(TableHeaderClass))
+            continue;
+
+        let count = 0;
+
+        for (const cell of child.children) {
+            if (cell.classList.contains(TableHeaderCellPinnedClass))
+                count++;
+        }
+
+        return count;
+    }
+
+    return 0;
+}
+
+export type TablePinLayout = {
+    readonly table: HTMLElement;
+    readonly scroll: HTMLElement | null;
+    readonly pinned: number;
+    readonly unpinned: boolean;
+    readonly pinnedWidth: number;
+    readonly offsets: readonly number[];
+};
+
+/** Reads sticky column widths and scrollport width without mutating attributes or styles. */
+export function readTablePinLayout(table: HTMLElement): TablePinLayout {
+    const scroll = scrollOfTable(table);
+    const pinned = countPinnedHeadersInScroll(scroll);
+
+    if (pinned === 0)
+        return { table, scroll, pinned: 0, unpinned: false, pinnedWidth: 0, offsets: [] };
 
     const sizes = trackSizes(table);
     const available = scroll?.clientWidth ?? 0;
@@ -174,6 +211,24 @@ export function pinTableColumns(table: HTMLElement): void {
     }
 
     const unpinned = available > 0 && pinnedWidth > available * MaxPinnedViewportShare;
+    const offsets = pinned < 2 ? [] : pinOffsets(sizes, pinned);
+
+    return { table, scroll, pinned, unpinned, pinnedWidth, offsets };
+}
+
+/** Writes sticky pin attributes and CSS custom properties computed by `readTablePinLayout`. */
+export function writeTablePinLayout(layout: TablePinLayout): void {
+    const { table, scroll, pinned, unpinned, pinnedWidth, offsets } = layout;
+
+    if (pinned === 0) {
+        if (table.hasAttribute(TableUnpinnedAttribute))
+            table.removeAttribute(TableUnpinnedAttribute);
+
+        if (scroll !== null)
+            setStyleProperty(scroll, PinEdgeVariable, null);
+
+        return;
+    }
 
     if (table.hasAttribute(TableUnpinnedAttribute) !== unpinned)
         table.toggleAttribute(TableUnpinnedAttribute, unpinned);
@@ -184,13 +239,13 @@ export function pinTableColumns(table: HTMLElement): void {
     if (scroll !== null)
         setStyleProperty(scroll, PinEdgeVariable, !unpinned && pinnedWidth > 0 ? `${pinnedWidth}px` : null);
 
-    if (pinned < 2)
-        return;
-
-    const offsets = pinOffsets(sizes, pinned);
-
     for (let i = 1; i < offsets.length; i++)
         setStyleProperty(table, `${PinVariablePrefix}${i}`, `${offsets[i]}px`);
+}
+
+/** Writes where each pinned column after the first sticks, and unpins sticky columns when they exceed the narrow viewport share. */
+export function pinTableColumns(table: HTMLElement): void {
+    writeTablePinLayout(readTablePinLayout(table));
 }
 
 /** Writes or clears an inline CSS property only when its value changes, avoiding redundant subtree style invalidation. */
@@ -297,6 +352,16 @@ export function leadsWithGrip(table: Element): boolean {
 export function addsTableParts(mutation: MutationRecord): boolean {
     for (const node of mutation.addedNodes) {
         if (node instanceof Element && (node.matches(TablePartSelector) || node.querySelector(TablePartSelector) !== null))
+            return true;
+    }
+
+    return false;
+}
+
+/** Whether a record took a table (or an ancestor holding one) off the page. */
+export function removesTable(mutation: MutationRecord): boolean {
+    for (const node of mutation.removedNodes) {
+        if (node instanceof Element && (node.matches(`.${TableClass}`) || node.querySelector(`.${TableClass}`) !== null))
             return true;
     }
 

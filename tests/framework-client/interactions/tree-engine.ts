@@ -3,7 +3,7 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import {
     DragKindAttribute, ItemsHostAttribute, TextTitleClass, TreeBootAttribute, TreeChildrenAttribute, TreeDraggableAttribute, TreeDropMarkAttribute, TreeDropTargetAttribute, TreeExpandedAttribute,
-    TreeLoadingAttribute, TreeNodeClass, TreeNodeRenameClass, TreeNodeTextClass, TreeNodeToggleClass, TreeParentAttribute, TreeRenamableAttribute, TreeRenameOnDoubleClickAttribute, TreeRootClass, TreeRowClass,
+    TreeLoadingAttribute, TreeLoadingClass, TreeNodeClass, TreeNodeRenameClass, TreeNodeTextClass, TreeNodeToggleClass, TreeNodeWrapperClass, TreeParentAttribute, TreeRenamableAttribute, TreeRenameOnDoubleClickAttribute, TreeRootClass, TreeRowClass,
     TreeRowDraggingClass, TreeRowFilteredClass, TreeRowFoldedClass, TreeRulesEventName, TreeTitleAttribute, TreeUnremovableAttribute, UnfoldSettledEventName, UnrenamableAttribute,
     UnselectableAttribute
 } from "../addressing/dom-attributes.ts";
@@ -156,7 +156,7 @@ export class TreeEngine {
         observeComponents(
             this.root,
             `.${TreeRootClass}`,
-            { childList: true, attributeFilter: [TreeParentAttribute, TreeChildrenAttribute, TreeExpandedAttribute, TreeDraggableAttribute], relevant: movesRows },
+            { childList: true, addedOnly: true, attributeFilter: [TreeParentAttribute, TreeChildrenAttribute, TreeExpandedAttribute, TreeDraggableAttribute], relevant: movesRows },
             trees => this.layoutAll(trees)
         );
 
@@ -212,25 +212,48 @@ export class TreeEngine {
             // A folder with a match under it stands open while the filter lasts; the viewer's fold is neither read nor written for it.
             const expanded = hasChildren && (kept !== null ? kept.has(key) : stored.get(key) ?? authoredExpanded);
             const filtered = kept !== null && !kept.has(key);
+            const depthText = String(depth);
+            const levelText = String(depth + 1);
 
-            row.style.setProperty(DepthVariable, String(depth));
-            row.setAttribute("aria-level", String(depth + 1));
+            if (row.style.getPropertyValue(DepthVariable) !== depthText)
+                row.style.setProperty(DepthVariable, depthText);
+
+            if (row.getAttribute("aria-level") !== levelText)
+                row.setAttribute("aria-level", levelText);
+
             // Named by its text, not its content: the chevron's own words ("Expand or collapse") are no part of the node's name.
-            nameRowBy(row, node?.querySelector(`:scope > .${TreeNodeTextClass}`) ?? null);
-            row.classList.toggle(TreeRowFoldedClass, !shown);
-            row.classList.toggle(TreeRowFilteredClass, filtered);
-            row.removeAttribute(TreeBootAttribute);
-            // A disabled node is not lifted: its own component is inert, but the row around it would still start a drag.
-            row.draggable = draggable && isDraggableRow(row);
+            nameRowBy(row, findNodeText(node));
 
-            if (hasChildren)
-                row.setAttribute("aria-expanded", expanded ? "true" : "false");
-            else
+            if (row.classList.contains(TreeRowFoldedClass) !== !shown)
+                row.classList.toggle(TreeRowFoldedClass, !shown);
+
+            if (row.classList.contains(TreeRowFilteredClass) !== filtered)
+                row.classList.toggle(TreeRowFilteredClass, filtered);
+
+            if (row.hasAttribute(TreeBootAttribute))
+                row.removeAttribute(TreeBootAttribute);
+
+            // A disabled node is not lifted: its own component is inert, but the row around it would still start a drag.
+            const nextDraggable = draggable && isDraggableRow(row);
+
+            if (row.draggable !== nextDraggable)
+                row.draggable = nextDraggable;
+
+            if (hasChildren) {
+                const expandedText = expanded ? "true" : "false";
+
+                if (row.getAttribute("aria-expanded") !== expandedText)
+                    row.setAttribute("aria-expanded", expandedText);
+            }
+            else if (row.hasAttribute("aria-expanded")) {
                 row.removeAttribute("aria-expanded");
+            }
 
             // The children arrived, or the node stopped claiming any: either way the wait is over.
             if (children.has(key) || !declared) {
-                row.removeAttribute(TreeLoadingAttribute);
+                if (row.hasAttribute(TreeLoadingAttribute))
+                    row.removeAttribute(TreeLoadingAttribute);
+
                 this.inFlight.delete(row);
             }
 
@@ -838,14 +861,58 @@ function isUnder(parents: ReadonlyMap<string, string>, key: string, ancestorKey:
     return false;
 }
 
-/** Whether a record can move what the walk derives: rows coming, going or redrawn, or an attribute it reads. */
-function movesRows(mutation: MutationRecord): boolean {
-    if (mutation.type !== "childList")
-        return true;
+function findNodeText(node: HTMLElement | null): Element | null {
+    if (node === null)
+        return null;
 
+    for (const child of node.children) {
+        if (child.classList.contains(TreeNodeTextClass))
+            return child;
+    }
+
+    return null;
+}
+
+function isLoadingRowMutation(mutation: MutationRecord): boolean {
+    if (mutation.addedNodes.length === 0 && mutation.removedNodes.length === 0)
+        return false;
+
+    for (const node of mutation.addedNodes) {
+        if (!(node instanceof Element) || !node.classList.contains(TreeLoadingClass))
+            return false;
+    }
+
+    for (const node of mutation.removedNodes) {
+        if (!(node instanceof Element) || !node.classList.contains(TreeLoadingClass))
+            return false;
+    }
+
+    return true;
+}
+
+/** Whether a record can move what the walk derives: rows coming, going or redrawn, a newly mounted tree, or an attribute it reads. */
+function movesRows(mutation: MutationRecord): boolean {
     const target = mutation.target;
 
-    return target instanceof HTMLElement && (target.classList.contains(TreeRowClass) || (target.hasAttribute(ItemsHostAttribute) && target.parentElement?.classList.contains(TreeRootClass) === true));
+    if (mutation.type !== "childList")
+        return target instanceof Element && (target.classList.contains(TreeNodeClass) || target.classList.contains(TreeRowClass) || target.classList.contains(TreeRootClass));
+
+    if (!(target instanceof Element && target.closest(`.${TreeRootClass}`) !== null))
+        return true;
+
+    if (target instanceof HTMLElement
+        && (target.classList.contains(TreeRowClass)
+            || target.classList.contains(TreeNodeWrapperClass)
+            || (target.hasAttribute(ItemsHostAttribute) && target.parentElement?.classList.contains(TreeRootClass) === true && !isLoadingRowMutation(mutation)))) {
+        return true;
+    }
+
+    for (const node of mutation.addedNodes) {
+        if (node instanceof Element && (node.classList.contains(TreeRootClass) || node.querySelector(`.${TreeRootClass}`) !== null))
+            return true;
+    }
+
+    return false;
 }
 
 function draggedRow(domEvent: Event): HTMLElement | null {

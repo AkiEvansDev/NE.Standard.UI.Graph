@@ -43,11 +43,11 @@
 
 // Small/large re-declare min-height through .ui-responsive-property with their own default, so an authored value still wins.
 .ui-button--small {
-    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-sm);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-sm);
 }
 
 .ui-button--large {
-    .ui-responsive-property(min-height, --ui-min-height, @ui-button-height-lg);
+    .ui-responsive-property(min-height, --ui-min-height, @ui-control-height-lg);
 }
 
 // The padding by size, the label's alignment, an icon alone's gap and a busy label's fade: one rule with a split button's main part.
@@ -81,11 +81,11 @@
 
     .ui-button--small[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
         .ui-responsive-property(padding, --ui-padding, 0.125rem);
-        .ui-button-square-floor(@ui-button-height-sm);
+        .ui-button-square-floor(@ui-control-height-sm);
     }
 
     .ui-button--large[data-ui-text-icon]:not([data-ui-text-title], [data-ui-text-description]) {
-        .ui-button-square-floor(@ui-button-height-lg);
+        .ui-button-square-floor(@ui-control-height-lg);
     }
 
     .ui-button@{ui-button-inline-badge} {
@@ -142,12 +142,12 @@
     });
 
     @{ui-glyph-hung}.ui-button--small {
-        --ui-glyph-box: @ui-button-height-sm;
+        --ui-glyph-box: @ui-control-height-sm;
         --ui-glyph-size: @ui-glyph-md;
     }
 
     @{ui-glyph-hung}.ui-button--large {
-        --ui-glyph-box: @ui-button-height-lg;
+        --ui-glyph-box: @ui-control-height-lg;
         --ui-glyph-size: @ui-glyph-xl;
     }
 
@@ -233,19 +233,19 @@
         }
 
         &[data-ui-glyph-seam="quiet-sm"] {
-            margin-inline-start: calc((@ui-button-height-sm - @ui-glyph-md) / 2);
+            margin-inline-start: calc((@ui-control-height-sm - @ui-glyph-md) / 2);
         }
 
         &[data-ui-glyph-seam="quiet-theme-sm"] {
-            margin-inline-start: calc((@ui-button-height-sm - @ui-glyph-md-lg) / 2);
+            margin-inline-start: calc((@ui-control-height-sm - @ui-glyph-md-lg) / 2);
         }
 
         &[data-ui-glyph-seam="quiet-lg"] {
-            margin-inline-start: calc((@ui-button-height-lg - @ui-glyph-xl) / 2);
+            margin-inline-start: calc((@ui-control-height-lg - @ui-glyph-xl) / 2);
         }
 
         &[data-ui-glyph-seam="quiet-theme-lg"] {
-            margin-inline-start: calc((@ui-button-height-lg - @ui-glyph-md-lg) / 2);
+            margin-inline-start: calc((@ui-control-height-lg - @ui-glyph-md-lg) / 2);
         }
 
         &[data-ui-glyph-seam="quiet-lang"] {

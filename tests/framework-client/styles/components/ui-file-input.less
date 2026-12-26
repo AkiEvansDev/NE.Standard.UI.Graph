@@ -55,13 +55,13 @@
 
     // Ink alone, matching the field adornments.
     @media @{ui-can-hover} {
-        .ui-file-input__pick:hover:not([aria-disabled='true']) {
+        .ui-file-input__pick@{ui-adornment-live}:hover {
             color: var(--ui-color-on-surface);
         }
     }
 
-    .ui-file-input__pick@{ui-keyboard-focus}:not([aria-disabled='true']),
-    .ui-file-input@{ui-field-live} > .ui-file-input__row@{ui-keyboard-within} > .ui-file-input__pick:not([aria-disabled='true']) {
+    .ui-file-input__pick@{ui-adornment-live}@{ui-keyboard-focus},
+    .ui-file-input@{ui-field-live} > .ui-file-input__row@{ui-keyboard-within} > .ui-file-input__pick@{ui-adornment-live} {
         color: var(--ui-color-on-surface);
     }
 

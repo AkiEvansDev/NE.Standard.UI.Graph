@@ -16,18 +16,22 @@ import { logWarn } from "../metadata/logger.ts";
 import type { PropertyStateStore } from "../state/property-state-store.ts";
 import { markupWords, readsMarkup } from "../rendering/shown-words.ts";
 import {
-    isContentItem, readItemPropertyPath, readsDrawnRow, resolveItemPropertyKey, tryReadCollectionItem, tryReadItemProperty, tryResolveItemTemplateValue, tryWriteCollectionItem
+    evaluateCompiledBindingTemplate, getCompiledBindingTemplate, isContentItem, readItemPropertyPath, readsDrawnRow, resolveItemPropertyKey, tryReadCollectionItem, tryReadItemProperty, tryWriteCollectionItem
 } from "./binding-template-evaluator.ts";
 import type { ItemStackEntry, ItemValueStep } from "./binding-template-evaluator.ts";
 import { forgetItemSearchText } from "./items-filter-sort.ts";
+import { compileTemplatePlan, entryReadsDrawnRow, resolvePlanNodes } from "./items-template-plan.ts";
+import type { CompiledTemplatePlan } from "./items-template-plan.ts";
 import type { ItemsTemplateRegistry } from "./items-template-registry.ts";
 
 type TemplateExtensions = {
-    readonly converters: Pick<ConverterRegistry, "convert">;
+    readonly converters: Pick<ConverterRegistry, "convert"> & { readonly revision?: number };
     readonly rowDecorators: Pick<RowDecoratorRegistry, "get">;
 };
 
 type TemplateOperations = {
+    readonly revision?: number;
+    isOverriddenDefault?(kind: string): boolean;
     apply(context: {
         readonly resolved: ResolvedPropertyAddress;
         readonly operation: WebDomOperation;
@@ -68,6 +72,11 @@ export class ItemsTemplateRenderer {
 
     // A component root's selector by its id, built once rather than for every bound element of every row.
     private readonly componentSelectors = new Map<number, string>();
+
+    // Compiled structural and binding plan per HTMLTemplateElement, avoiding per-row TreeWalker, closest(), and null no-op writes.
+    private templatePlans = new WeakMap<HTMLTemplateElement, CompiledTemplatePlan>();
+    private convertersRevision = -1;
+    private operationsRevision = -1;
 
     public constructor(metadata: MetadataIndex, templates: ItemsTemplateRegistry, extensions: TemplateExtensions, operations: TemplateOperations, state: PropertyStateStore) {
         this.metadata = metadata;
@@ -231,6 +240,13 @@ export class ItemsTemplateRenderer {
 
     /** Clones one template and populates it; the composite renderer calls this once per content slot. */
     public renderFromTemplate(template: HTMLTemplateElement, item: unknown, ancestors: readonly ItemStackEntry[] = []): Element | null {
+        const templateRoot = template.content.firstElementChild;
+
+        if (templateRoot === null) {
+            logWarn("template is empty.", { item });
+            return null;
+        }
+
         const fragment = template.content.cloneNode(true) as DocumentFragment;
         const root = fragment.firstElementChild;
 
@@ -239,13 +255,16 @@ export class ItemsTemplateRenderer {
             return null;
         }
 
+        const plan = this.getOrCompileTemplatePlan(template, templateRoot);
         // Keyed by the template root's own component id, which is what a Dynamic binding parameter names.
-        const templateRootComponentId = readComponentId(root);
-        const ownEntry: ItemStackEntry = { scopeComponentId: templateRootComponentId, item };
+        const ownEntry: ItemStackEntry = { scopeComponentId: plan.rootComponentId, item };
+        // Resolve bound elements and targets via child-index paths BEFORE `fillRow` replaces nested `ItemsHost` children.
+        const nodes = resolvePlanNodes(root, plan.paths);
+
         this.itemStackByRoot.set(root, ownEntry);
-        this.notePageWritten(templateRootComponentId, item);
+        this.notePageWritten(plan.rootComponentId, item);
         this.fillRow?.(root);
-        this.populateBoundElements(root, [...ancestors, ownEntry]);
+        this.executeTemplatePlan(plan, root, nodes, ancestors.length === 0 ? [ownEntry] : [...ancestors, ownEntry]);
 
         return root;
     }
@@ -255,6 +274,13 @@ export class ItemsTemplateRenderer {
      * item scopes `within` stands in, as it was populated when it was cloned with its row; the part opens no scope of its own.
      */
     public renderPart(template: HTMLTemplateElement, within: Element): Element | null {
+        const templateRoot = template.content.firstElementChild;
+
+        if (templateRoot === null) {
+            logWarn("template is empty.", { template });
+            return null;
+        }
+
         const root = (template.content.cloneNode(true) as DocumentFragment).firstElementChild;
 
         if (root === null) {
@@ -262,10 +288,145 @@ export class ItemsTemplateRenderer {
             return null;
         }
 
+        const plan = this.getOrCompileTemplatePlan(template, templateRoot);
+        const nodes = resolvePlanNodes(root, plan.paths);
+
         this.fillRow?.(root);
-        this.populateBoundElements(root, this.stackOf(within));
+        this.executeTemplatePlan(plan, root, nodes, this.stackOf(within));
 
         return root;
+    }
+
+    /** Drops cached compiled `<template>` plans after static `<template>.content` words or structure were rewritten in place. */
+    public invalidateTemplatePlans(): void {
+        this.templatePlans = new WeakMap<HTMLTemplateElement, CompiledTemplatePlan>();
+    }
+
+    private getOrCompileTemplatePlan(template: HTMLTemplateElement, templateRoot: Element): CompiledTemplatePlan {
+        const convertersRevision = this.extensions.converters.revision ?? 0;
+        const operationsRevision = this.operations.revision ?? 0;
+
+        if (convertersRevision !== this.convertersRevision || operationsRevision !== this.operationsRevision) {
+            this.templatePlans = new WeakMap<HTMLTemplateElement, CompiledTemplatePlan>();
+            this.convertersRevision = convertersRevision;
+            this.operationsRevision = operationsRevision;
+        }
+
+        let plan = this.templatePlans.get(template);
+
+        if (plan === undefined) {
+            const isOverridden = typeof this.operations.isOverriddenDefault === "function"
+                ? (kind: string) => this.operations.isOverriddenDefault!(kind)
+                : undefined;
+
+            plan = compileTemplatePlan(
+                templateRoot,
+                this.metadata,
+                this.extensions.converters,
+                componentId => this.componentSelector(componentId),
+                isOverridden
+             );
+            this.templatePlans.set(template, plan);
+        }
+
+        return plan;
+    }
+
+    private executeTemplatePlan(
+        plan: CompiledTemplatePlan,
+        root: Element,
+        nodes: readonly (Element | undefined)[],
+        stack: readonly ItemStackEntry[]
+    ): void {
+        const entries = plan.entries;
+
+        for (let i = 0; i < entries.length; i++) {
+            const entry = entries[i];
+            const element = nodes[entry.elementIndex];
+
+            if (element === undefined)
+                continue;
+
+            // If `fillRow` or an earlier structural operation (`Markup` / custom op) detached `element`, skip it as live TreeWalker does.
+            if (entry.mayDetach && !root.contains(element))
+                continue;
+
+            if (entry.drawnRowScopeIds.length > 0 && entryReadsDrawnRow(entry.drawnRowScopeIds, stack))
+                continue;
+
+            const binding = entry.binding;
+            const resolution = !entry.itemScoped
+                ? (this.state.has(binding, []) ? { ok: true as const, value: this.state.get(binding, []) } : { ok: false as const })
+                : evaluateCompiledBindingTemplate(stack, entry.compiledTemplate!);
+
+            if (!resolution.ok) {
+                if (binding.optional !== true && !this.unresolved.has(entry.bindingId)) {
+                    this.unresolved.add(entry.bindingId);
+                    logWarn("item binding value could not be resolved; the item's path stops short of the property.", { binding, stack });
+                }
+
+                continue;
+            }
+
+            const rawValue = resolution.value;
+
+            if ((rawValue === null || rawValue === undefined) && entry.skipsInitialNull)
+                continue;
+
+            if (entry.componentRootIndex < 0) {
+                logWarn("item binding component root was not found in the cloned template.", { binding });
+                continue;
+            }
+
+            const componentRoot = nodes[entry.componentRootIndex];
+
+            if (componentRoot === undefined)
+                continue;
+
+            const scope = "scope" in resolution ? resolution.scope : undefined;
+            const held = rawValue ?? binding.fallbackValue;
+            const value = shownValue(held, () => entry.translatable && !isContentItem(scope));
+            const markup = markupWords(held, this.extensions.converters);
+            const definition = entry.definition;
+            const resolved: ResolvedPropertyAddress = {
+                componentId: entry.componentId,
+                propertyId: binding.propertyId,
+                propertyName: definition.propertyName,
+                dynamicParameters: [],
+                component: componentRoot,
+                definition,
+                address: {
+                    component: { id: entry.componentId, dynamicParameters: [] },
+                    property: definition.propertyName
+                },
+                bindingId: entry.bindingId,
+                bindingSelector: null
+            };
+            const operations = entry.operations;
+
+            for (let opIndex = 0; opIndex < operations.length; opIndex++) {
+                const { operation, targetIndex, mayDetach } = operations[opIndex];
+                let target: Element | undefined;
+
+                if (targetIndex >= 0) {
+                    target = nodes[targetIndex];
+
+                    if (target === undefined || (mayDetach && !root.contains(target)))
+                        continue;
+                }
+                else {
+                    target = resolveOperationElements(componentRoot, operation, () => [element])[0];
+
+                    if (target === undefined)
+                        continue;
+                }
+
+                if (markup !== null && readsMarkup(operation, target))
+                    this.operations.apply({ resolved, operation, target, value: markup.value, convertedValue: markup.convertedFor(operation), local: false });
+                else
+                    this.operations.apply({ resolved, operation, target, value, convertedValue: this.extensions.converters.convert(operation.converter, value), local: false });
+            }
+        }
     }
 
     /**
@@ -435,7 +596,7 @@ export class ItemsTemplateRenderer {
         // No item template means the binding is not item-scoped, so its value is the last one the server pushed.
         const resolution = !isItemScoped(binding)
             ? (this.state.has(binding, []) ? { ok: true as const, value: this.state.get(binding, []) } : { ok: false as const })
-            : tryResolveItemTemplateValue(stack, binding.itemTemplate, binding.itemTemplateParameters);
+            : evaluateCompiledBindingTemplate(stack, getCompiledBindingTemplate(binding));
 
         if (!resolution.ok) {
             if (binding.optional !== true && !this.unresolved.has(bindingId)) {

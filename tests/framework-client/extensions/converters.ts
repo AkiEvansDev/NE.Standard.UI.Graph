@@ -21,6 +21,7 @@ export type ValueConverterRegistration = {
 
 export class ConverterRegistry {
     private readonly converters = new Map<string, ValueConverter>();
+    private version = 0;
 
     public constructor() {
         this.register({
@@ -28,6 +29,11 @@ export class ConverterRegistry {
             canConvert: context => webDomConverters.has(context.name),
             convert: context => webDomConverters.get(context.name)!(context.value)
         });
+        this.version = 0;
+    }
+
+    public get revision(): number {
+        return this.version;
     }
 
     public register(registration: ValueConverterRegistration): void {
@@ -40,6 +46,7 @@ export class ConverterRegistry {
         };
 
         this.converters.set(name, converter);
+        this.version++;
     }
 
     public convert(name: string | null | undefined, value: unknown): unknown {

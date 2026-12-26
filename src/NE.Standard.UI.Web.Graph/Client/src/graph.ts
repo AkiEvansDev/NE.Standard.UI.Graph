@@ -7,41 +7,19 @@ import { frameworkApi } from "./framework-api.ts";
 import { LayeredKind, LayeredKindDefinition } from "./graph/layered-kind.ts";
 import { NodesKindDefinition } from "./nodes/nodes-kind.ts";
 import { ProductionKind, ProductionKindDefinition } from "./production/production-kind.ts";
-import { registerNodes } from "./nodes/nodes.ts";
+import { registerNodesEvents, registerNodesRuntime } from "./nodes/nodes.ts";
+
+const GraphComponentTypes: readonly string[] = [
+    "graph.canvas.nodes",
+    "graph.nodes-parameters",
+    "graph.canvas.layered",
+    "graph.canvas.production"
+];
 
 const api = frameworkApi();
 
 // Every kind of canvas the package draws, by the name its renderer writes on the root.
 const kinds = [NodesKindDefinition, LayeredKindDefinition, ProductionKindDefinition] as readonly CanvasKindDefinition<CanvasDocument>[];
-
-// One engine per runtime root, reached by climbing from the canvas element an event, sink or effect names.
-const engines = new Map<ParentNode, GraphEngine>();
-
-function engineFor(element: Node): GraphEngine | null {
-    for (let current: Node | null = element; current !== null; current = current.parentNode) {
-        const found = engines.get(current as ParentNode);
-
-        if (found !== undefined)
-            return found;
-    }
-
-    return null;
-}
-
-api.registerEngine(context => {
-    const engine = new GraphEngine(context, kinds);
-
-    engines.set(context.root, engine);
-
-    return {
-        dispose(): void {
-            if (engines.get(context.root) === engine)
-                engines.delete(context.root);
-
-            engine.dispose();
-        }
-    };
-});
 
 // Ctrl+S, the menu's Save, or a command's save request, raised on the value element after its `change`; the command waits for
 // the document first and, bound `OnSubmit`, submits the canvas's form — the canvas counts itself saved once it answers.
@@ -50,12 +28,11 @@ api.registerEvent<CustomEvent<{ reason: string; id?: number; handled?: boolean }
     settlesValue: true,
     ownTarget: true,
     submitsForm: true,
-    dynamicParameters: context => [context.domEvent.detail?.reason ?? ""],
+    dynamicParameters: context => [...context.dynamicParameters, context.domEvent.detail?.reason ?? ""],
     started: context => {
         if (context.domEvent.detail !== null && typeof context.domEvent.detail === "object")
             context.domEvent.detail.handled = true;
-    },
-    completed: context => engineFor(context.component)?.saveCompleted(context.component, context.success, context.domEvent.detail?.id, context.domEvent.detail?.reason ?? "", context.dispatched)
+    }
 });
 
 // An entry an application put into one of the canvas's menus, raised on the entry as its menu's own event: the entry's keys, which
@@ -64,6 +41,8 @@ api.registerEvent<CustomEvent<{ target?: string }>>("menu-entry", {
     ownTarget: true,
     dynamicParameters: context => [...context.dynamicParameters, context.domEvent.detail?.target ?? ""]
 });
+
+registerNodesEvents(api);
 
 // A canvas's one writable value: the document, kept in memory so saves do not mutate a multi-kilobyte DOM attribute.
 api.registerValueReader({
@@ -106,25 +85,40 @@ api.registerConverter("graph-pin-choices", value => {
     return Object.keys(value).length === 0 ? null : JSON.stringify(value);
 });
 
-// A command asking for the sheet the viewer has: the canvas commits it and its save event follows, carrying the reason given here.
-api.registerEffect({
-    kind: SaveEffectKind,
-    handler: context => {
-        const effect = context.effect as { target?: { id?: unknown; dynamicParameters?: readonly unknown[] }; reason?: unknown };
-        const component = findCanvas(context, effect);
+api.registerEngine(context => {
+    const engine = new GraphEngine(context, kinds);
 
-        if (component !== null)
-            engineFor(component)?.requestSave(component, typeof effect.reason === "string" ? effect.reason : "");
-    }
-});
+    context.events.onCompleted<CustomEvent<{ reason: string; id?: number; handled?: boolean }>>("graph-save", completion => {
+        engine.saveCompleted(completion.component, completion.success, completion.domEvent.detail?.id, completion.domEvent.detail?.reason ?? "", completion.dispatched);
+    });
 
-registerNodes(api, engineFor);
+    // A command asking for the sheet the viewer has: the canvas commits it and its save event follows, carrying the reason given here.
+    context.effects.register({
+        kind: SaveEffectKind,
+        handler: effectContext => {
+            const effect = effectContext.effect as { target?: { id?: unknown; dynamicParameters?: readonly unknown[] }; reason?: unknown };
+            const component = findCanvas(effectContext, effect);
 
-// A graph's nodes: its bound collection reaches the canvas as values, the initial reset and insert among them.
-api.registerCollectionSink({ kind: "layered", handler: change => engineFor(change.component)?.kindOf(change.component, LayeredKind)?.applyChange(change) });
+            if (component !== null)
+                engine.requestSave(component, typeof effect.reason === "string" ? effect.reason : "");
+        }
+    });
 
-// A production graph's catalogue: resources and crafts in one bound collection, reaching the canvas the same way.
-api.registerCollectionSink({ kind: "production", handler: change => engineFor(change.component)?.kindOf(change.component, ProductionKind)?.applyChange(change) });
+    const stopNodes = registerNodesRuntime(context, engine);
+
+    // A graph's nodes: its bound collection reaches the canvas as values, the initial reset and insert among them.
+    context.collectionSinks.register({ kind: "layered", handler: change => engine.kindOf(change.component, LayeredKind)?.applyChange(change) });
+
+    // A production graph's catalogue: resources and crafts in one bound collection, reaching the canvas the same way.
+    context.collectionSinks.register({ kind: "production", handler: change => engine.kindOf(change.component, ProductionKind)?.applyChange(change) });
+
+    return {
+        dispose(): void {
+            stopNodes();
+            engine.dispose();
+        }
+    };
+}, { componentTypes: GraphComponentTypes });
 
 // One corner of a corner radius as the wire carries it, in px; unset clears the variable, and the stylesheet's radius stands.
 function cornerCss(value: unknown, corner: "topLeft" | "topRight" | "bottomRight" | "bottomLeft"): string {

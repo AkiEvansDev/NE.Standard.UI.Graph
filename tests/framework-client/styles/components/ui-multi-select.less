@@ -166,10 +166,7 @@
 
 .ui-multi-select__chip-remove@{ui-keyboard-focus} {
     background-color: color-mix(in srgb, currentColor 16%, transparent);
-}
-
-.ui-multi-select__chip-remove:focus-visible {
-    outline: none;
+    .ui-keyboard-frame();
 }
 
 // Every field's clear rule; empty while no chip stands in the field, which the chips' host says (`data-ui-select-chips`, the render

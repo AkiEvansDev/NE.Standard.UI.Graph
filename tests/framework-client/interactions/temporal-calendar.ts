@@ -2,7 +2,7 @@
 // what a press on a day writes. The engine that owns both surfaces is `temporal-picker-engine.ts`.
 
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
-import { CalendarClass, TemporalCellAttribute, TemporalCentredAttribute, TemporalDayAttribute, TemporalFirstDayAttribute, TemporalInputClass, TemporalInputDayClass, TemporalInputMonthClass, TemporalInputTimeCellClass, TemporalInputTimeColumnClass, TemporalNavAttribute, TemporalUnitAttribute } from "../addressing/dom-attributes.ts";
+import { TemporalCellAttribute, TemporalCentredAttribute, TemporalDayAttribute, TemporalFirstDayAttribute, TemporalInputClass, TemporalInputDayClass, TemporalInputMonthClass, TemporalInputTimeCellClass, TemporalInputTimeColumnClass, TemporalNavAttribute, TemporalUnitAttribute } from "../addressing/dom-attributes.ts";
 import { localDate, pad } from "../rendering/temporal-format.ts";
 import type { TemporalCulturePack } from "../rendering/temporal-format.ts";
 import { clientStrings } from "../rendering/client-strings.ts";
@@ -10,9 +10,9 @@ import { isSheet } from "./anchored-popup.ts";
 import { focusAsLastInput, focusByPointer } from "./popup-focus.ts";
 import { applyRovingTabIndex, isRovingCandidate, isRovingKey, moveRovingFocus, resolveRovingTarget } from "./roving-focus.ts";
 import { resolveRowTarget } from "./row-cursor.ts";
-import { clampToRange, defaultMoment, hourLabel, isDayOffered, isRange, isTimeCellDisabled, isTwelveHour, parseCanonical, readCulturePack, readDayOffer, readFormat, readMode, readPeriodDistance, readStep, readValue, readValueOf, stepFor, toCanonical, unitValue, writeValueOf } from "./temporal-dom.ts";
+import { clampToRange, defaultMoment, hourLabel, isDayOffered, isMomentNowOffered, isRange, isTimeCellDisabled, isTwelveHour, parseCanonical, readCulturePack, readDayOffer, readFormat, readMode, readPeriodDistance, readStep, readValue, readValueOf, stepFor, toCanonical, unitValue, writeValueOf } from "./temporal-dom.ts";
 import { chooseDay as choosePeriodDay, isChosenPeriodSpanning, isHeldApart, isWithinChosenPeriod, isWithinPeriod, startOfDay, withTime } from "./temporal-range.ts";
-import type { DayOffer, TemporalMode, TimeStep, TimeUnit } from "./temporal-dom.ts";
+import type { DayOffer, TimeStep, TimeUnit } from "./temporal-dom.ts";
 import type { Period, PeriodChoice, PeriodDistance, PeriodEnd } from "./temporal-range.ts";
 
 // The month pane's columns, as its stylesheet lays the twelve out: four rows of three.
@@ -30,11 +30,11 @@ export type CalendarState = {
 
     focusedDay: Date | null;
 
-    /** Which end of a period the next choice sets; a single value is always its start. */
+    /** Which end of a period the clock edits; a single value is always its start. */
     activeEnd: PeriodEnd;
     /** The day under the pointer while an end is being chosen, for the span drawn ahead of the click. */
     hoverDay: Date | null;
-    /** A start was chosen on the calendar and its end not yet: the span to an end kept from before is not tinted meanwhile. */
+    /** Whether the next press on the calendar sets the period's end rather than starting from its start. */
     choosingEnd: boolean;
 };
 
@@ -57,7 +57,7 @@ export function renderCalendar(root: HTMLElement, state: CalendarState, culture:
     const days = state.pane === "days";
     const previous = navButton("previous", "‹", days ? clientStrings.text("ui.picker.month.previous") : clientStrings.text("ui.picker.year.previous"));
 
-    previous.disabled = turnedView(offer, state, -1) === null;
+    setCalendarDisabled(previous, turnedView(offer, state, -1) === null);
     header.append(previous);
 
     const label = navButton("pane", days ? `${culture.monthNames[state.view.getMonth()]} ${state.view.getFullYear()}` : String(state.view.getFullYear()));
@@ -66,7 +66,7 @@ export function renderCalendar(root: HTMLElement, state: CalendarState, culture:
 
     const next = navButton("next", "›", days ? clientStrings.text("ui.picker.month.next") : clientStrings.text("ui.picker.year.next"));
 
-    next.disabled = turnedView(offer, state, 1) === null;
+    setCalendarDisabled(next, turnedView(offer, state, 1) === null);
     header.append(next);
     calendar.append(header);
 
@@ -82,16 +82,9 @@ export function renderCalendar(root: HTMLElement, state: CalendarState, culture:
  * it sets the start the days too near Max for any end to fit.
  */
 export function readCalendarOffer(root: HTMLElement, state: CalendarState): DayOffer {
-    const choosingEnd = isRange(root) && pressedEnd(root, state) === "end";
+    const choosingEnd = isRange(root) && state.choosingEnd;
 
     return readDayOffer(root, choosingEnd ? readValueOf(root, false) : null, isRange(root) && !choosingEnd);
-}
-
-/** The end the next press on a day sets: a calendar in place has no fields to say which, so once its period is whole a press starts the next. */
-export function pressedEnd(root: HTMLElement, state: CalendarState): PeriodEnd {
-    const whole = !state.choosingEnd && readValueOf(root, false) !== null && readValueOf(root, true) !== null;
-
-    return root.classList.contains(CalendarClass) && whole ? "start" : state.activeEnd;
 }
 
 /**
@@ -189,7 +182,7 @@ function renderDayGrid(root: HTMLElement, state: CalendarState, culture: Tempora
             cell.classList.add(`${TemporalInputDayClass}--within`);
 
         if (!isDayOffered(offer, canonical))
-            cell.disabled = true;
+            setCalendarDisabled(cell, true);
 
         grid.append(cell);
     }
@@ -217,7 +210,7 @@ function renderMonthGrid(state: CalendarState, culture: TemporalCulturePack, off
         }
 
         if (!isWithinBounds(offer, periodKey(localDate(state.view.getFullYear(), month, 1), 7)))
-            cell.disabled = true;
+            setCalendarDisabled(cell, true);
 
         grid.append(cell);
     }
@@ -225,7 +218,7 @@ function renderMonthGrid(state: CalendarState, culture: TemporalCulturePack, off
     // One stop of the Tab order, on the month shown, else the first on offer; the arrows walk the rest.
     const cells = [...grid.children] as HTMLButtonElement[];
 
-    applyRovingTabIndex(cells, cells.find(cell => cell.getAttribute("aria-current") === "true" && !cell.disabled) ?? cells.find(cell => !cell.disabled) ?? null);
+    applyRovingTabIndex(cells, cells.find(cell => cell.getAttribute("aria-current") === "true" && !isCalendarDisabled(cell)) ?? cells.find(cell => !isCalendarDisabled(cell)) ?? null);
 
     return grid;
 }
@@ -244,7 +237,7 @@ function moveMonthByKey(cell: HTMLElement, key: string): HTMLElement | null {
         return null;
 
     for (let target = index + move.offset; target >= 0 && target < cells.length; target += move.step) {
-        if (!cells[target].disabled)
+        if (!isCalendarDisabled(cells[target]))
             return cells[target];
     }
 
@@ -264,29 +257,20 @@ function monthMove(key: string, column: number): { readonly offset: number; read
     }
 }
 
-/** "Start" or "End": which end of the period the next click sets — two switchable buttons on a time-only sheet, a caption beside a calendar. */
-export function renderPeriodCaption(root: HTMLElement, state: CalendarState): HTMLElement {
-    const endActive = pressedEnd(root, state) === "end";
+/** "Start" and "End": which end of a time period the phone sheet's one wheel edits. */
+export function renderPeriodEnds(state: CalendarState): HTMLElement {
+    const endActive = state.activeEnd === "end";
+    const ends = element("div", `${TemporalInputClass}__period-ends`);
+    const startButton = navButton("end:start", clientStrings.text("ui.picker.start"));
+    const endButton = navButton("end:end", clientStrings.text("ui.picker.end"));
 
-    if (readMode(root) === "time") {
-        const ends = element("div", `${TemporalInputClass}__period-ends`);
-        const startButton = navButton("end:start", clientStrings.text("ui.picker.start"));
-        const endButton = navButton("end:end", clientStrings.text("ui.picker.end"));
+    startButton.setAttribute("aria-pressed", endActive ? "false" : "true");
+    endButton.setAttribute("aria-pressed", endActive ? "true" : "false");
+    startButton.classList.toggle(`${TemporalInputClass}__nav--selected`, !endActive);
+    endButton.classList.toggle(`${TemporalInputClass}__nav--selected`, endActive);
+    ends.append(startButton, endButton);
 
-        startButton.setAttribute("aria-pressed", endActive ? "false" : "true");
-        endButton.setAttribute("aria-pressed", endActive ? "true" : "false");
-        startButton.classList.toggle(`${TemporalInputClass}__nav--selected`, !endActive);
-        endButton.classList.toggle(`${TemporalInputClass}__nav--selected`, endActive);
-        ends.append(startButton, endButton);
-
-        return ends;
-    }
-
-    const caption = element("div", `${TemporalInputClass}__period-caption`);
-
-    caption.textContent = clientStrings.text(endActive ? "ui.picker.end" : "ui.picker.start");
-
-    return caption;
+    return ends;
 }
 
 /**
@@ -357,12 +341,13 @@ export function chooseCalendarDay(root: HTMLElement, state: CalendarState, day: 
  */
 function choosePeriodEnd(root: HTMLElement, state: CalendarState, day: Date): void {
     const apart = readPeriodDistance(root);
-    const choice = choosePeriodDay({ start: readValueOf(root, false), end: readValueOf(root, true) }, state.activeEnd, withTime(day, defaultMoment(root)), apart);
+    const active: PeriodEnd = state.choosingEnd ? "end" : "start";
+    const choice = choosePeriodDay({ start: readValueOf(root, false), end: readValueOf(root, true) }, active, withTime(day, defaultMoment(root)), apart);
     const held = holdInBounds(root, choice, apart);
 
-    state.focusedDay = held.end ?? held.start;
+    state.focusedDay = choice.complete ? (held.end ?? held.start) : held.start;
     state.view = startOfMonth(day);
-    state.activeEnd = choice.active;
+    state.activeEnd = choice.complete ? "end" : "start";
     state.choosingEnd = !choice.complete;
     state.hoverDay = null;
 
@@ -475,8 +460,8 @@ export function applyRovingDay(surface: HTMLElement, state: CalendarState, value
 
     const target = state.focusedDay ?? value ?? new Date();
     const canonical = toCanonical(startOfDay(target), "date");
-    const focused = cells.find(cell => cell.getAttribute(TemporalDayAttribute) === canonical && !cell.disabled)
-        ?? cells.find(cell => !cell.disabled);
+    const focused = cells.find(cell => cell.getAttribute(TemporalDayAttribute) === canonical && !isCalendarDisabled(cell))
+        ?? cells.find(cell => !isCalendarDisabled(cell));
 
     if (focused === undefined)
         return;
@@ -490,8 +475,8 @@ export function applyRovingDay(surface: HTMLElement, state: CalendarState, value
 
 /** Tints the days a click on the hovered day would take into the period: from the start up to the pointer, ahead of the click. */
 export function applyPeriodPreview(root: HTMLElement, state: CalendarState): void {
-    // By the end the press would set: in place, a whole period's next press starts the next, so no band runs ahead of it.
-    const start = pressedEnd(root, state) === "end" && state.hoverDay !== null ? readValueOf(root, false) : null;
+    // Only while the end is being chosen: once a period is whole, the next press starts a new one and no band runs ahead of it.
+    const start = isRange(root) && state.choosingEnd && state.hoverDay !== null ? readValueOf(root, false) : null;
     const hover = state.hoverDay;
     // The band runs from the start to the pointer's day only past the start, and to a day a click can choose; before the start, a click
     // starts the period over.
@@ -604,7 +589,7 @@ function renderTimeColumn(picker: HTMLElement, unit: TimeUnit, increment: number
             cell.classList.add(`${TemporalInputTimeCellClass}--selected`);
 
         if (isTimeCellDisabled(picker, unit, candidate, value, end))
-            cell.disabled = true;
+            setCalendarDisabled(cell, true);
         else if (roving === null || candidate === current)
             roving = cell;
 
@@ -705,16 +690,25 @@ export function restoreTimeFocus(popup: HTMLElement, unit: string | null): void 
         focusAsLastInput(cell);
 }
 
-export function renderFooter(mode: TemporalMode): HTMLElement {
+export function renderFooter(root: HTMLElement, state: CalendarState): HTMLElement {
+    const mode = readMode(root);
     const footer = element("div", `${TemporalInputClass}__popup-footer`);
+    const now = navButton("now", clientStrings.text(mode === "date" ? "ui.picker.today" : "ui.picker.now"));
 
-    footer.append(navButton("now", clientStrings.text(mode === "date" ? "ui.picker.today" : "ui.picker.now")));
+    setCalendarDisabled(now, !isNowOffered(root, state));
+    footer.append(now);
     footer.append(navButton("clear", clientStrings.text("ui.picker.clear")));
 
     // No choice closes the popup, so every picker has a way to say it is finished.
     footer.append(navButton("done", clientStrings.text("ui.picker.done")));
 
     return footer;
+}
+
+export function isNowOffered(root: HTMLElement, state: CalendarState): boolean {
+    return readMode(root) === "date"
+        ? isDayOffered(readCalendarOffer(root, state), toCanonical(new Date(), "date"))
+        : isMomentNowOffered(root, state.choosingEnd || (readMode(root) === "time" && state.activeEnd === "end"));
 }
 
 /** The dial's cell under the pointer takes the keyboard's while a dial cell holds the focus, as a day does in the grid. */
@@ -780,7 +774,18 @@ function siblingColumnCell(column: HTMLElement, offset: number): HTMLElement | n
         return null;
 
     return target.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}--selected`)
-        ?? target.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}:not(:disabled)`);
+        ?? target.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}:not([aria-disabled="true"])`);
+}
+
+export function isCalendarDisabled(element: Element): boolean {
+    return element.getAttribute("aria-disabled") === "true";
+}
+
+function setCalendarDisabled(element: Element, disabled: boolean): void {
+    if (disabled)
+        element.setAttribute("aria-disabled", "true");
+    else
+        element.removeAttribute("aria-disabled");
 }
 
 // Brought to the middle rather than merely into view: the middle is where the column reads. Parked there as the engine's own centring

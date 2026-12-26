@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using NE.Standard.UI.Graph;
-using NE.Standard.UI.Web.Abstractions.Rendering;
+using NE.Standard.UI.Primitives.Json;
 using Xunit;
 
 namespace NE.Test.Standard.UI.Graph;
@@ -66,7 +66,7 @@ public sealed class UIGraphDocumentTests
             }
             """;
 
-        UIGraphDocument? read = JsonSerializer.Deserialize<UIGraphDocument>(json, WebWireJson.CreateOptions());
+        UIGraphDocument? read = JsonSerializer.Deserialize<UIGraphDocument>(json, UIWireJson.CreateOptions());
 
         Assert.NotNull(read);
 

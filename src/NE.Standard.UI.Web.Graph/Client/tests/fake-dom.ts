@@ -440,11 +440,11 @@ export class FakeElement {
     }
 
     public matches(selector: string): boolean {
-        return matchesSelector(this, selector, null);
+        return matchesSelector(this, selector, this);
     }
 
     public closest(selector: string): FakeElement | null {
-        return this.matches(selector) ? this : this.parent?.closest(selector) ?? null;
+        return closestMatching(this, selector, this);
     }
 
     public querySelectorAll(selector: string): FakeElement[] {
@@ -759,6 +759,15 @@ export function installFakeDom(extra: Readonly<Record<string, unknown>> = {}): v
 /** The stand-in — an element, an event, a service's few members — as the type the module under test takes. */
 export function real<T = HTMLElement>(element: unknown): T {
     return element as T;
+}
+
+function closestMatching(start: FakeElement, selector: string, scope: FakeElement): FakeElement | null {
+    for (let current: FakeElement | null = start; current !== null; current = current.parent) {
+        if (matchesSelector(current, selector, scope))
+            return current;
+    }
+
+    return null;
 }
 
 function splitList(selector: string): string[] {

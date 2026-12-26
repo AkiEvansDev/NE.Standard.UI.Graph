@@ -19,14 +19,13 @@ Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: {
         NEStandardUI: {
-            contractVersion: 4,
+            contractVersion: 5,
             registerEvent: (name: string, registration: EventRegistration = {}) => registered.set(name, registration),
             registerConverter: () => undefined,
             registerDomOperation: () => undefined,
             registerEffect: () => undefined,
             registerValueReader: () => undefined,
             registerCollectionSink: () => undefined,
-            registerStrings: () => undefined,
             registerEngine: () => undefined
         }
     }
@@ -48,4 +47,29 @@ test("a menu entry's pick carries the entry's own keys, then the id of what its 
     });
 
     assert.deepEqual(keys, ["share", "share-mail", "n1"]);
+});
+
+test("canvas save, node click and picture upload append event values after any enclosing row keys", () => {
+    const saveKeys = registered.get("graph-save")?.dynamicParameters?.({
+        domEvent: new CustomEvent("graph-save", { detail: { reason: "auto" } }),
+        component: null as unknown as Element,
+        componentId: 15,
+        dynamicParameters: ["row-1"]
+    });
+    const clickKeys = registered.get("node-click")?.dynamicParameters?.({
+        domEvent: new CustomEvent("node-click", { detail: { nodeId: "node-7" } }),
+        component: null as unknown as Element,
+        componentId: 15,
+        dynamicParameters: ["row-1"]
+    });
+    const uploadKeys = registered.get("graph-image-upload")?.dynamicParameters?.({
+        domEvent: new CustomEvent("graph-image-upload", { detail: { keys: ["node-7", "Avatar", "sel-1", "pic.png"] } }),
+        component: null as unknown as Element,
+        componentId: 15,
+        dynamicParameters: ["row-1"]
+    });
+
+    assert.deepEqual(saveKeys, ["row-1", "auto"]);
+    assert.deepEqual(clickKeys, ["row-1", "node-7"]);
+    assert.deepEqual(uploadKeys, ["row-1", "node-7", "Avatar", "sel-1", "pic.png"]);
 });

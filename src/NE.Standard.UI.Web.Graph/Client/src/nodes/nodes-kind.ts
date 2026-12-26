@@ -26,7 +26,6 @@ const EditorSelector = ".ui-graph__editor";
 const PanelSelector = "[data-ui-graph-log], [data-ui-graph-run], .ui-graph__run-panel";
 export const CatalogAttribute = "data-ui-graph-catalog";
 export const PinChoicesAttribute = "data-ui-graph-pin-choices";
-export const MaxImageSizeAttribute = "data-ui-graph-max-image-size";
 
 export const NodesKindDefinition: CanvasKindDefinition<GraphDocument> = {
     name: "nodes",
@@ -174,7 +173,7 @@ export class NodesKind implements CanvasKind {
             readValue: component => context.values.read(component),
             isRefused: component => context.values.isRefused(component),
             pinChoices: () => readPinChoices(this.services.root.getAttribute(PinChoicesAttribute)),
-            maxImageSize: () => readMaxImageSize(this.services.root.getAttribute(MaxImageSizeAttribute)),
+            maxImageSize: () => readMaxImageSize(this.services.root.getAttribute(context.names.fileMaxSize)),
             missingPins: nodeId => synthesizeMissingPins(this.document, nodeId)
         });
     }
@@ -320,8 +319,8 @@ export class NodesKind implements CanvasKind {
     }
 
     public maxImageSizeChanged(): void {
-        const canvasMaxImageSize = readMaxImageSize(this.services.root.getAttribute(MaxImageSizeAttribute));
         const fileMaxSizeAttribute = this.services.context.names.fileMaxSize;
+        const canvasMaxImageSize = readMaxImageSize(this.services.root.getAttribute(fileMaxSizeAttribute));
 
         for (const type of this.types.values()) {
             for (const pin of type.inputs) {

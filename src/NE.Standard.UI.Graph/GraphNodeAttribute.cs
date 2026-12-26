@@ -177,7 +177,7 @@ public sealed class GraphInputAttribute : Attribute
 
     /// <summary>
     /// Gets or sets the largest picture file taken on an <see cref="Image"/> input, in bytes; zero leaves the canvas's own
-    /// <c>MaxImageSize</c> in force.
+    /// <c>MaxFileSize</c> in force.
     /// </summary>
     public long MaxFileSize
     {

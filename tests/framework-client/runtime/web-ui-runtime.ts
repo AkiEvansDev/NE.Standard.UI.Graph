@@ -54,7 +54,7 @@ import type { UnsavedValue } from "../updates/value-binding-engine";
 import { CleanupScope } from "./cleanup-scope";
 import {
     createEventPipelineAndWindows, createItemsSubsystems, createPluginEngineContext, EngineContext, PluginEngine,
-    PluginEngineContext, startCoreComponentEngines
+    PluginEngineContext, PluginEngineOptions, startCoreComponentEngines
 } from "./component-engines";
 import { ConnectionWatch } from "./connection-watch";
 import { nameOfPackageEngine, startEngine } from "./engine-start";
@@ -62,20 +62,21 @@ import { ExtensionRegistry } from "./extension-registry";
 import { FailureNotice } from "./failure-notice";
 import { exposeGlobalApi, unexposeGlobalApi } from "./global-api";
 import { readWebUIMetadata } from "./metadata-reader";
+import { rewritePageWords } from "./page-words";
 import { forgetReload, sessionMemory } from "./reload-guard";
 import { WebUIRuntimeOptions } from "./runtime-options";
 import {
     applyStagedOrImmediateChanges, buildAttachRequest, contentRegion, createFailureNotice, createInteractionEngine,
     createLeaveGuardOptions, createRuntimeEffectRegistry, createValueBindingEngine, delay, documentParsedAsync,
     followInPlaceUrl, holdInboundQueue, holdsPaintedPageWritten, registerRuntimeEffects, reloadForFreshRuntimeVerdict,
-    reloadForViewVerdict, revisitRuntimeUrl, rewritePageWords, showConnectionLostNotification, showFromStart,
+    reloadForViewVerdict, revisitRuntimeUrl, showConnectionLostNotification, showFromStart,
     switchRuntimeLanguageAsync, wireTransportCallbacks
 } from "./runtime-words";
 import { StashedPage, UnsavedStash } from "./unsaved-stash";
 import { readHydration, scheduleHydratedItemsHosts, scheduleHydratedPageWritten } from "./web-hydration";
 import { getOrCreateWindowId } from "./window-id";
 
-export type { Badges, Icons, PluginEngine, PluginEngineContext, PropertyWriting, Urls } from "./component-engines";
+export type { Badges, Icons, PluginCollectionSinks, PluginDomOperations, PluginEffects, PluginEngine, PluginEngineContext, PluginEngineOptions, PluginEvents, PropertyWriting, Urls } from "./component-engines";
 
 const DefaultWindowIdStorageKey = "ne.standard.ui.windowId";
 const AttachRetryDelaysMilliseconds = [500, 1000, 2000];
@@ -145,7 +146,7 @@ export class WebUIRuntime {
     private currentPending = false;
     private markCurrent: () => void = () => { };
     private inbound: Promise<void> | null = null;
-    private enginesAwaitingHydration: PluginEngine[] | null = [];
+    private enginesAwaitingHydration: { readonly start: PluginEngine; readonly options?: PluginEngineOptions }[] | null = [];
     private readonly engineDisposers: (() => void)[] = [];
     private languageSwitches = 0;
     private readonly numberInputs: NumberInputEngine | null = null;
@@ -342,7 +343,7 @@ export class WebUIRuntime {
             this.tables = tables;
             this.windows = windows;
 
-            this.pluginContext = createPluginEngineContext(this.engineContext, this.metadata, propertyPatchEngine, valueBinding, builtValidation, itemsTemplates, itemsRenderer, this.virtualization, this.windows, this.tables, element => this.readPluginValue(element));
+            this.pluginContext = createPluginEngineContext(this.engineContext, this.cleanupScope, this.metadata, propertyPatchEngine, valueBinding, builtValidation, itemsTemplates, itemsRenderer, this.virtualization, this.windows, this.tables, this.extensions, eventPipeline, element => this.readPluginValue(element));
 
             wireTransportCallbacks(this.transport, this.sessionKey, this.dispatcher, this.effects, this.dom, this.windows, this.updateProcessor, this.notifications, (changes, before, runtime) => this.applyChanges(changes, before, runtime), runtime => this.holdsRuntime(runtime), () => this.attachAsync(), () => this.awaitSnapshot(), reason => this.loseConnection(reason));
             this.connection = new ConnectionWatch({ root: document.documentElement, connection: { onReconnecting: handler => this.transport.onReconnecting(handler) }, notifications: this.notifications });
@@ -553,8 +554,17 @@ export class WebUIRuntime {
         const initialSearch = window.location.search;
         const connected = this.connectAsync();
 
-        this.hydrate();
-        this.startEnginesAwaitingHydration();
+        this.extensions.operations.beginHydration();
+        this.extensions.collectionSinks.beginHydration();
+
+        try {
+            this.hydrate();
+            this.startEnginesAwaitingHydration();
+        }
+        finally {
+            this.extensions.operations.endHydration();
+            this.extensions.collectionSinks.endHydration();
+        }
 
         const syncInitialTabs = (): void => {
             if (initialSearch.length <= 1)
@@ -649,8 +659,8 @@ export class WebUIRuntime {
 
         this.enginesAwaitingHydration = null;
 
-        for (const start of engines)
-            this.startPackageEngine(start);
+        for (const entry of engines)
+            this.startPackageEngine(entry.start, entry.options);
     }
 
     public addEvent<TEvent extends Event = Event>(name: string, registration: Omit<EventRegistration<TEvent>, "name"> = {}): void {
@@ -677,17 +687,13 @@ export class WebUIRuntime {
         this.extensions.registerCollectionSink(registration);
     }
 
-    public addStrings(words: Readonly<Record<string, string>>): void {
-        clientStrings.register(words);
-    }
-
-    public addEngine(start: PluginEngine): void {
+    public addEngine(start: PluginEngine, options?: PluginEngineOptions): void {
         if (this.enginesAwaitingHydration !== null) {
-            this.enginesAwaitingHydration.push(start);
+            this.enginesAwaitingHydration.push({ start, options });
             return;
         }
 
-        this.startPackageEngine(start);
+        this.startPackageEngine(start, options);
     }
 
     public hasUnsavedCloseWork(): boolean {
@@ -765,7 +771,10 @@ export class WebUIRuntime {
         this.cleanupScope.dispose();
     }
 
-    private startPackageEngine(start: PluginEngine): void {
+    private startPackageEngine(start: PluginEngine, options?: PluginEngineOptions): void {
+        if (options?.componentTypes !== undefined && !this.metadata.hasAnyComponentType(options.componentTypes))
+            return;
+
         const dispose = this.cleanupScope.run(() => startEngine(nameOfPackageEngine(start), start, this.pluginContext));
 
         if (dispose !== null)

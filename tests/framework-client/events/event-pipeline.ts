@@ -17,7 +17,7 @@ import { EventRequestFactory } from "./event-request-factory.ts";
 import { markPending, PendingDelayMilliseconds, PendingEventName } from "./pending-mark.ts";
 import { logDebug, logError } from "../metadata/logger.ts";
 import { CommandExpired } from "../transport/attach-gate.ts";
-import { listen } from "../runtime/cleanup-scope.ts";
+import { listen, registerRuntimeCleanup } from "../runtime/cleanup-scope.ts";
 
 type PipelineInteractions = {
     hasEvent(eventName: string): boolean;
@@ -28,24 +28,32 @@ type PipelineInteractions = {
 
 type PipelineValidation = {
     runSubmitValidation(formId: string): boolean;
-    hasFormError?(formId: string): boolean;
-    focusFirstInvalid(formId: string): void;
+    runComponentSubmitValidation(componentId: number, component: Element): boolean;
+    hasFormError(formId: string): boolean;
+    hasComponentError(componentId: number, component: Element): boolean;
+    focusFirstInvalid(formId: string): boolean;
+    focusInvalidComponent(component: Element): boolean;
     focusField(component: Element): void;
     isRefused(component: Element): boolean;
 };
 
 type PipelineValueBinding = {
     whenSent(): Promise<void>;
-    whenSettled?(component: Element): Promise<void>;
-    isSendDropped?(component: Element): boolean;
-    batch?<T>(work: () => T): T;
-    pressForm(formId: string): PressedForm;
-    queueFormSubmit?(formId: string, pressedValues?: FormValues, readsNow?: (field: Element) => boolean): {
+    whenSettled(component: Element): Promise<void>;
+    isSendDropped(component: Element): boolean;
+    batch<T>(work: () => T): T;
+    pressForm(formId: string): PressedForm | null;
+    pressComponent(component: Element): PressedForm | null;
+    queueFormSubmit(formId: string, pressedValues?: FormValues, readsNow?: (field: Element) => boolean): {
         readonly components: readonly Element[];
         readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
     };
-    submitFormAsync(formId: string, pressedValues?: FormValues, skipField?: (field: Element) => boolean): Promise<void>;
+    queueComponentSubmit(component: Element, pressedValues?: FormValues): {
+        readonly components: readonly Element[];
+        readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
+    };
     conflictedField(formId: string): Element | null;
+    conflictedInComponent(component: Element): Element | null;
 };
 
 export type EventPipelineOptions = {
@@ -91,9 +99,11 @@ type EventOutcome = Pick<EventCompletionContext, "dispatched" | "success" | "err
 /** An event the page turned away before it reached the server: nothing ran, and nothing landed. */
 const Refused: EventOutcome = { dispatched: false, success: false };
 
-/** The form a submit sends: as it stood at the press, and the pickers whose uploads it waited for. */
+/** The form (or self-submitting component without `FormId`) a submit sends: as it stood at the press, and the pickers whose uploads it waited for. */
 type SubmittedForm = {
-    readonly formId: string;
+    readonly formId: string | null;
+    readonly component: Element;
+    readonly componentId: number;
     /** Left out where it waited for no upload: the fields are read as they stand. Closed once the submit's answer is applied. */
     readonly pressed?: PressedForm;
     readonly waited: ReadonlySet<Element>;
@@ -118,6 +128,8 @@ export class EventPipeline {
     private readonly registry: EventRegistry;
     private readonly requestFactory = new EventRequestFactory();
     private readonly turns = new CommandTurns();
+    private readonly startedHandlers = new Map<string, Set<(context: EventDispatchContext) => void>>();
+    private readonly completionHandlers = new Map<string, Set<(context: EventCompletionContext) => void>>();
 
     public constructor(options: EventPipelineOptions) {
         this.options = options;
@@ -145,6 +157,44 @@ export class EventPipeline {
 
         if (this.shouldAttach(registered) && (hearsAnew || !this.registry.isAttached(registered.name)))
             this.attachEvent(registered);
+    }
+
+    public addEventStartedHandler<TEvent extends Event = Event>(name: string, handler: (context: EventDispatchContext<TEvent>) => void): () => void {
+        let bucket = this.startedHandlers.get(name);
+
+        if (bucket === undefined) {
+            bucket = new Set();
+            this.startedHandlers.set(name, bucket);
+        }
+
+        const typed = handler as (context: EventDispatchContext) => void;
+        bucket.add(typed);
+
+        const stop = (): void => {
+            bucket.delete(typed);
+        };
+
+        registerRuntimeCleanup(stop);
+        return stop;
+    }
+
+    public addEventCompletionHandler<TEvent extends Event = Event>(name: string, handler: (context: EventCompletionContext<TEvent>) => void): () => void {
+        let bucket = this.completionHandlers.get(name);
+
+        if (bucket === undefined) {
+            bucket = new Set();
+            this.completionHandlers.set(name, bucket);
+        }
+
+        const typed = handler as (context: EventCompletionContext) => void;
+        bucket.add(typed);
+
+        const stop = (): void => {
+            bucket.delete(typed);
+        };
+
+        registerRuntimeCleanup(stop);
+        return stop;
     }
 
     /**
@@ -267,18 +317,43 @@ export class EventPipeline {
         // Told whatever happens, a dropped connection included, or a package awaiting its sent value's answer would wait for ever.
         try {
             registration.started?.(context);
+            this.notifyStarted(eventName, context);
 
             const outcome = await this.runAsync(eventName, registration, resolved.element, context);
+            const completion: EventCompletionContext = { ...context, ...outcome };
 
-            registration.completed?.({ ...context, ...outcome });
+            registration.completed?.(completion);
+            this.notifyCompleted(eventName, completion);
         }
         catch (error) {
             const dispatched = error instanceof DispatchFailure;
             const reason = dispatched ? error.reason : error;
+            const completion: EventCompletionContext = { ...context, dispatched, success: false, error: String(reason) };
 
-            registration.completed?.({ ...context, dispatched, success: false, error: String(reason) });
+            registration.completed?.(completion);
+            this.notifyCompleted(eventName, completion);
             throw reason;
         }
+    }
+
+    private notifyStarted(eventName: string, context: EventDispatchContext): void {
+        const handlers = this.startedHandlers.get(eventName);
+
+        if (handlers === undefined)
+            return;
+
+        for (const handler of [...handlers])
+            handler(context);
+    }
+
+    private notifyCompleted(eventName: string, context: EventCompletionContext): void {
+        const handlers = this.completionHandlers.get(eventName);
+
+        if (handlers === undefined)
+            return;
+
+        for (const handler of [...handlers])
+            handler(context);
     }
 
     /** The command the event stands for, from the request to its answer; what it came to is what the registration is told. */
@@ -311,12 +386,16 @@ export class EventPipeline {
         }
 
         const endMark = this.startPendingMark(eventName, element, context);
-        const submitFormId = element.getAttribute(SubmitFormIdAttribute) ?? (registration.submitsForm === true ? fieldFormId(context) : null);
+        const submitFormId = element.getAttribute(SubmitFormIdAttribute) ?? (registration.submitsForm === true ? this.fieldFormId(context) : null);
 
         let form: SubmittedForm | null | undefined = null;
 
         try {
-            form = submitFormId === null ? null : await this.waitForUploadsAsync(submitFormId, element, context);
+            form = submitFormId !== null
+                ? await this.waitForUploadsAsync(submitFormId, element, context)
+                : registration.submitsForm === true
+                    ? { formId: null, component: element, componentId: context.componentId, pressed: this.options.valueBinding?.pressComponent(element) ?? undefined, waited: new Set<Element>() }
+                    : null;
 
             if (form === undefined)
                 return Refused;
@@ -355,13 +434,11 @@ export class EventPipeline {
     private async waitForUploadsAsync(formId: string, element: Element, context: EventDispatchContext): Promise<SubmittedForm | undefined> {
         // Read at the press: the reader typing the next message while a picture uploads must not change the one sent, nor lose it to
         // the controller's answer clearing the field.
-        const pressed = this.options.valueBinding?.pressForm(formId);
+        const pressed = this.options.valueBinding?.pressForm(formId) ?? undefined;
         const waited = await this.options.uploads?.whenUploadedAsync(formId) ?? new Set<Element>();
 
-        if (waited.size === 0) {
-            pressed?.close();
-            return { formId, waited };
-        }
+        if (waited.size === 0)
+            return { formId, component: element, componentId: context.componentId, pressed, waited };
 
         const target = context.domEvent.target;
 
@@ -370,7 +447,7 @@ export class EventPipeline {
             return undefined;
         }
 
-        return { formId, pressed, waited };
+        return { formId, component: element, componentId: context.componentId, pressed, waited };
     }
 
     /** Sends the command behind what it waits for — its form's values, its own value's send, the commands and values before it. */
@@ -379,21 +456,22 @@ export class EventPipeline {
         const raisedAt = performance.now();
         const settlesValue = isValueSettlingEvent(registration);
 
-        const canPipelineForm = form !== null && typeof this.options.valueBinding?.queueFormSubmit === "function";
-
         if (form !== null) {
-            if (this.options.validationEngine?.runSubmitValidation(form.formId) === false) {
+            if (form.formId !== null) {
+                if (this.options.validationEngine?.runSubmitValidation(form.formId) === false) {
+                    context.domEvent.preventDefault();
+                    this.options.validationEngine.focusFirstInvalid(form.formId);
+                    return Refused;
+                }
+            }
+            else if (this.options.validationEngine?.runComponentSubmitValidation(form.componentId, form.component) === false) {
                 context.domEvent.preventDefault();
-                this.options.validationEngine.focusFirstInvalid(form.formId);
+                this.options.validationEngine.focusField(form.component);
                 return Refused;
             }
 
-            if (this.refusesConflicted(form.formId, context))
+            if (this.refusesConflicted(form, context))
                 return Refused;
-
-            // Stand-in mocks without `queueFormSubmit` keep the legacy await; real ValueBindingEngine pipelines below in one batch with `whenSent()`.
-            if (!canPipelineForm)
-                await this.options.valueBinding?.submitFormAsync(form.formId, form.pressed?.values, field => isInsideAny(form.waited, field));
         }
 
         if (settlesValue && this.isRefusedValueTarget(element))
@@ -408,19 +486,16 @@ export class EventPipeline {
             readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
         } | null = null;
 
-        if (canPipelineForm && form !== null && this.options.valueBinding !== undefined) {
+        if (form !== null && this.options.valueBinding !== undefined) {
             const binding = this.options.valueBinding;
-            const runFlush = (): {
-                readonly components: readonly Element[];
-                readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
-            } => {
+            queuedForm = binding.batch(() => {
                 if (flushUnbuffered)
                     this.options.flushPendingValues?.();
 
-                return binding.queueFormSubmit!(form.formId, form.pressed?.values, field => isInsideAny(form.waited, field));
-            };
-
-            queuedForm = typeof binding.batch === "function" ? binding.batch(runFlush) : runFlush();
+                return form.formId !== null
+                    ? binding.queueFormSubmit(form.formId, form.pressed?.values, field => isInsideAny(form.waited, field))
+                    : binding.queueComponentSubmit(form.component, form.pressed?.values);
+            });
         }
         else if (flushUnbuffered) {
             this.options.flushPendingValues?.();
@@ -432,17 +507,25 @@ export class EventPipeline {
             return Refused;
 
         // A value of the form weighed after a drop may have met another writer's on its way: the command would run without it.
-        if (form !== null && this.refusesConflicted(form.formId, context))
+        if (form !== null && this.refusesConflicted(form, context))
             return Refused;
 
         if (queuedForm !== null && queuedForm.components.some(component => this.isRefusedValueTarget(component)))
             return Refused;
 
         // A submitted value the server's gate or coercion refused stops the submit command before it runs against rejected input.
-        if (form !== null && this.options.validationEngine?.hasFormError?.(form.formId) === true) {
-            context.domEvent.preventDefault();
-            this.options.validationEngine.focusFirstInvalid(form.formId);
-            return Refused;
+        if (form !== null) {
+            if (form.formId !== null && this.options.validationEngine?.hasFormError(form.formId) === true) {
+                context.domEvent.preventDefault();
+                this.options.validationEngine.focusFirstInvalid(form.formId);
+                return Refused;
+            }
+
+            if (form.formId === null && this.options.validationEngine?.hasComponentError(form.componentId, form.component) === true) {
+                context.domEvent.preventDefault();
+                this.options.validationEngine.focusField(form.component);
+                return Refused;
+            }
         }
 
         const settledComponents = queuedForm !== null && queuedForm.addresses.length > 0 ? queuedForm.addresses : undefined;
@@ -502,7 +585,7 @@ export class EventPipeline {
             this.applyAfterEvent(eventName, context);
 
             if (form !== null)
-                this.options.validationEngine?.focusFirstInvalid(form.formId);
+                this.focusSubmitInvalid(form);
 
             return Refused;
         }
@@ -516,17 +599,26 @@ export class EventPipeline {
 
         // A submit the server answered with a field's error (its refusal, the controller's message) takes the reader to that field.
         if (form !== null)
-            this.options.validationEngine?.focusFirstInvalid(form.formId);
+            this.focusSubmitInvalid(form);
 
         return { dispatched: true, success: result.command?.success !== false, error: result.command?.error ?? null };
+    }
+
+    private focusSubmitInvalid(form: SubmittedForm): void {
+        if (form.formId !== null)
+            this.options.validationEngine?.focusFirstInvalid(form.formId);
+        else
+            this.options.validationEngine?.focusInvalidComponent(form.component);
     }
 
     /**
      * Refuses a submit whose form holds a field kept over another writer's value (`ValueBindingEngine.conflictedField`), as a failed
      * validation is, and takes the reader to it: the value goes only with their next edit, and the command would run without it.
      */
-    private refusesConflicted(formId: string, context: EventDispatchContext): boolean {
-        const conflicted = this.options.valueBinding?.conflictedField(formId) ?? null;
+    private refusesConflicted(form: SubmittedForm, context: EventDispatchContext): boolean {
+        const conflicted = form.formId !== null
+            ? this.options.valueBinding?.conflictedField(form.formId) ?? null
+            : this.options.valueBinding?.conflictedInComponent(form.component) ?? null;
 
         if (conflicted === null)
             return false;
@@ -541,7 +633,7 @@ export class EventPipeline {
     // pipelines behind `whenSent()` with `settlesValue: true` so the server skips it in the same round trip if the write is refused there.
     private isRefusedValueTarget(component: Element): boolean {
         return this.options.validationEngine?.isRefused(component) === true ||
-            this.options.valueBinding?.isSendDropped?.(component) === true;
+            this.options.valueBinding?.isSendDropped(component) === true;
     }
 
     private applyAfterEvent(eventName: string, context: EventDispatchContext): void {
@@ -570,6 +662,33 @@ export class EventPipeline {
 
         if (shouldApplyPolicy(registration.stopPropagation, context))
             context.domEvent.stopPropagation();
+    }
+
+    private ownsField(component: Element, candidate: Element): boolean {
+        return (this.options.dom.resolveNearestComponent(candidate, () => true)?.element ?? closestLogical(candidate, ComponentSelector)) === component;
+    }
+
+    /** The form of the field an event came from: owned by `context.component` itself, never an outer wrapper's or a nested child component's. */
+    private fieldFormId(context: EventDispatchContext): string | null {
+        const component = context.component;
+        const own = component.getAttribute(FormIdAttribute);
+
+        if (own !== null)
+            return own;
+
+        for (let cursor = context.domEvent.target instanceof Element ? context.domEvent.target : null;
+            cursor !== null && component.contains(cursor);
+            cursor = cursor.parentElement) {
+            if (cursor.hasAttribute(FormIdAttribute) && this.ownsField(component, cursor))
+                return cursor.getAttribute(FormIdAttribute);
+        }
+
+        for (const candidate of component.querySelectorAll(`[${FormIdAttribute}]`)) {
+            if (this.ownsField(component, candidate))
+                return candidate.getAttribute(FormIdAttribute);
+        }
+
+        return null;
     }
 }
 
@@ -613,12 +732,4 @@ function isInsideAny(roots: ReadonlySet<Element>, element: Element): boolean {
     }
 
     return false;
-}
-
-/** The form of the field an event came from: the target's own, or the first field inside the component that declares one. */
-function fieldFormId(context: EventDispatchContext): string | null {
-    const target = context.domEvent.target;
-    const field = (target instanceof Element ? target.closest(`[${FormIdAttribute}]`) : null) ?? context.component.querySelector(`[${FormIdAttribute}]`);
-
-    return field?.getAttribute(FormIdAttribute) ?? null;
 }

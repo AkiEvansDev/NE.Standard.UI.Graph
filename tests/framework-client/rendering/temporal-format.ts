@@ -13,7 +13,7 @@ export type TemporalCulturePack = {
     readonly pmDesignator: string;
 };
 
-/** A language's patterns in the shared tokens, as `WebTemporalPatterns` normalises them: what a field shows with no `DisplayFormat`. */
+/** A language's patterns in the shared tokens, as `UITemporalPatterns` normalises them: what a field shows with no `DisplayFormat`. */
 export type TemporalPatterns = {
     readonly date: string;
     readonly shortTime: string;
@@ -23,7 +23,7 @@ export type TemporalPatterns = {
 /** A language's temporal words and patterns, as its words table carries them. */
 export type TemporalLanguage = TemporalCulturePack & TemporalPatterns;
 
-/** A day and its time, as a date-time field and a timestamp show them; mirrors `WebTemporalPatterns.DateTime`. */
+/** A day and its time, as a date-time field and a timestamp show them; mirrors `UITemporalPatterns.DateTime`. */
 export function dateTimePattern(patterns: TemporalPatterns, seconds: boolean): string {
     return `${patterns.date} ${seconds ? patterns.longTime : patterns.shortTime}`;
 }

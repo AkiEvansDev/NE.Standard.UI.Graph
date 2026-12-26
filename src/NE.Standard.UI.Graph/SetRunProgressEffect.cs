@@ -12,6 +12,7 @@ namespace NE.Standard.UI.Graph;
 /// computed from the sheet — a node of an unknown kind never runs, so the runner alone knows the count. A run refused whole is one
 /// report of none through of none, carrying its <see cref="Refusal"/>.
 /// </remarks>
+[UIClientEffect(EffectKind)]
 public sealed class SetRunProgressEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's run progress travels under.</summary>

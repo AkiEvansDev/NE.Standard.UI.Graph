@@ -13,6 +13,7 @@ namespace NE.Standard.UI.Graph;
 /// A command needing the sheet (a run, an export) returns this effect and continues in the save handler, where <see cref="Reason"/>
 /// comes back as the save event's key (see <see cref="UIGraphArguments.Reason"/>).
 /// </remarks>
+[UIClientEffect(EffectKind)]
 public sealed class SaveDocumentEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's save request travels under.</summary>

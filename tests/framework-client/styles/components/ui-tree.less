@@ -77,7 +77,7 @@
 .ui-tree__row {
     display: flex;
     align-items: center;
-    min-height: @ui-button-height-sm;
+    min-height: @ui-control-height-sm;
     padding-inline-start: calc(var(--ui-tree-depth, 0) * var(--ui-tree-indent, 16) * 1px + @ui-space-1);
     padding-inline-end: @ui-space-2;
     .ui-row-ground();
@@ -107,7 +107,7 @@
     display: flex;
     align-items: center;
     gap: @ui-space-2;
-    min-height: @ui-button-height-sm;
+    min-height: @ui-control-height-sm;
     padding-inline-start: calc(var(--ui-tree-depth, 0) * var(--ui-tree-indent, 16) * 1px + @ui-space-1 + var(--ui-tree-chevron, 0px));
     color: @ui-text-muted;
     font-size: var(--ui-text-caption-font-size);
@@ -179,6 +179,8 @@
 .ui-list-row-corners(~".ui-tree", ~".ui-tree__row");
 
 .ui-tree__node {
+    --ui-row-wash: initial;
+    --ui-row-cursor-wash: initial;
     flex: 1 1 auto;
     min-width: 0;
 }
@@ -201,18 +203,14 @@
 // press round it (its `::after`), hidden with it on a leaf.
 .ui-tree-node__toggle {
     position: relative;
+    .ui-bare-button();
     .ui-hit-area();
     .ui-glyph-host();
     width: @ui-tree-chevron-size;
     height: @ui-tree-chevron-size;
-    appearance: none;
-    border: 0;
     border-radius: @ui-part-radius;
     corner-shape: @ui-corner-shape;
-    background: none;
-    padding: 0;
     color: @ui-text-muted;
-    cursor: pointer;
     visibility: hidden;
 }
 

@@ -14,7 +14,7 @@ import { AwaitsDrawSelector, holdRegionOf } from "./region-hold.ts";
 import { declaredTheme, markThemeChoice, ThemeFieldPartSelector } from "./theme-choice.ts";
 import { formatTimestamp, readInstant, readTimestampFormat, timestampText } from "./timestamp-format.ts";
 import type { TimestampWords } from "./timestamp-format.ts";
-import { LegacyTreeFoldSlots, readTreeFold, treeFoldWalk } from "./tree-boot-fold.ts";
+import { readTreeFold, treeFoldWalk } from "./tree-boot-fold.ts";
 
 const KeyPrefix = "ne.ui:";
 const KeySuffix = ":boot";
@@ -558,7 +558,7 @@ function readPatches(): Map<string, readonly BootPatch[]> {
             try {
                 const stored = JSON.parse(localStorage.getItem(key) ?? "{}") as Record<string, BootPatch>;
 
-                patches.set(name, Object.entries(stored).filter(([slot]) => !LegacyTreeFoldSlots.includes(slot)).map(([, patch]) => patch));
+                patches.set(name, Object.values(stored));
             }
             catch {
                 // Unreadable entry; the runtime drops it on its next write.

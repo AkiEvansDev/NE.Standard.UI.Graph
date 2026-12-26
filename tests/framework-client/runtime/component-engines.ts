@@ -1,7 +1,7 @@
 import {
     ComponentSelector, OverlayScrollbarsAttribute, pluginDomNames, PressRippleAttribute, ValueKindAttribute
 } from "../addressing/dom-attributes";
-import { DomRegistry, ownDescendants, readComponentId } from "../addressing/dom-registry";
+import { DomRegistry, readComponentId } from "../addressing/dom-registry";
 import { collectDynamicParameters, readParameterCount } from "../addressing/dynamic-parameters";
 import { EffectRegistry } from "../effects/effect-registry";
 import { EventRegistration } from "../events/event-descriptor";
@@ -107,6 +107,7 @@ import { clientStrings, ClientWords } from "../rendering/client-strings";
 import { EndsWrapEngine } from "../rendering/ends-wrap";
 import { GlyphEdgeEngine } from "../rendering/glyph-edge";
 import { applyIconValue } from "../rendering/icon-value";
+import { pluginMotion } from "../rendering/motion";
 import { numberFormatting } from "../rendering/number-format";
 import { seriesColors } from "../rendering/series-colors";
 import { temporalFormatting } from "../rendering/temporal-format";
@@ -117,12 +118,15 @@ import { ClientStore } from "../state/client-store";
 import { PropertyStateStore } from "../state/property-state-store";
 import { CommandDispatcher } from "../transport/command-dispatcher";
 import { SignalRTransport } from "../transport/signalr-transport";
-import { DomOperationRegistry } from "../updates/dom-operation-registry";
-import { PropertyPatchEngine } from "../updates/property-patch-engine";
+import type { CollectionSinkRegistration } from "../updates/collection-sinks";
+import { DomOperationRegistration, DomOperationRegistry } from "../updates/dom-operation-registry";
+import { PropertyPatchEngine, PropertyValueChange } from "../updates/property-patch-engine";
 import { ReactiveSourceRegistry } from "../updates/reactive-source-registry";
 import { UpdateProcessor } from "../updates/update-processor";
 import { ValueBindingEngine } from "../updates/value-binding-engine";
-import { registerRuntimeCleanup } from "./cleanup-scope";
+import type { EffectRegistration } from "../effects/effect-registry";
+import type { EventCompletionContext, EventDispatchContext } from "../events/event-descriptor";
+import { CleanupEventTarget, CleanupScope, listen, registerRuntimeCleanup } from "./cleanup-scope";
 import { EngineDisposable, startEngine } from "./engine-start";
 import { ExtensionRegistry } from "./extension-registry";
 import { FailureNotice } from "./failure-notice";
@@ -160,12 +164,36 @@ export type Urls = {
     isExternalLink(address: string): boolean;
 };
 
+export type PluginDomOperations = {
+    register(registration: DomOperationRegistration): void;
+};
+
+export type PluginCollectionSinks = {
+    register(registration: CollectionSinkRegistration): void;
+};
+
+export type PluginEffects = {
+    register(registration: EffectRegistration): void;
+};
+
+export type PluginEvents = {
+    onStarted<TEvent extends Event = Event>(name: string, handler: (context: EventDispatchContext<TEvent>) => void): () => void;
+    onCompleted<TEvent extends Event = Event>(name: string, handler: (context: EventCompletionContext<TEvent>) => void): () => void;
+};
+
+export type PluginEngineOptions = {
+    readonly componentTypes?: readonly string[];
+};
+
 /** What a package's engine starts from: a built-in engine's services, plus what it cannot import from its own bundle. */
-export type PluginEngineContext = EngineContext & {
+export type PluginEngineContext = Pick<EngineContext, "root" | "dom" | "dialogs"> & {
+    readonly domOperations: PluginDomOperations;
+    readonly collectionSinks: PluginCollectionSinks;
+    readonly effects: PluginEffects;
+    readonly events: PluginEvents;
     readonly strings: Pick<ClientWords, "text" | "format" | "resolveText" | "resolve" | "write" | "onChange">;
     readonly observeComponents: typeof observeComponents;
     readonly observeSize: typeof observeSize;
-    readonly ownDescendants: typeof ownDescendants;
     readonly store: ClientStore;
     readonly numbers: typeof numberFormatting;
     readonly temporal: typeof temporalFormatting;
@@ -186,11 +214,19 @@ export type PluginEngineContext = EngineContext & {
     readonly typeAhead: typeof pluginTypeAhead;
     readonly focus: typeof pluginFocus;
     readonly states: typeof componentStates;
+    readonly motion: typeof pluginMotion;
     readonly validation: FieldValidation & RuleJudging;
     readonly wheel: typeof wheel;
     readonly colors: typeof seriesColors;
     readonly shortcuts: typeof pluginShortcutWords;
     readonly names: typeof pluginDomNames;
+    listen<TEvent = Event>(
+        target: CleanupEventTarget | null | undefined,
+        type: string,
+        listener: ((event: TEvent) => void) | EventListenerObject,
+        options?: boolean | AddEventListenerOptions
+    ): () => void;
+    onDispose(dispose: () => void): void;
 };
 
 export type PluginEngine = (context: PluginEngineContext) => EngineDisposable | void;
@@ -198,6 +234,7 @@ export type PluginEngine = (context: PluginEngineContext) => EngineDisposable | 
 /** A core component's property set from a package's client the way a push sets it, where its renderer exposed the property. */
 export type PropertyWriting = {
     set(element: Element, propertyName: string, value: unknown): boolean;
+    onChange(handler: (change: PropertyValueChange) => void): () => void;
 };
 
 type CoreEngineContext = EngineContext & {
@@ -452,6 +489,7 @@ function registerBuiltInPipelineEvents(
 
 export function createPluginEngineContext(
     engineContext: EngineContext,
+    cleanupScope: CleanupScope,
     metadata: MetadataIndex,
     propertyPatchEngine: PropertyPatchEngine,
     valueBinding: ValueBindingEngine | undefined,
@@ -461,10 +499,27 @@ export function createPluginEngineContext(
     virtualization: ItemsVirtualizationEngine,
     windows: ItemsWindowEngine,
     tables: TableColumnsEngine,
+    extensions: ExtensionRegistry,
+    eventPipeline: EventPipeline,
     readPluginValue: (element: Element) => unknown
 ): PluginEngineContext {
     return {
-        ...engineContext,
+        root: engineContext.root,
+        dom: engineContext.dom,
+        dialogs: engineContext.dialogs,
+        domOperations: {
+            register: registration => extensions.registerDomOperation(registration)
+        },
+        collectionSinks: {
+            register: registration => extensions.registerCollectionSink(registration)
+        },
+        effects: {
+            register: registration => engineContext.effects.register(registration.kind, registration.handler)
+        },
+        events: {
+            onStarted: (name, handler) => cleanupScope.run(() => eventPipeline.addEventStartedHandler(name, handler)),
+            onCompleted: (name, handler) => cleanupScope.run(() => eventPipeline.addEventCompletionHandler(name, handler))
+        },
         strings: {
             text: clientStrings.text.bind(clientStrings),
             format: clientStrings.format.bind(clientStrings),
@@ -485,15 +540,18 @@ export function createPluginEngineContext(
                         handler();
                     }
                 });
-                return () => {
+                const stop = (): void => {
                     stopChange();
                     stopTable();
+                    cleanupScope.remove(stop);
                 };
+
+                cleanupScope.add(stop);
+                return stop;
             }
         },
         observeComponents,
         observeSize,
-        ownDescendants,
         store: new ClientStore(),
         numbers: numberFormatting,
         temporal: temporalFormatting,
@@ -536,6 +594,16 @@ export function createPluginEngineContext(
                 }
 
                 return propertyPatchEngine.applyToComponent(component, reference, value);
+            },
+            onChange: handler => {
+                const unsubscribe = propertyPatchEngine.addValueChangeHandler(handler);
+                const stop = (): void => {
+                    unsubscribe();
+                    cleanupScope.remove(stop);
+                };
+
+                cleanupScope.add(stop);
+                return stop;
             }
         },
         windows,
@@ -550,11 +618,14 @@ export function createPluginEngineContext(
         typeAhead: pluginTypeAhead,
         focus: pluginFocus,
         states: componentStates,
+        motion: pluginMotion,
         validation: validationEngine,
         wheel,
         colors: seriesColors,
         shortcuts: pluginShortcutWords,
-        names: pluginDomNames
+        names: pluginDomNames,
+        listen: (target, type, listener, options) => cleanupScope.run(() => listen(target, type, listener, options)),
+        onDispose: dispose => cleanupScope.add(dispose)
     };
 }
 

@@ -14,7 +14,9 @@ namespace NE.Standard.UI.Graph;
 /// canvas such a component is aimed at offers a pin's <i>Add to parameters</i>. Where it stands is the page's: a column beside the
 /// canvas, a pane the viewer moves (<c>PaneContainerComponent</c>).
 /// </remarks>
-public abstract partial class NodesParametersComponent<T>(string? id = null) : VisualComponentBase<T>(id), IPressablePartsComponent
+[UIComponentPropertyBlock(typeof(ITooltipComponent))]
+[UIComponentPropertyBlock(typeof(IAccessibleNameComponent))]
+public abstract partial class NodesParametersComponent<T>(string? id = null) : VisualComponentBase<T>(id), ITooltipComponent, IAccessibleNameComponent, IPressablePartsComponent, IViewValidatedComponent
     where T : NodesParametersComponent<T>, IUIComponentDefinition
 {
     /// <summary>
@@ -24,12 +26,39 @@ public abstract partial class NodesParametersComponent<T>(string? id = null) : V
     [UIComponentProperty(IsBindable = false, DefaultValue = null)]
     public string? Canvas { get; set; }
 
-    /// <summary>Names the <see cref="NodesComponent"/> on the page whose parameters this column draws.</summary>
-    public T SetCanvas(NodesComponent canvas)
+    /// <summary>Names the <see cref="NodesComponent{T}"/> on the page whose parameters this column draws.</summary>
+    public T SetCanvas<TCanvas>(NodesComponent<TCanvas> canvas)
+        where TCanvas : NodesComponent<TCanvas>, IUIComponentDefinition
     {
         ArgumentNullException.ThrowIfNull(canvas);
 
         return SetCanvas(canvas.Id);
+    }
+
+    /// <inheritdoc/>
+    public void ValidateViewReferences(Func<string, IVisualComponent?> resolveComponent)
+    {
+        ArgumentNullException.ThrowIfNull(resolveComponent);
+
+        if (string.IsNullOrWhiteSpace(Canvas))
+            return;
+
+        if (resolveComponent(Canvas) is not IVisualComponent target)
+            throw new InvalidOperationException($"Component '{Id}' of type '{TypeKey}' names Canvas '{Canvas}', which the view does not have.");
+
+        if (!target.GetType().IsAssignableTo(typeof(IGraphCanvasComponent)) || (target is not NodesComponent && !IsNodesCanvasType(target.GetType())))
+            throw new InvalidOperationException($"Component '{Id}' of type '{TypeKey}' names Canvas '{Canvas}' of type '{target.TypeKey}', which is not a NodesComponent.");
+    }
+
+    private static bool IsNodesCanvasType(Type type)
+    {
+        for (Type? current = type; current is not null; current = current.BaseType)
+        {
+            if (current.IsGenericType && current.GetGenericTypeDefinition() == typeof(NodesComponent<>))
+                return true;
+        }
+
+        return false;
     }
 }
 

@@ -10,22 +10,21 @@ namespace NE.Standard.UI.Graph;
 
 public static class GraphCanvasComponentExtensions
 {
+    private static readonly KeyValuePair<string, UIActionArgument>[] SaveOffered = [UIGraphArguments.Reason("reason")];
+
     /// <summary>
     /// Runs <paramref name="command"/> on Ctrl+S or the menu's Save, after the document has reached the server.
     /// </summary>
     public static T OnSave<T>(this T canvas, string command)
         where T : VisualComponentBase<T>, IGraphCanvasComponent, IUIComponentDefinition
-    {
-        ArgumentNullException.ThrowIfNull(canvas);
-        return canvas.On(GraphEvents.Save, command);
-    }
+        => canvas.OnSave(command, []);
 
     /// <inheritdoc cref="OnSave{T}(T, string)"/>
     public static T OnSave<T>(this T canvas, string command, params KeyValuePair<string, UIActionArgument>[] arguments)
         where T : VisualComponentBase<T>, IGraphCanvasComponent, IUIComponentDefinition
     {
         ArgumentNullException.ThrowIfNull(canvas);
-        return canvas.On(GraphEvents.Save, command, arguments);
+        return canvas.On(GraphEvents.Save, command, UIAction.WithOffered(arguments, SaveOffered));
     }
 
     /// <summary>
@@ -34,10 +33,7 @@ public static class GraphCanvasComponentExtensions
     /// </summary>
     public static T OnSaveLiteral<T>(this T canvas, string command, params KeyValuePair<string, object?>[] arguments)
         where T : VisualComponentBase<T>, IGraphCanvasComponent, IUIComponentDefinition
-    {
-        ArgumentNullException.ThrowIfNull(canvas);
-        return canvas.OnLiteral(GraphEvents.Save, command, arguments);
-    }
+        => canvas.OnSave(command, UIActionArgument.Literals(arguments));
 
     /// <summary>
     /// Runs <paramref name="command"/> when an entry the application put into any of the canvas's menus is clicked; the entry's id

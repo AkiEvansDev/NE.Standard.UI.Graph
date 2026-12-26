@@ -7,6 +7,7 @@ namespace NE.Standard.UI.Graph;
 
 /// <summary>Puts a value into one node's display pin (a number, text, list or table, or a picture where a type says so).</summary>
 /// <remarks>Reaches the node without touching the document — a run result, not a saved value.</remarks>
+[UIClientEffect(EffectKind)]
 public sealed class SetNodeDisplayEffect : TargetedClientEffect
 {
     /// <summary>The kind this package's display effect travels under.</summary>
