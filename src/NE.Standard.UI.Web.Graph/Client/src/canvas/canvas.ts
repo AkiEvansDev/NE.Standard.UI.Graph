@@ -4,7 +4,7 @@
 import type { ComponentStates, EffectContext, PluginEngineContext } from "ne-standard-ui";
 import { CatalogAttribute, PinChoicesAttribute } from "../nodes/nodes-kind.ts";
 import { CanvasDocumentState } from "./canvas-document.ts";
-import { chromeButtonSelector, KindAttribute, MenuPanelAttribute, MinimapAttribute, passRootFocusToSheet, RootSelector } from "./canvas-dom.ts";
+import { chromeButtonSelector, GridAttribute, KindAttribute, MenuPanelAttribute, MinimapAttribute, passRootFocusToSheet, RootSelector } from "./canvas-dom.ts";
 import { CanvasDrag } from "./canvas-drag.ts";
 import type { CanvasKind, CanvasKindDefinition } from "./canvas-kind.ts";
 import { CanvasMenus, CommandPrefix } from "./canvas-menus.ts";
@@ -50,7 +50,7 @@ export class GraphEngine {
         }, roots => this.attach(roots));
 
         // The settings, which only the server writes: none of them is an attribute the engine itself touches.
-        const settingsObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [EdgeShapeAttribute, SnapAttribute, MinimapAttribute, DirectionAttribute, NodeShapeAttribute, EditStructureAttribute, ModeAttribute], ownAttributes: true }, roots => {
+        const settingsObserver = context.observeComponents(context.root, RootSelector, { attributeFilter: [EdgeShapeAttribute, SnapAttribute, GridAttribute, MinimapAttribute, DirectionAttribute, NodeShapeAttribute, EditStructureAttribute, ModeAttribute], ownAttributes: true }, roots => {
             for (const root of roots)
                 this.canvases.get(root)?.draw();
         });
@@ -539,7 +539,10 @@ class Canvas {
         const onPointerMove = (event: PointerEvent): void => this.pointer.pointerMove(event);
         const onPointerUp = (event: PointerEvent): void => this.pointer.pointerUp(event);
         const onPointerCancel = (event: PointerEvent): void => this.pointer.fingerTaken(event);
-        const onPointerLeave = (): void => this.render.setFocusItem(null);
+        const onPointerLeave = (): void => {
+            this.render.setFocusItem(null);
+            this.render.setHoveredEdge(null);
+        };
         const onDoubleClick = (event: MouseEvent): void => this.pointer.doubleClick(event);
         const onKeyDown = (event: KeyboardEvent): void => this.key(event);
         const onClick = (event: MouseEvent): void => this.pointer.click(event);

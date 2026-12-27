@@ -57,10 +57,15 @@
         outline-offset: -2px;
     }
 
-    // A plan table's cell and a clipped side panel clip an outer ring on their buttons: frame inside their edges instead.
-    .ui-graph__plan-table tbody tr@{ui-keyboard-within} {
+    // A plan table's row, a target's button and a clipped side panel clip an outer ring: frame inside their edges instead.
+    :is(.ui-graph__plan-table tbody tr, .ui-graph__plan-target > .ui-graph__plan-name)@{ui-keyboard-focus} {
         outline: 2px dashed CanvasText;
         outline-offset: -2px;
+    }
+
+    :is(.ui-graph__node-fold, .ui-graph__node-pinned)@{ui-keyboard-focus} {
+        outline: 2px dashed Highlight;
+        outline-offset: -1px;
     }
 
     :is(.ui-graph__menu-panel-toggle, .ui-graph__plan-toggle)@{ui-keyboard-focus} {

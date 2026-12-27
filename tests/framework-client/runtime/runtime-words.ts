@@ -229,16 +229,6 @@ export function delay(milliseconds: number): Promise<void> {
     return new Promise(resolve => window.setTimeout(resolve, milliseconds));
 }
 
-/** Resolves once the document is parsed and its deferred and module scripts have run: at once if DOMContentLoaded has already fired. */
-export function documentParsedAsync(): Promise<void> {
-    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
-
-    if (document.readyState === "complete" || (navigation !== undefined && navigation.domContentLoadedEventStart > 0))
-        return Promise.resolve();
-
-    return new Promise(resolve => document.addEventListener("DOMContentLoaded", () => resolve(), { once: true }));
-}
-
 /** The navigation a page standing in for another was rendered for, off the shell's root; null on a page that is what was asked for. */
 function readStandInNavigation(): { route: string; parameters: Record<string, unknown> | null } | null {
     const text = document.querySelector(`[${RootAttribute}]`)?.getAttribute(NavigationAttribute);

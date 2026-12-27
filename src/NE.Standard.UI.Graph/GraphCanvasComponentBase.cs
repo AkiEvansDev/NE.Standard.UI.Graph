@@ -268,7 +268,7 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     /// <summary>
     /// Gets or sets how far the canvas may be zoomed out.
     /// </summary>
-    [UIComponentProperty(Contract = typeof(IGraphCanvasComponent), DefaultValue = 0.25d, GenerateSetter = false)]
+    [UIComponentProperty(Contract = typeof(IGraphCanvasComponent), DefaultValue = 0.1d, GenerateSetter = false)]
     public double? MinZoom { get; set; }
 
     /// <summary>

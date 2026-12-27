@@ -133,18 +133,45 @@ test("an edge whose every step runs along an axis is painted as its path, which 
     assert.notEqual(drawEdge("orthogonal", { x: 300, y: 100 }, { x: 0, y: 100 }, [], { back: true }).pieces, null);
 });
 
-test("a curved edge is cut into pieces about four long, joined end to end from one pin to the other", () => {
-    const pieces = drawEdge("bezier", { x: 0, y: 0 }, { x: 200, y: 100 }).pieces ?? [];
+test("a curved edge is subdivided adaptively by curvature, joined end to end from one pin to the other, and bounded on wide spans", () => {
+    const drawing = drawEdge("bezier", { x: 0, y: 0 }, { x: 200, y: 100 });
+    const pieces = drawing.pieces ?? [];
     const lengths = pieces.map(piece => Math.hypot(piece.x2 - piece.x1, piece.y2 - piece.y1));
+    const [x0, y0, x1, y1, x2, y2, x3, y3] = drawing.path.match(/-?[\d.]+/g)!.map(Number);
 
     assert.deepEqual([pieces[0].x1, pieces[0].y1], [0, 0]);
     assert.deepEqual([pieces[pieces.length - 1].x2, pieces[pieces.length - 1].y2], [200, 100]);
-    assert.ok(Math.max(...lengths) < 6 && Math.min(...lengths) > 1, `pieces from ${Math.min(...lengths)} to ${Math.max(...lengths)} long`);
+    assert.ok(pieces.length >= 8 && pieces.length <= 32, `expected adaptive bend subdivision, got ${pieces.length} pieces`);
 
     for (let i = 1; i < pieces.length; i++) {
         assert.ok(pieces[i].x1 === pieces[i - 1].x2 && pieces[i].y1 === pieces[i - 1].y2, `piece ${i} starts where the one before ends`);
         assert.ok(Math.abs(pieces[i].along - (pieces[i - 1].along + lengths[i - 1])) < 1e-9, `piece ${i} picks the dash up where the one before left it`);
     }
+
+    // Sample the true cubic across [0, 1] and verify every sample stays within 0.24 canvas units of the piecewise polyline.
+    for (let step = 0; step <= 80; step++) {
+        const t = step / 80;
+        const rest = 1 - t;
+        const point = {
+            x: rest ** 3 * x0 + 3 * rest * rest * t * x1 + 3 * rest * t * t * x2 + t ** 3 * x3,
+            y: rest ** 3 * y0 + 3 * rest * rest * t * y1 + 3 * rest * t * t * y2 + t ** 3 * y3
+        };
+        const error = Math.min(...pieces.map(piece => {
+            const dx = piece.x2 - piece.x1;
+            const dy = piece.y2 - piece.y1;
+            const len2 = dx * dx + dy * dy;
+            const u = len2 === 0 ? 0 : Math.min(1, Math.max(0, ((point.x - piece.x1) * dx + (point.y - piece.y1) * dy) / len2));
+
+            return Math.hypot(point.x - (piece.x1 + u * dx), point.y - (piece.y1 + u * dy));
+        }));
+
+        assert.ok(error <= 0.24 + 1e-6, `curve sample t=${t} deviated by ${error}`);
+    }
+
+    // A flat colinear Bezier collapses to a single segment, and a 4 000-unit wide Constructor span or back-arc stays bounded.
+    assert.equal(drawEdge("bezier", { x: 0, y: 0 }, { x: 4000, y: 0 }).pieces?.length, 1);
+    assert.ok((drawEdge("bezier", { x: 0, y: 0 }, { x: 4000, y: 40 }).pieces?.length ?? 999) <= 24);
+    assert.ok((drawEdge("orthogonal", { x: 4000, y: 100 }, { x: 0, y: 100 }, [], { back: true }).pieces?.length ?? 999) <= 48);
 });
 
 test("bounds hold every rectangle", () => {

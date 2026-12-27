@@ -223,7 +223,7 @@ test("the grid draws its minor and major lines on whole pixels and drops the min
     const major = FakeElement.of("ui-graph__grid-major", {}, "path");
     const grid = FakeElement.of("ui-graph__grid").append(FakeElement.of("ui-graph__grid-lines", {}, "svg").append(minor, major));
     const viewport = FakeElement.of("ui-graph__viewport").append(grid, FakeElement.of("ui-graph__scene"));
-    const root = FakeElement.of("ui-graph").append(viewport);
+    const root = FakeElement.of("ui-graph", { "data-ui-graph-grid": "" }).append(viewport);
 
     viewport.rect = { left: 0, top: 0, width: 160, height: 96 };
 
@@ -264,7 +264,7 @@ test("dragPan translates an overscanned SVG grid layer on whole pixels without r
     const lines = FakeElement.of("ui-graph__grid-lines", {}, "svg").append(minor, major);
     const grid = FakeElement.of("ui-graph__grid").append(lines);
     const viewport = FakeElement.of("ui-graph__viewport").append(grid, FakeElement.of("ui-graph__scene"));
-    const root = FakeElement.of("ui-graph").append(viewport);
+    const root = FakeElement.of("ui-graph", { "data-ui-graph-grid": "" }).append(viewport);
 
     viewport.rect = { left: 0, top: 0, width: 160, height: 96 };
 
@@ -426,7 +426,7 @@ test("pinchTo transforms an overscanned SVG grid in 2D without rebuilding paths 
     const lines = FakeElement.of("ui-graph__grid-lines", {}, "svg").append(minor, major);
     const grid = FakeElement.of("ui-graph__grid").append(lines);
     const viewport = FakeElement.of("ui-graph__viewport").append(grid, FakeElement.of("ui-graph__scene"));
-    const root = FakeElement.of("ui-graph").append(viewport);
+    const root = FakeElement.of("ui-graph", { "data-ui-graph-grid": "" }).append(viewport);
 
     viewport.rect = { left: 0, top: 0, width: 320, height: 240 };
 
@@ -537,4 +537,33 @@ test("a graph mounted in a hidden tab draws its minimap when the tab reveals the
 
         view.dispose();
     }
+});
+
+test("a canvas with ShowGrid turned off skips SVG grid geometry and transform writes across applyView, pan and pinch", () => {
+    const minor = FakeElement.of("ui-graph__grid-minor", {}, "path");
+    const major = FakeElement.of("ui-graph__grid-major", {}, "path");
+    const lines = FakeElement.of("ui-graph__grid-lines", {}, "svg").append(minor, major);
+    const grid = FakeElement.of("ui-graph__grid").append(lines);
+    const viewport = FakeElement.of("ui-graph__viewport").append(grid, FakeElement.of("ui-graph__scene"));
+    const root = FakeElement.of("ui-graph").append(viewport);
+
+    viewport.rect = { left: 0, top: 0, width: 320, height: 240 };
+
+    const store = real<ClientStore>({ readJson: () => null, write: () => {} });
+    const context = real<PluginEngineContext>({ store, names: { collapsed: "data-ui-collapsed" }, observeSize: () => () => {} });
+    const host: CanvasViewHost = { items: () => [], groups: () => [], itemColor: () => "", nodeRect: () => null, nodeExtent: () => null };
+    const view = new CanvasView(real(root), real<CanvasSettings>({ gridSize: 32, minZoom: 0.1, maxZoom: 2.5 }), context, host);
+
+    view.applyView();
+    view.beginGesture();
+    view.dragPan({ x: 0, y: 0 }, 48, -24);
+    view.pinchTo({ zoom: 0.5, panX: -20, panY: -10 });
+    view.endGesture();
+
+    assert.equal(grid.getAttribute("data-ui-graph-grid-drawn"), null);
+    assert.equal(minor.getAttribute("d"), null);
+    assert.equal(major.getAttribute("d"), null);
+    assert.equal(lines.style.transform, undefined);
+
+    view.dispose();
 });

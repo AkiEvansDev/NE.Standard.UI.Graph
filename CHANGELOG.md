@@ -2,19 +2,15 @@
 
 Each section below becomes the GitHub release body for that tag (`v<version>` in `NE.Standard.UI.Graph`) and is removed from this file after the release is cut.
 
-## 4.0.0
-
-### Breaking Changes
-
-- Replaced `NodesComponent.MaxImageSize` / `SetMaxImageSize` with the framework's `IMaxFileSizeComponent` contract, generalized `NodesParametersComponent.SetCanvas<TCanvas>(...)` with `IViewValidatedComponent`, and removed `UIGraphCommands.Editor`.
-- Updated graph client effects to `[UIClientEffect]` and migrated the browser client plugin to framework `ContractVersion = 5` and aligned Less tokens.
-
-### Added
-
-- Added `Image` on production graph entries (`UIResource`, `UICraft`, `UICraftDraft`) and paired craft `Workers` count in the production planner.
-- Added `IEnumerable` overloads for `GraphCanvasComponentBase` menu and color choices (`AddMenuEntries`, `AddContextMenuEntries`, `AddNodeMenuEntries`, `AddEdgeMenuEntries`, `AddGroupMenuEntries`, `SetColorChoices`), `NodesComponentExtensions.OnImageUploadLiteral`, and `ITooltipComponent` / `IAccessibleNameComponent` support on `NodesParametersComponent`.
+## 4.0.1
 
 ### Changed
 
-- Optimized `UIProductionPlanner` matrix assembly to O(C * deg), filtered client DOM observers, and tightened canvas, card, and production rendering and tooltip localization.
-- Built on the framework's 4.0.0 release.
+- Lowered the default `GraphCanvasComponentBase.MinZoom` (and client fallback) from `0.25` to `0.1` so wide sheets fit on narrow viewports without explicit `SetZoomRange` overrides.
+- Replaced fixed-step curved-edge discretization with adaptive de Casteljau sagitta subdivision (`CurveFlatness = 0.24`, `MaxCurveDepth = 6`), pruned `placeLabels` obstacle and segment checks by X interval, deferred label placement when no edge has a caption, and skipped grid drawing and custom-property updates when the grid is off.
+- Built on the framework's 4.0.1 release.
+
+### Fixed
+
+- Added hover and keyboard-focus styling across edge label chips (highlighting the linked edge line), read-only and pinned nodes and groups, node fold/pin buttons, and the minimap, including `forced-colors` outlines.
+- Made production plan table rows directly keyboard-focusable (`Enter`/`Space`) instead of nesting button captions inside clickable rows, and offset the expanded mobile plan panel below the leading menu toggle so both controls stay clickable.

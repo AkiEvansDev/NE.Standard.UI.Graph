@@ -62,12 +62,13 @@ import { ExtensionRegistry } from "./extension-registry";
 import { FailureNotice } from "./failure-notice";
 import { exposeGlobalApi, unexposeGlobalApi } from "./global-api";
 import { readWebUIMetadata } from "./metadata-reader";
+import { documentParsedAsync } from "./document-ready";
 import { rewritePageWords } from "./page-words";
 import { forgetReload, sessionMemory } from "./reload-guard";
 import { WebUIRuntimeOptions } from "./runtime-options";
 import {
     applyStagedOrImmediateChanges, buildAttachRequest, contentRegion, createFailureNotice, createInteractionEngine,
-    createLeaveGuardOptions, createRuntimeEffectRegistry, createValueBindingEngine, delay, documentParsedAsync,
+    createLeaveGuardOptions, createRuntimeEffectRegistry, createValueBindingEngine, delay,
     followInPlaceUrl, holdInboundQueue, holdsPaintedPageWritten, registerRuntimeEffects, reloadForFreshRuntimeVerdict,
     reloadForViewVerdict, revisitRuntimeUrl, showConnectionLostNotification, showFromStart,
     switchRuntimeLanguageAsync, wireTransportCallbacks
@@ -548,8 +549,7 @@ export class WebUIRuntime {
 
         ensureFormOwners(this.root);
 
-        if (document.readyState === "loading")
-            await documentParsedAsync();
+        await documentParsedAsync();
 
         const initialSearch = window.location.search;
         const connected = this.connectAsync();

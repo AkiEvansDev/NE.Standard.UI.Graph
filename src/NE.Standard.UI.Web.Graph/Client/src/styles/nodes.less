@@ -176,11 +176,26 @@
     height: 1rem;
     border-radius: var(--ui-radius-button);
     corner-shape: @ui-corner-shape;
-    transition: opacity @ui-motion-fast @ui-motion-ease;
+    .ui-keyboard-frame();
+    transition: opacity @ui-motion-fast @ui-motion-ease, background-color @ui-motion-fast @ui-motion-ease;
 
     // On a read-only sheet: still drawn, as the node's state, and disabled the framework's way (`aria-disabled`, focusable).
     &[aria-disabled='true'] {
         cursor: default;
+    }
+
+    @media @{ui-can-hover} {
+        &@{ui-adornment-live}:hover {
+            background-color: var(--ui-wash-hover);
+        }
+    }
+
+    &@{ui-adornment-live}@{ui-keyboard-focus} {
+        background-color: var(--ui-wash-hover);
+    }
+
+    &@{ui-adornment-live}:active {
+        background-color: var(--ui-wash-active);
     }
 }
 

@@ -113,6 +113,7 @@
         .ui-popup-ground-lifted(var(--ui-color-surface));
         .ui-elevation-3();
         visibility: hidden;
+        pointer-events: none;
         --ui-visibility-motion: 0s;
         contain: layout style;
         // The dialog's sheet's tempo, for the same motion: a panel entering from an edge.
@@ -144,6 +145,7 @@
     @{ui-drawers}@{ui-drawers-right}[data-ui-drawer-open="right-side"] > [data-ui-region="right-side"] {
         visibility: visible;
         transform: none;
+        pointer-events: auto;
         --ui-visibility-motion: @ui-motion-normal;
         transition: transform @ui-motion-normal @ui-motion-enter;
     }

@@ -45,6 +45,11 @@ export function closeOpenDrawers(root: ParentNode): void {
     drawerEngines.get(root)?.closeAllWithoutRefocus();
 }
 
+/** Resolves once any side drawer currently sliding shut under `root` finishes its exit transition (or immediately if none is closing). */
+export function waitForClosingDrawersAsync(root: ParentNode, signal?: AbortSignal): Promise<void> {
+    return drawerEngines.get(root)?.waitForClosingAsync(signal) ?? Promise.resolve();
+}
+
 export type SideDrawerEngineOptions = {
     readonly root?: ParentNode;
     readonly onMount?: (surface: HTMLElement) => void;
@@ -76,6 +81,7 @@ export class SideDrawerEngine {
     }>();
     private readonly restored = new WeakSet<Element>();
     private readonly movingGenerations = new WeakMap<HTMLElement, number>();
+    private readonly closingSlides = new Map<HTMLElement, { readonly promise: Promise<void>; readonly finish: () => void }>();
 
     private readonly store = new ClientStore();
 
@@ -334,6 +340,7 @@ export class SideDrawerEngine {
             this.placeSwitch(drawer, opener, fold, openerBox, drawerBox);
 
         // All open-state attributes land in one batch before `settleMoving` (`getAnimations`) and `focusInto` (`focus`) flush styles.
+        this.finishClosingSlide(drawer);
         const moving = this.beginMoving(drawer);
         this.openers.set(shell, opener);
         this.hold(drawer, side, modal);
@@ -511,6 +518,26 @@ export class SideDrawerEngine {
             this.close(shell, false);
     }
 
+    public waitForClosingAsync(signal?: AbortSignal): Promise<void> {
+        if (this.closingSlides.size === 0 || signal?.aborted === true)
+            return Promise.resolve();
+
+        const pending = Promise.all([...this.closingSlides.values()].map(entry => entry.promise)).then(() => undefined);
+
+        if (signal === undefined)
+            return pending;
+
+        return new Promise<void>(resolve => {
+            const onAbort = (): void => resolve();
+
+            signal.addEventListener("abort", onAbort, { once: true });
+            void pending.finally(() => {
+                signal.removeEventListener("abort", onAbort);
+                resolve();
+            });
+        });
+    }
+
     private closeAll(): void {
         for (const shell of document.querySelectorAll<HTMLElement>(`${RootSelector}[${DrawerOpenAttribute}]`))
             this.close(shell);
@@ -525,7 +552,9 @@ export class SideDrawerEngine {
         const fromInside = drawer !== null && active !== null && drawer.contains(active);
         const shouldRefocus = side !== null && refocus && (active === null || active === document.body || fromInside);
         const toggle = shouldRefocus && side !== null ? this.returnTarget(shell, side) : null;
+        const deferTabIndex = toggle !== null && fromInside && drawer !== null && active === drawer && this.holders.get(drawer)?.addsTabIndex === true;
 
+        // Batch all close attribute writes before `settleMoving` (`getAnimations`) and `focus` flush styles once.
         const moving = this.beginMoving(drawer);
         shell.removeAttribute(DrawerOpenAttribute);
         this.markToggles(shell);
@@ -534,6 +563,13 @@ export class SideDrawerEngine {
             this.settleMoving(drawer, moving);
             return;
         }
+
+        this.release(drawer, deferTabIndex);
+        this.renameSwitch(drawer);
+        this.gestures.get(shell)?.();
+        this.gestures.delete(shell);
+        syncLiftedPopups();
+        this.settleMoving(drawer, moving, true);
 
         // Back to its button: not inside a drawer out of sight, nor on the body after a press on the backdrop, which takes no focus.
         if (toggle !== null) {
@@ -544,12 +580,8 @@ export class SideDrawerEngine {
                 focusAsLastInput(toggle);
         }
 
-        this.release(drawer);
-        this.renameSwitch(drawer);
-        this.gestures.get(shell)?.();
-        this.gestures.delete(shell);
-        syncLiftedPopups();
-        this.settleMoving(drawer, moving);
+        if (deferTabIndex && drawer !== null)
+            drawer.removeAttribute("tabindex");
     }
 
     /** Stamps `data-ui-drawer-moving` before `data-ui-drawer-open` changes so descendant root `visibility` transitions stay zeroed. */
@@ -566,14 +598,43 @@ export class SideDrawerEngine {
     }
 
     /** Schedules clearing `data-ui-drawer-moving` after `data-ui-drawer-open` has started the drawer's `transform` transition. */
-    private settleMoving(drawer: HTMLElement | null, generation: number): void {
+    private settleMoving(drawer: HTMLElement | null, generation: number, closing = false): void {
         if (drawer === null)
             return;
 
+        this.finishClosingSlide(drawer);
+
+        let finishSlide: (() => void) | undefined;
+
+        if (closing) {
+            let resolveSlide!: () => void;
+            const promise = new Promise<void>(resolve => {
+                resolveSlide = resolve;
+            });
+            const entry = {
+                promise,
+                finish: (): void => {
+                    if (this.closingSlides.get(drawer) === entry)
+                        this.closingSlides.delete(drawer);
+
+                    resolveSlide();
+                }
+            };
+
+            this.closingSlides.set(drawer, entry);
+            finishSlide = entry.finish;
+        }
+
         afterTransitions(drawer, motion.normal * 2, () => {
+            finishSlide?.();
+
             if (this.movingGenerations.get(drawer) === generation)
                 drawer.removeAttribute(DrawerMovingAttribute);
         });
+    }
+
+    private finishClosingSlide(drawer: HTMLElement): void {
+        this.closingSlides.get(drawer)?.finish();
     }
 
     private armDrawerGestures(shell: HTMLElement, drawer: HTMLElement, side: string): void {
@@ -596,10 +657,11 @@ export class SideDrawerEngine {
             },
             follow: offset => drawer.style.setProperty("transform", `translateX(${offset}px)`),
             end: (offset, speed, letGo) => {
-                drawer.style.removeProperty("transition");
-                drawer.style.removeProperty("transform");
+                const width = letGo ? Math.max(1, drawer.getBoundingClientRect().width) : 1;
 
-                if (letGo && swipeCloses(Math.abs(offset), Math.max(1, drawer.getBoundingClientRect().width), speed))
+                clearInlineDrawerMotion(drawer);
+
+                if (letGo && swipeCloses(Math.abs(offset), width, speed))
                     this.close(shell);
             }
         });
@@ -607,8 +669,7 @@ export class SideDrawerEngine {
         this.gestures.set(shell, () => {
             detachSwipe();
             detachBack();
-            drawer.style.removeProperty("transition");
-            drawer.style.removeProperty("transform");
+            clearInlineDrawerMotion(drawer);
         });
     }
 
@@ -638,7 +699,7 @@ export class SideDrawerEngine {
     }
 
     /** Takes the holder's marks off a drawer put away: a side standing in its column again is no layer, and its landmark again. */
-    private release(drawer: HTMLElement | null): void {
+    private release(drawer: HTMLElement | null, deferTabIndex = false): void {
         clearSurfaceLoading(drawer);
         const held = drawer === null ? undefined : this.holders.get(drawer);
 
@@ -647,7 +708,7 @@ export class SideDrawerEngine {
 
         this.holders.delete(drawer);
 
-        if (held.addsTabIndex)
+        if (held.addsTabIndex && !deferTabIndex)
             drawer.removeAttribute("tabindex");
 
         if (!held.modal)
@@ -892,4 +953,12 @@ function captureDrawer(drawer: HTMLElement, pointerId: number): void {
     catch {
         // Released already: the drag settles from the moves that still reach the drawer.
     }
+}
+
+function clearInlineDrawerMotion(drawer: HTMLElement): void {
+    if (drawer.style.getPropertyValue("transition").length > 0)
+        drawer.style.removeProperty("transition");
+
+    if (drawer.style.getPropertyValue("transform").length > 0)
+        drawer.style.removeProperty("transform");
 }

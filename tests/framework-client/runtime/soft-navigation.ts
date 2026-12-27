@@ -1,5 +1,6 @@
 import { cssAttributeValue, HydrationAttribute, RootAttribute } from "../addressing/dom-attributes";
 import { EntryKey, readEntry } from "../effects/address-history";
+import { waitForClosingDrawersAsync } from "../interactions/side-drawer-engine";
 import { logElapsed, logWarn } from "../metadata/logger";
 import { clientStrings } from "../rendering/client-strings";
 import { pageSessionKey } from "../state/session-key";
@@ -16,6 +17,7 @@ import { WebUIRuntime } from "./web-ui-runtime";
 
 /** Starts the browser runtime and coordinates cross-route soft navigation over one persistent SignalR connection. */
 export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}): Promise<WebUIRuntime> {
+    const initialRoot = options.root ?? document;
     const loadedModules = collectInitialModules(document);
     let currentRuntime: WebUIRuntime | null = null;
     let activeAbort: AbortController | null = null;
@@ -62,6 +64,7 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
 
         try {
             const savedScroll = captureSideScroll(document);
+            const closingDrawers = waitForClosingDrawersAsync(initialRoot, controller.signal);
 
             await leaving.prepareSoftSwapAsync();
             await pageSessionKey.settled();
@@ -106,6 +109,7 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
             );
 
             const html = await response.text();
+            await closingDrawers;
 
             if (controller.signal.aborted || sequence !== activeSequence) {
                 discardSoftNavigationPrefetch(prefetchedAssets);
@@ -196,7 +200,6 @@ export async function startManagedWebUIAsync(options: WebUIRuntimeOptions = {}):
     };
 
     const initialStarted = performance.now();
-    const initialRoot = options.root ?? document;
     const initialWordsHref = readWordsHrefHint(initialRoot);
 
     if (initialWordsHref !== null && !clientStrings.holdsTable(initialWordsHref))

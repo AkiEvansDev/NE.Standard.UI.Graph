@@ -92,10 +92,16 @@
         display: flex;
     }
 
-// A phone's sheet is too narrow to stand beside the plan: the panel starts folded there, and its switch opens it (`side-panel.ts`).
+// A phone's sheet is too narrow to stand beside the plan: the panel starts folded there, and when opened stands below the folded
+// leading menu switch so both toggles remain visible and clickable without overlapping.
 @media (max-width: (@ui-breakpoint-md - 0.02px)) {
     .ui-graph .ui-graph__plan {
         --ui-graph-side-folded: 1;
+    }
+
+    .ui-graph[data-ui-graph-show-menu] .ui-graph__plan:not([data-ui-collapsed]) {
+        top: calc(2 * @ui-space-2 + 2.25rem);
+        max-height: calc(100% - 4 * @ui-space-2 - 2.25rem - var(--ui-graph-corner-height) - var(--ui-graph-foot-height));
     }
 }
 
@@ -159,12 +165,10 @@
 
 // A flex box, not an inline one: the words inside can only end in an ellipsis where the box itself is held to its column.
 .ui-graph__plan-name {
-    .ui-bare-button();
     display: flex;
     align-items: center;
     gap: 0.375rem;
     min-width: 0;
-    // A button is as wide as its words however wide its cell: held to the cell, the words are what ellipsise, not the cell's clip.
     max-width: 100%;
 
     > span:last-child {
@@ -174,12 +178,19 @@
 }
 
     // In the targets list the name stands beside a field and a remove button, so it answers the pointer and keyboard as a Ghost
-    // button does, its padding hanging into the side body's so the icon stays on the caption's edge (as .ui-graph__parameter-name).
+    // button does, its padding hanging into the side body's so the icon stays on the caption's edge.
     .ui-graph__plan-target > .ui-graph__plan-name {
+        .ui-bare-button();
+        display: flex;
+        align-items: center;
+        gap: 0.375rem;
+        min-width: 0;
+        max-width: 100%;
         margin-inline-start: -@ui-space-1;
         padding: @ui-space-1;
         border-radius: var(--ui-radius-button);
         corner-shape: @ui-corner-shape;
+        .ui-keyboard-frame();
         .ui-reveal-hover();
 
         &@{ui-keyboard-focus} {
@@ -262,9 +273,10 @@
         color: var(--ui-text-muted);
     }
 
-    // The whole row is pressed, so the whole row washes under the pointer, keyboard focus or press rather than recolouring its name.
+    // The whole row is pressed and focused as one control, so the whole row washes under the pointer, keyboard focus or press.
     tbody tr {
         cursor: pointer;
+        .ui-keyboard-frame();
         transition: background-color @ui-motion-fast @ui-motion-ease;
     }
 
@@ -274,7 +286,7 @@
         }
     }
 
-    tbody tr@{ui-keyboard-within} {
+    tbody tr@{ui-keyboard-focus} {
         background-color: var(--ui-wash-hover);
     }
 

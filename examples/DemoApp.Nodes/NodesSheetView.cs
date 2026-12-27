@@ -113,8 +113,6 @@ internal abstract class NodesSheetView : NodesDemoView
             .SetCanvasHeight(CanvasHeight)
             .SetHeight(UILayoutLength.Fill())
             .SetShowMinimap(true)
-            // Out past the default quarter: a sheet of three columns is wider than a phone's canvas at a quarter of its size.
-            .SetZoomRange(0.1, 2.5)
             // Run, Run all and Stop in the canvas's top corner; the save command hands a run's save to the package's UINodeRuns.
             .SetShowRunPanel(true)
             // A node's frequent entries as icons in a bar above the node pressed: the node menu's own, a press on one its entry's

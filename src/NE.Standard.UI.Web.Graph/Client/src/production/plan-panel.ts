@@ -65,6 +65,7 @@ export class PlanPanel {
 
         this.period?.addEventListener("change", () => this.choose());
         this.objective?.addEventListener("change", () => this.choose());
+        this.panel?.addEventListener("keydown", event => this.key(event));
         this.fold = new SidePanelFold(services.context.store, services.context.names, services.root, this.panel, StoreKey);
     }
 
@@ -84,6 +85,20 @@ export class PlanPanel {
             period: period === "Minute" || period === "Hour" ? period : "Once" satisfies PlanPeriod,
             objective: objective === "LeastTime" || objective === "LeastCost" ? objective : "LeastRaw" satisfies PlanObjective
         });
+    }
+
+    private key(event: KeyboardEvent): void {
+        if (event.defaultPrevented || (event.key !== "Enter" && event.key !== " ") || !this.services.context.shortcuts.isPlainKey(event))
+            return;
+
+        const targetRow = event.target instanceof HTMLElement && event.target.matches("tr[data-ui-graph-plan-item]") ? event.target : null;
+        const shown = targetRow?.getAttribute("data-ui-graph-plan-item");
+
+        if (shown === null || shown === undefined)
+            return;
+
+        event.preventDefault();
+        this.host.show(shown);
     }
 
     public contains(target: Element): boolean {
@@ -326,7 +341,7 @@ export class PlanPanel {
         for (const entry of reading?.plan.resources ?? []) {
             const resource = this.host.resource(entry.resource);
             const unit = resource?.unit === null || resource?.unit === undefined ? "" : ` ${resource.unit}`;
-            const name = this.nameOf(entry.resource, resource?.title ?? entry.resource, this.faceOf(resource));
+            const name = this.nameOf(null, resource?.title ?? entry.resource, this.faceOf(resource));
 
             if (entry.source) {
                 raw.push(row(entry.resource, name, `${this.number(broughtIn(entry))}${unit}`));
@@ -342,7 +357,7 @@ export class PlanPanel {
             const made = craft?.products[0] === undefined ? undefined : this.host.resource(craft.products[0].resource);
             const craftFace = this.faceOf(craft);
             const face = craftFace.image !== null || craftFace.icon !== null ? craftFace : this.faceOf(made);
-            const name = this.nameOf(entry.craft, craft?.title ?? words.text("ui.graph.recipe"), face);
+            const name = this.nameOf(null, craft?.title ?? words.text("ui.graph.recipe"), face);
 
             crafts.push(row(entry.craft, name, this.number(entry.runs), formatTime(entry.time, this.number), entry.workers === null ? "—" : this.number(entry.workers)));
         }
@@ -371,14 +386,19 @@ export class PlanPanel {
         return { image, icon };
     }
 
-    /** An item named as the sheet names it — its picture or its icon, and its title — as a button, so a row is reached by the keyboard too. */
-    private nameOf(id: string, title: string, face: { readonly image: string | null; readonly icon: string | null }): HTMLElement {
-        const name = document.createElement("button");
+    /**
+     * An item named as the sheet names it — its picture or its icon, and its title: a standalone button in `.ui-graph__plan-target`
+     * (`id !== null`), or an inline caption inside a focusable `<tr data-ui-graph-plan-item>` in `.ui-graph__plan-table` (`id === null`).
+     */
+    private nameOf(id: string | null, title: string, face: { readonly image: string | null; readonly icon: string | null }): HTMLElement {
+        const name = id === null ? document.createElement("span") : Object.assign(document.createElement("button"), { type: "button" as const });
         const text = document.createElement("span");
 
-        name.type = "button";
         name.className = "ui-graph__plan-name";
-        name.setAttribute("data-ui-graph-plan-item", id);
+
+        if (id !== null)
+            name.setAttribute("data-ui-graph-plan-item", id);
+
         // A name too long for its column ends in an ellipsis; the pointer reads the whole of it, escaped, as the tooltip reads markup.
         name.setAttribute(this.services.context.names.tooltip, this.services.context.tooltips.escape(title));
 
@@ -420,13 +440,14 @@ export class PlanPanel {
     }
 }
 
-/** One row of a table: the item's name, then its numbers. */
+/** One row of a table: focusable as one unit, with the item's name and its numbers. */
 function row(id: string, name: HTMLElement, ...cells: string[]): HTMLElement {
     const line = document.createElement("tr");
     const head = document.createElement("th");
 
     head.scope = "row";
     head.append(name);
+    line.tabIndex = 0;
     line.setAttribute("data-ui-graph-plan-item", id);
     line.append(head);
 

@@ -36,8 +36,10 @@ type EdgePiece = {
     readonly along: number;
 };
 
-/** About how long a piece of a curved edge is, in canvas units: short enough that the pieces read as the curve. */
-const CurvePiece = 4;
+/** Maximum geometric sagitta error, in canvas units, of a straight piece replacing a cubic curve (0.6 px even at 2.5x zoom). */
+const CurveFlatness = 0.24;
+/** Hard recursion cap (2^6 = 64 pieces per cubic segment) so pathological coordinates never explode SVG node count. */
+const MaxCurveDepth = 6;
 
 export type EdgeDrawingOptions = {
     readonly axis?: EdgeAxis;
@@ -116,8 +118,8 @@ function format(commands: readonly Command[]): string {
 
 /**
  * The path as the straight pieces it is painted with: Chrome's GPU rasteriser draws a slanted or curved path as a staircase (four
- * samples a pixel) but a lone line smoothly, as the charts' lines rely on (docs/DECISIONS.md). A curve is cut at even parameter
- * steps, one per `CurvePiece` of its handles' length.
+ * samples a pixel) but a lone line smoothly, as the charts' lines rely on (docs/DECISIONS.md). A curve is subdivided adaptively by
+ * de Casteljau sagitta error (`CurveFlatness`) so flat spans collapse to single segments while tight bends stay smooth.
  */
 function edgePieces(commands: readonly Command[]): EdgePiece[] {
     const pieces: EdgePiece[] = [];
@@ -142,24 +144,34 @@ function edgePieces(commands: readonly Command[]): EdgePiece[] {
     return pieces;
 }
 
-/** The places a cubic from `start` through its two handles to its end is cut at: even steps of its parameter, the end last. */
+/** The places a cubic from `start` through its two handles to its end is cut at, subdivided adaptively where curvature asks for it. */
 function curveStops(start: Point, [first, second, end]: readonly Point[]): Point[] {
-    const reach = Math.hypot(first.x - start.x, first.y - start.y) + Math.hypot(second.x - first.x, second.y - first.y) + Math.hypot(end.x - second.x, end.y - second.y);
-    const count = Math.max(1, Math.ceil(reach / CurvePiece));
     const stops: Point[] = [];
 
-    for (let step = 1; step <= count; step++) {
-        const t = step / count;
-        const rest = 1 - t;
-        const a = rest * rest * rest;
-        const b = 3 * rest * rest * t;
-        const c = 3 * rest * t * t;
-        const d = t * t * t;
-
-        stops.push({ x: a * start.x + b * first.x + c * second.x + d * end.x, y: a * start.y + b * first.y + c * second.y + d * end.y });
-    }
+    subdivideCubic(start, first, second, end, 0, stops);
 
     return stops;
+}
+
+function subdivideCubic(p0: Point, p1: Point, p2: Point, p3: Point, depth: number, stops: Point[]): void {
+    if (depth >= MaxCurveDepth || 0.75 * Math.max(distanceToSegment(p1, p0, p3), distanceToSegment(p2, p0, p3)) <= CurveFlatness) {
+        stops.push(p3);
+        return;
+    }
+
+    const p01 = midpoint(p0, p1);
+    const p12 = midpoint(p1, p2);
+    const p23 = midpoint(p2, p3);
+    const p012 = midpoint(p01, p12);
+    const p123 = midpoint(p12, p23);
+    const mid = midpoint(p012, p123);
+
+    subdivideCubic(p0, p01, p012, mid, depth + 1, stops);
+    subdivideCubic(mid, p123, p23, p3, depth + 1, stops);
+}
+
+function midpoint(a: Point, b: Point): Point {
+    return { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 };
 }
 
 /** A piece from one place to the next, carrying how far along the edge it starts; none where the two are one place. */

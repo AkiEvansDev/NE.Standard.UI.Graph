@@ -136,7 +136,7 @@ export class CanvasSettings {
     }
 
     public get minZoom(): number {
-        return Number(this.root.getAttribute(MinZoomAttribute)) || 0.25;
+        return Number(this.root.getAttribute(MinZoomAttribute)) || 0.1;
     }
 
     public get maxZoom(): number {

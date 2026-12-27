@@ -3,7 +3,7 @@
 
 import type { PluginEngineContext } from "ne-standard-ui";
 import type { EdgeDrawing, Rect } from "./geometry.ts";
-import { drawEdge, intersects, pathMiddle } from "./geometry.ts";
+import { drawEdge, intersects } from "./geometry.ts";
 import type { CanvasDocument, CanvasItem, Point } from "./canvas-model.ts";
 import type { CanvasKind } from "./canvas-kind.ts";
 import { EdgeMenuName, GroupMenuName, NodeMenuName } from "./canvas-menus.ts";
@@ -11,7 +11,7 @@ import type { CanvasDocumentState } from "./canvas-document.ts";
 import type { CanvasSelection } from "./canvas-selection.ts";
 import type { CanvasSettings } from "./canvas-settings.ts";
 import type { CanvasView } from "./canvas-view.ts";
-import { EdgeAttribute, GroupAttribute, resizeGrip, ReroutAttribute, RootSelector, SelectedAttribute } from "./canvas-dom.ts";
+import { EdgeAttribute, EdgeHoverAttribute, GroupAttribute, resizeGrip, ReroutAttribute, RootSelector, SelectedAttribute } from "./canvas-dom.ts";
 
 /** A node's bar stands above it, centred on it. */
 const NodeBarAlignment = "center";
@@ -46,13 +46,14 @@ export class CanvasRender {
     private readonly nodeBoxes = new Map<string, { readonly width: number; readonly height: number }>();
     private readonly nodeSignatures = new Map<string, string>();
     private readonly drawnItems = new Map<string, CanvasItem>();
-    // The nodes' boxes as one draw of the edges found them, for its labels to keep off.
-    private labelObstacles: Rect[] | null = null;
+    // The nodes' boxes sorted by left edge for one draw of the edges, so label obstacle checks scan only overlapping X intervals.
+    private labelObstacles: SortedObstacles | null = null;
     private edgesQueued = false;
     private disposed = false;
     // Which item the pointer rests on, and the parts of every drawn edge by its key: what the focus marks, without drawing again.
     private focusItem: string | null = null;
     private focusMarked = false;
+    private hoveredEdge: string | null = null;
     private readonly edgeParts = new Map<string, Element[]>();
     // The last draw's elements by edge key, reused across drag frames so neither SVG paths nor label chips are torn down and rebuilt.
     private drawnEdges = new Map<string, DrawnEdge>();
@@ -364,6 +365,20 @@ export class CanvasRender {
         this.markFocus();
     }
 
+    /** Marks an edge's painted line as lit while the pointer rests on its separate HTML label chip. */
+    public setHoveredEdge(id: string | null): void {
+        if (this.hoveredEdge === id)
+            return;
+
+        if (this.hoveredEdge !== null)
+            this.drawnEdges.get(this.hoveredEdge)?.line.removeAttribute(EdgeHoverAttribute);
+
+        this.hoveredEdge = id;
+
+        if (id !== null)
+            this.drawnEdges.get(id)?.line.setAttribute(EdgeHoverAttribute, "");
+    }
+
     /** The canvas's root, which the layers stand in: the focus class goes there, so the stylesheet can reach every edge at once. */
     private get root(): HTMLElement {
         return this.scene.closest<HTMLElement>(RootSelector)!;
@@ -403,7 +418,7 @@ export class CanvasRender {
         // focused line blink during a drag's redraws.
         const focused = this.focusItem === null ? null : new Set(kind.related(this.focusItem).edges);
         const labels: DrawnLabel[] = [];
-        const segments: AxisSegment[] = [];
+        const orthogonalPaths: string[] = [];
         const nextEdges = new Map<string, DrawnEdge>();
         const edgeChildren: Element[] = [];
         const labelChildren: HTMLElement[] = [];
@@ -428,7 +443,7 @@ export class CanvasRender {
             const hitFrom = `${drawing.path}|${color}|${ends.back === true}|${ends.conflict === true}|${edgeMenu}`;
 
             if (drawing.pieces === null)
-                addAxisSegments(drawing.path, segments);
+                orthogonalPaths.push(drawing.path);
 
             let entry = this.drawnEdges.get(edge.id);
 
@@ -447,6 +462,7 @@ export class CanvasRender {
                     reroutes: [],
                     label: null,
                     labelText: "",
+                    labelColor: "",
                     labelMenu: false
                 };
             }
@@ -485,6 +501,7 @@ export class CanvasRender {
             const line = entry.line;
 
             line.toggleAttribute(SelectedAttribute, selected);
+            line.toggleAttribute(EdgeHoverAttribute, this.hoveredEdge === edge.id);
             line.toggleAttribute(RelatedAttribute, related);
             edgeChildren.push(line);
             parts.push(line);
@@ -516,7 +533,7 @@ export class CanvasRender {
             }
 
             if (ends.label !== null && ends.label !== undefined && ends.label.length > 0) {
-                const chip = this.syncLabel(entry, edge.id, ends.label, edgeMenu, related);
+                const chip = this.syncLabel(entry, edge.id, ends.label, color, edgeMenu, selected, related);
 
                 labelChildren.push(chip);
                 labels.push({ chip, path });
@@ -525,6 +542,7 @@ export class CanvasRender {
             else {
                 entry.label = null;
                 entry.labelText = "";
+                entry.labelColor = "";
                 entry.labelMenu = false;
             }
 
@@ -552,17 +570,20 @@ export class CanvasRender {
             });
         }
 
+        if (this.hoveredEdge !== null && !nextEdges.has(this.hoveredEdge))
+            this.hoveredEdge = null;
+
         this.drawnEdges = nextEdges;
         reconcileChildren(this.edgeLayer, edgeChildren);
         reconcileChildren(this.labelLayer, labelChildren);
-        this.placeLabels(labels, segments);
+        this.placeLabels(labels, orthogonalPaths);
 
         // The pointer may already rest on an item: what was marked before this draw is marked again on the parts it made.
         this.markFocus();
     }
 
     /** Reuses or creates an edge's label chip; it is placed with the rest once every edge is drawn. */
-    private syncLabel(entry: DrawnEdge, edgeId: string, label: string, edgeMenu: boolean, related: boolean): HTMLElement {
+    private syncLabel(entry: DrawnEdge, edgeId: string, label: string, color: string, edgeMenu: boolean, selected: boolean, related: boolean): HTMLElement {
         let chip = entry.label;
 
         if (chip === null) {
@@ -571,7 +592,13 @@ export class CanvasRender {
             chip.setAttribute(EdgeAttribute, edgeId);
             entry.label = chip;
             entry.labelText = "";
+            entry.labelColor = "";
             entry.labelMenu = false;
+        }
+
+        if (entry.labelColor !== color) {
+            entry.labelColor = color;
+            chip.style.setProperty("--ui-graph-pin-color", color);
         }
 
         if (entry.labelMenu !== edgeMenu) {
@@ -588,6 +615,7 @@ export class CanvasRender {
             chip.textContent = label;
         }
 
+        chip.toggleAttribute(SelectedAttribute, selected);
         chip.toggleAttribute(RelatedAttribute, related);
 
         return chip;
@@ -598,9 +626,13 @@ export class CanvasRender {
      * it (two edges between one pair run side by side). Every chip is measured and every place found before any chip moves: a move
      * between two measures would lay the page out once a label.
      */
-    private placeLabels(labels: readonly DrawnLabel[], segments: readonly AxisSegment[]): void {
+    private placeLabels(labels: readonly DrawnLabel[], orthogonalPaths: readonly string[]): void {
+        if (labels.length === 0)
+            return;
+
         // Measured once it stands on the sheet: the scene's zoom is a transform, which leaves a box's own size as it was laid out.
         const sizes = labels.map(({ chip }) => ({ width: chip.offsetWidth, height: chip.offsetHeight }));
+        const segments = buildSortedSegments(orthogonalPaths);
         const placed: Rect[] = [];
         const places = labels.map(({ path }, index) => {
             const { width, height } = sizes[index];
@@ -619,12 +651,12 @@ export class CanvasRender {
     }
 
     /** A label's corner at the first of its places along its edge where it covers no node, no label placed and no off-centre turn; nowhere clear, it stands in the middle. */
-    private labelPlace(path: SVGPathElement, width: number, height: number, placed: readonly Rect[], segments: readonly AxisSegment[]): Point {
+    private labelPlace(path: SVGPathElement, width: number, height: number, placed: readonly Rect[], segments: SortedSegments): Point {
         const length = path.getTotalLength();
         let fallback: Point | null = null;
 
         for (const place of LabelPlaces) {
-            const point = place === 0.5 ? pathMiddle(path) : path.getPointAtLength(length * place);
+            const point = path.getPointAtLength(length * place);
             const corner = { x: point.x - width / 2, y: point.y - height / 2 };
             const box = { ...corner, width, height };
 
@@ -639,25 +671,57 @@ export class CanvasRender {
             }
         }
 
-        return fallback ?? this.stepAcross(path, width, height, placed);
+        return fallback ?? this.stepAcross(path, length, width, height, placed);
     }
 
-    /** Whether a label's box would stand on a node; the nodes' boxes are read once a draw of the edges, not once a label. */
+    /** Whether a label's box would stand on a node; the nodes' boxes are read and sorted once a draw of the edges, not once a label. */
     private coversNode(box: Rect): boolean {
-        this.labelObstacles ??= [...this.nodeElements.keys()].map(id => this.nodeRect(id)).filter((rect): rect is Rect => rect !== null);
+        if (this.labelObstacles === null) {
+            const rects: Rect[] = [];
+            let maxWidth = 0;
 
-        return this.labelObstacles.some(rect => intersects(box, rect));
+            for (const id of this.nodeElements.keys()) {
+                const rect = this.nodeRect(id);
+
+                if (rect === null)
+                    continue;
+
+                rects.push(rect);
+
+                if (rect.width > maxWidth)
+                    maxWidth = rect.width;
+            }
+
+            rects.sort((left, right) => left.x - right.x);
+            this.labelObstacles = { rects, maxWidth };
+        }
+
+        const { rects, maxWidth } = this.labelObstacles;
+        const right = box.x + box.width;
+        const minLeft = box.x - maxWidth;
+
+        for (let index = firstRectFrom(rects, minLeft); index < rects.length; index++) {
+            const rect = rects[index];
+
+            if (rect.x >= right)
+                break;
+
+            if (intersects(box, rect))
+                return true;
+        }
+
+        return false;
     }
 
     /**
      * A label nowhere clear along its edge — two short edges between one pair, side by side — stands at the middle, stepped across
      * its edge until it covers no label placed before it: sideways off an edge running up or down, up or down off one running along.
      */
-    private stepAcross(path: SVGPathElement, width: number, height: number, placed: readonly Rect[]): Point {
-        const length = path.getTotalLength();
-        const middle = pathMiddle(path);
-        const before = path.getPointAtLength(Math.max(0, length / 2 - 1));
-        const after = path.getPointAtLength(Math.min(length, length / 2 + 1));
+    private stepAcross(path: SVGPathElement, length: number, width: number, height: number, placed: readonly Rect[]): Point {
+        const half = length * 0.5;
+        const middle = path.getPointAtLength(half);
+        const before = path.getPointAtLength(Math.max(0, half - 1));
+        const after = path.getPointAtLength(Math.min(length, half + 1));
         const sideways = Math.abs(after.y - before.y) >= Math.abs(after.x - before.x);
         const box = { x: middle.x - width / 2, y: middle.y - height / 2, width, height };
 
@@ -750,8 +814,12 @@ export class CanvasRender {
 /** A label drawn and waiting to be placed, with the edge it stands on. */
 type DrawnLabel = { readonly chip: HTMLElement; readonly path: SVGPathElement };
 
-/** One straight axis-aligned segment of a stepped edge, for labels to keep clear of when it would run through them off-centre. */
-type AxisSegment = { readonly x1: number; readonly y1: number; readonly x2: number; readonly y2: number };
+/** One straight axis-aligned segment of a stepped edge, normalized and sorted by `minX` for X-interval label pruning. */
+type AxisSegment = { readonly minX: number; readonly maxX: number; readonly minY: number; readonly maxY: number; readonly vertical: boolean };
+
+type SortedObstacles = { readonly rects: readonly Rect[]; readonly maxWidth: number };
+
+type SortedSegments = { readonly segments: readonly AxisSegment[]; readonly maxSpanX: number };
 
 /** An edge's reusable DOM and SVG parts across redraws. */
 type DrawnEdge = {
@@ -766,6 +834,7 @@ type DrawnEdge = {
     readonly reroutes: SVGCircleElement[];
     label: HTMLElement | null;
     labelText: string;
+    labelColor: string;
     labelMenu: boolean;
 };
 
@@ -786,9 +855,22 @@ function reconcileChildren(parent: Element, wanted: readonly Element[]): void {
     }
 }
 
-function addAxisSegments(path: string, into: AxisSegment[]): void {
+function buildSortedSegments(paths: readonly string[]): SortedSegments {
+    const segments: AxisSegment[] = [];
+    let maxSpanX = 0;
+
+    for (const path of paths)
+        maxSpanX = Math.max(maxSpanX, addAxisSegments(path, segments));
+
+    segments.sort((left, right) => left.minX - right.minX);
+
+    return { segments, maxSpanX };
+}
+
+function addAxisSegments(path: string, into: AxisSegment[]): number {
     let prevX: number | null = null;
     let prevY: number | null = null;
+    let maxSpanX = 0;
 
     for (const part of path.split(" ")) {
         const comma = part.indexOf(",");
@@ -799,26 +881,76 @@ function addAxisSegments(path: string, into: AxisSegment[]): void {
         const x = Number(part.slice(part[0] === "M" || part[0] === "L" ? 1 : 0, comma));
         const y = Number(part.slice(comma + 1));
 
-        if (prevX !== null && prevY !== null && (Math.abs(x - prevX) > 0.5 || Math.abs(y - prevY) > 0.5))
-            into.push({ x1: prevX, y1: prevY, x2: x, y2: y });
+        if (prevX !== null && prevY !== null) {
+            const dx = Math.abs(x - prevX);
+            const dy = Math.abs(y - prevY);
+
+            if (dx > 0.5 || dy > 0.5) {
+                const minX = Math.min(prevX, x);
+                const maxX = Math.max(prevX, x);
+
+                into.push({ minX, maxX, minY: Math.min(prevY, y), maxY: Math.max(prevY, y), vertical: dx < 0.5 });
+
+                if (maxX - minX > maxSpanX)
+                    maxSpanX = maxX - minX;
+            }
+        }
 
         prevX = x;
         prevY = y;
     }
+
+    return maxSpanX;
 }
 
-function coversOffCenterSegment(box: Rect, center: Point, segments: readonly AxisSegment[]): boolean {
+function firstRectFrom(rects: readonly Rect[], minX: number): number {
+    let low = 0;
+    let high = rects.length;
+
+    while (low < high) {
+        const mid = (low + high) >>> 1;
+
+        if (rects[mid].x < minX)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+
+    return low;
+}
+
+function firstSegmentFrom(segments: readonly AxisSegment[], minX: number): number {
+    let low = 0;
+    let high = segments.length;
+
+    while (low < high) {
+        const mid = (low + high) >>> 1;
+
+        if (segments[mid].minX < minX)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+
+    return low;
+}
+
+function coversOffCenterSegment(box: Rect, center: Point, { segments, maxSpanX }: SortedSegments): boolean {
     const right = box.x + box.width;
     const bottom = box.y + box.height;
 
-    for (const seg of segments) {
-        if (Math.abs(seg.x1 - seg.x2) < 0.5) {
-            if (seg.x1 > box.x && seg.x1 < right && Math.max(seg.y1, seg.y2) > box.y && Math.min(seg.y1, seg.y2) < bottom && Math.abs(seg.x1 - center.x) > 0.5)
+    for (let index = firstSegmentFrom(segments, box.x - maxSpanX); index < segments.length; index++) {
+        const seg = segments[index];
+
+        if (seg.minX >= right)
+            break;
+
+        if (seg.vertical) {
+            if (seg.minX > box.x && seg.minX < right && seg.maxY > box.y && seg.minY < bottom && Math.abs(seg.minX - center.x) > 0.5)
                 return true;
         }
-        else if (Math.abs(seg.y1 - seg.y2) < 0.5) {
-            if (seg.y1 > box.y && seg.y1 < bottom && Math.max(seg.x1, seg.x2) > box.x && Math.min(seg.x1, seg.x2) < right && Math.abs(seg.y1 - center.y) > 0.5)
-                return true;
+        else if (seg.minY > box.y && seg.minY < bottom && seg.maxX > box.x && seg.minX < right && Math.abs(seg.minY - center.y) > 0.5) {
+            return true;
         }
     }
 

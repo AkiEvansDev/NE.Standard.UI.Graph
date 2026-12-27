@@ -210,6 +210,7 @@ test("a craft pill and plan row prefer a valid image over icon, support bare rel
     const craftsRows = FakeElement.of("", { "data-ui-graph-plan-rows": "crafts" });
     const craftsSection = FakeElement.of("", { "data-ui-graph-plan-section": "crafts" }).append(craftsRows);
     const root = FakeElement.of("ui-graph").append(FakeElement.of("", { "data-ui-graph-plan": "" }).append(craftsSection));
+    const shownIds: string[] = [];
     const services = {
         root,
         settings: { readOnly: false },
@@ -221,7 +222,8 @@ test("a craft pill and plan row prefer a valid image over icon, support bare rel
             numbers: { readCulture: () => null, format: (value: number) => String(value) },
             store: { read: () => null, write: () => {} },
             strings: { text: (key: string) => key, format: (key: string) => key },
-            properties: { set: () => true }
+            properties: { set: () => true },
+            shortcuts: { isPlainKey: () => true }
         }
     };
     const host = {
@@ -258,7 +260,9 @@ test("a craft pill and plan row prefer a valid image over icon, support bare rel
         change: () => {},
         target: () => {},
         pick: () => {},
-        show: () => {}
+        show: (id: string) => {
+            shownIds.push(id);
+        }
     };
 
     new PlanPanel(real(services), real(host)).draw("crafts-image");
@@ -274,4 +278,20 @@ test("a craft pill and plan row prefer a valid image over icon, support bare rel
     // `press` refuses `javascript:`, has no icon of its own, and falls back to `made.image` (`ingot.png`).
     assert.equal(rows[2]?.hasAttribute("data-ui-graph-picture"), true);
     assert.equal((rows[2]?.querySelector("img") as unknown as { src?: string })?.src, "ingot.png");
+
+    // Table rows carry `tabindex="0"` and inline `<span>` captions (no nested `<button>` inside `<th>`), activating on Enter/Space.
+    const tableRow = craftsRows.querySelector("tr[data-ui-graph-plan-item]")!;
+
+    assert.equal(tableRow.tabIndex, 0);
+    assert.equal(tableRow.querySelector("button"), null);
+    assert.equal(tableRow.querySelector(".ui-graph__plan-name")?.tagName.toLowerCase(), "span");
+
+    for (const key of ["Enter", " "]) {
+        const event = new FakeEvent("keydown", key);
+
+        tableRow.dispatchEvent(event);
+        assert.equal(event.defaultPrevented, true);
+    }
+
+    assert.deepEqual(shownIds, ["smelt", "smelt"]);
 });

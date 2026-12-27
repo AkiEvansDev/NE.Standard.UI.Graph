@@ -321,6 +321,7 @@ export class CanvasPointer {
 
         // A drag begins: nothing stands out while the sheet is being worked on.
         render.setFocusItem(null);
+        render.setHoveredEdge(null);
 
         // The background: a held Ctrl (Cmd) draws a band, everything else pans.
         if (adds(event)) {
@@ -573,9 +574,12 @@ export class CanvasPointer {
 
     /** What the pointer rests on, told to the render where the canvas asks for it: the item's line stands out, every other steps back. */
     private hover(event: PointerEvent): void {
-        const node = this.host.settings.highlightOnHover && event.target instanceof Element ? event.target.closest<HTMLElement>(`[${NodeAttribute}]`) : null;
+        const target = event.target instanceof Element ? event.target : null;
+        const node = this.host.settings.highlightOnHover ? target?.closest<HTMLElement>(`[${NodeAttribute}]`) ?? null : null;
+        const label = target?.closest<HTMLElement>(`.ui-graph__edge-label[${EdgeAttribute}]`) ?? null;
 
         this.host.render.setFocusItem(node?.getAttribute(NodeAttribute) ?? null);
+        this.host.render.setHoveredEdge(label?.getAttribute(EdgeAttribute) ?? null);
     }
 
     public pointerUp(event: PointerEvent): void {

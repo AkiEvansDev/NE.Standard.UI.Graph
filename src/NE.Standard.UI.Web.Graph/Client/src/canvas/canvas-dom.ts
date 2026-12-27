@@ -10,6 +10,7 @@ export const DocumentAttribute = "data-ui-graph-document";
 export const GroupAttribute = "data-ui-graph-group";
 export const SelectedAttribute = "data-ui-graph-selected";
 export const EdgeAttribute = "data-ui-graph-edge";
+export const EdgeHoverAttribute = "data-ui-graph-edge-hover";
 export const ReroutAttribute = "data-ui-graph-reroute";
 /** On an item's root element: the item's id. */
 export const NodeAttribute = "data-ui-graph-node";
@@ -23,6 +24,8 @@ export const PinToggleAttribute = "data-ui-graph-pin-toggle";
 export const FoldAttribute = "data-ui-graph-fold";
 /** On a folded item's root element. */
 export const CollapsedAttribute = "data-ui-graph-collapsed";
+/** On the root: whether the sheet's grid is drawn. */
+export const GridAttribute = "data-ui-graph-grid";
 /** On the root: whether the corner map is drawn. */
 export const MinimapAttribute = "data-ui-graph-minimap";
 /** What a rename field is laid over: an item's title, which a kind draws under this class. */

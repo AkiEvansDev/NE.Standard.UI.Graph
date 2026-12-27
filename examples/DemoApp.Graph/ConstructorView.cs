@@ -65,7 +65,6 @@ internal sealed class ConstructorView : GraphDemoView, IUIViewDefinition
                 .SetCanvasHeight(CanvasHeight)
                 .SetHeight(UILayoutLength.Fill())
                 .SetShowMinimap(true)
-                .SetZoomRange(0.1, 2.5)
                 .SetNodeActionBar()
                 .SetFormId(ConstructorController.CanvasForm)
                 .BindValue<ConstructorController>(static c => c.Document, mode: UIBindingMode.OnSubmit)

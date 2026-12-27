@@ -50,6 +50,7 @@
 // One share per meaning across the kinds (the framework's DECISIONS), read by every file after this one.
 // A node's own colour as an opaque ground — layered over the surface so a translucent ink (`--ui-text-muted`) never lets the grid bleed through.
 @ui-graph-node-tint: linear-gradient(color-mix(in srgb, var(--ui-graph-node-ink) 16%, transparent), color-mix(in srgb, var(--ui-graph-node-ink) 16%, transparent)) var(--ui-color-surface);
+@ui-graph-node-tint-hover: linear-gradient(color-mix(in srgb, var(--ui-graph-node-ink) 24%, transparent), color-mix(in srgb, var(--ui-graph-node-ink) 24%, transparent)) var(--ui-color-surface);
 // What is out of play stands back: a node or a pin a pulled link cannot land on, a node off for a run, a node a failure skipped.
 @ui-graph-stepped-back: 0.45;
 // The surface laid over the canvas, the sheet still showing through: the map, a run's bar, an editor's upload veil.
@@ -252,8 +253,9 @@
     }
 }
 
-    // The line answers the pointer on its path, which is the element before it: as thick as a chosen one, so it reads as pressable.
-    .ui-graph__edge-line[data-ui-graph-selected] {
+    // The line answers the pointer on its path (the element before it) or on its HTML label chip: as thick as a chosen one.
+    .ui-graph__edge-line[data-ui-graph-selected],
+    .ui-graph__edge-line[data-ui-graph-edge-hover] {
         .ui-graph-edge-line-lit();
     }
 
@@ -341,8 +343,21 @@
     white-space: nowrap;
     pointer-events: auto;
     cursor: pointer;
+    transition: opacity @ui-motion-fast @ui-motion-ease, color @ui-motion-fast @ui-motion-ease, border-color @ui-motion-fast @ui-motion-ease;
     .ui-user-select(none);
 }
+
+    .ui-graph__edge-label[data-ui-graph-selected] {
+        border-color: var(--ui-graph-pin-color);
+        color: var(--ui-color-on-surface);
+    }
+
+    @media @{ui-can-hover} {
+        .ui-graph:not(.ui-graph--connecting) .ui-graph__edge-label:hover {
+            border-color: var(--ui-graph-pin-color);
+            color: var(--ui-color-on-surface);
+        }
+    }
 
 .ui-graph__reroute {
     fill: var(--ui-color-background);
@@ -406,6 +421,26 @@
 .ui-graph__node[data-ui-graph-pinned] > .ui-graph__node-head,
 .ui-graph__group[data-ui-graph-pinned] > .ui-graph__group-band {
     cursor: pointer;
+}
+
+@media @{ui-can-hover} {
+    .ui-graph.ui-readonly:not(.ui-graph--connecting) :is(.ui-graph__card, .ui-graph__craft, .ui-graph__bubble):hover,
+    .ui-graph:not(.ui-graph--connecting) .ui-graph__node[data-ui-graph-pinned]:is(.ui-graph__card, .ui-graph__craft, .ui-graph__bubble):hover {
+        background-image: linear-gradient(var(--ui-wash-hover), var(--ui-wash-hover));
+    }
+
+    .ui-graph.ui-readonly:not(.ui-graph--connecting) :is(.ui-graph__node-head:hover, .ui-graph__node--compact:hover, .ui-graph__bubble:hover > .ui-graph__bubble-face),
+    .ui-graph:not(.ui-graph--connecting) .ui-graph__node[data-ui-graph-pinned]:is(.ui-graph__node--compact:hover),
+    .ui-graph:not(.ui-graph--connecting) .ui-graph__node[data-ui-graph-pinned] > .ui-graph__node-head:hover,
+    .ui-graph:not(.ui-graph--connecting) .ui-graph__node[data-ui-graph-pinned].ui-graph__bubble:hover > .ui-graph__bubble-face {
+        background: @ui-graph-node-tint-hover;
+    }
+
+    .ui-graph.ui-readonly:not(.ui-graph--connecting) .ui-graph__group-band:hover,
+    .ui-graph:not(.ui-graph--connecting) .ui-graph__group[data-ui-graph-pinned] > .ui-graph__group-band:hover {
+        border-radius: var(--ui-graph-node-corner-tl, var(--ui-radius-card)) var(--ui-graph-node-corner-tr, var(--ui-radius-card)) 0 0;
+        background-color: color-mix(in srgb, var(--ui-graph-group-color) 10%, transparent);
+    }
 }
 
 .ui-graph.ui-readonly .ui-graph__reroute {
@@ -532,7 +567,14 @@
     background: @ui-graph-glass;
     overflow: hidden;
     cursor: pointer;
+    transition: border-color @ui-motion-fast @ui-motion-ease;
 }
+
+    @media @{ui-can-hover} {
+        .ui-graph:not(.ui-graph--connecting) .ui-graph__minimap:hover {
+            border-color: @ui-scroll-ink;
+        }
+    }
 
     .ui-graph:not([data-ui-graph-minimap]) .ui-graph__minimap {
         display: none;
@@ -727,6 +769,7 @@
     &[data-ui-folding] > @{body} {
         flex: 0 0 auto;
         width: calc(@width - 2 * var(--ui-border-width));
+        max-width: 100%;
     }
 }
 

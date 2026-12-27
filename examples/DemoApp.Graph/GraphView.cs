@@ -87,8 +87,6 @@ internal sealed class GraphView : GraphDemoView, IUIViewDefinition
                 .SetCanvasHeight(CanvasHeight)
                 .SetHeight(UILayoutLength.Fill())
                 .SetShowMinimap(true)
-                // Out past the default quarter: the modules side by side are wider than a phone's canvas at a quarter of their size.
-                .SetZoomRange(0.1, 2.5)
                 // A module's pin, rename and delete as icons in a bar above the module pressed, at their size whatever the zoom.
                 .SetNodeActionBar()
                 // The layout is the viewer's until a save sends it; the modules are the server's and arrive as they change.

@@ -1,7 +1,7 @@
 // The fold switch for every collapsible control, and the viewer's own choice kept in the browser rather than sent to the controller;
 // the controller hears of a fold only through the `expand` or `collapse` event it raises on the component.
 
-import { CollapsedAttribute, CollapseToggleAttribute, CollapsibleBarClass, CollapsibleBarContentClass, CollapsibleClass, CollapsibleContentClass, FoldingAttribute, SideBottomClass, SideTopClass } from "../addressing/dom-attributes.ts";
+import { CollapsedAttribute, CollapseToggleAttribute, CollapsibleBarClass, CollapsibleBarContentClass, CollapsibleClass, CollapsibleContentClass, FoldingAttribute, RegionAttribute, SideBottomClass, SideTopClass } from "../addressing/dom-attributes.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import { observeComponents } from "./dom-mutations.ts";
 import { motion, prefersReducedMotion } from "../rendering/motion.ts";
@@ -9,6 +9,7 @@ import { ClientStore } from "../state/client-store.ts";
 import { isDrawerFoldSwitch } from "./side-drawer-engine.ts";
 
 const CollapsedSlot = "collapsed";
+const SideRegionSelector = `[${RegionAttribute}="left-side"], [${RegionAttribute}="right-side"]`;
 
 export type CollapsibleEngineOptions = {
     readonly root?: ParentNode;
@@ -75,17 +76,43 @@ export class CollapsibleEngine {
         this.cancelFold(component);
 
         const before = measureFold(component, parts);
+        const axis = foldAxis(component);
+        const animates = canPlayFold(component);
+        const heldRegion = collapsed && animates && axis === "width" ? inFlowSideRegionOf(component) : null;
+        const heldRegionWidth = heldRegion === null ? 0 : heldRegion.getBoundingClientRect().width;
+        let holdsVisibility = !collapsed;
+        let holdsRegion = heldRegion !== null && heldRegionWidth > 0;
 
         // Holds `--ui-visibility-motion: 0s` across the unfolded measurement before `data-ui-folding` takes over, so revealing a
         // collapsed panel's content spawns zero descendant `visibility` transitions.
-        component.style.setProperty("--ui-visibility-motion", "0s");
+        if (holdsVisibility)
+            component.style.setProperty("--ui-visibility-motion", "0s");
+
+        // Holds an in-flow side region's track width while measuring its collapsed child so the page's 1fr content column never
+        // reflows to wide and immediately back to narrow before the fold animation starts.
+        if (holdsRegion && heldRegion !== null)
+            heldRegion.style.setProperty("width", `${heldRegionWidth}px`);
 
         try {
             this.apply(component, collapsed);
-            this.playFold(component, parts, before, collapsed);
+            this.playFold(component, parts, before, collapsed, () => {
+                if (holdsVisibility) {
+                    holdsVisibility = false;
+                    component.style.removeProperty("--ui-visibility-motion");
+                }
+
+                if (holdsRegion && heldRegion !== null) {
+                    holdsRegion = false;
+                    heldRegion.style.removeProperty("width");
+                }
+            });
         }
         finally {
-            component.style.removeProperty("--ui-visibility-motion");
+            if (holdsVisibility)
+                component.style.removeProperty("--ui-visibility-motion");
+
+            if (holdsRegion && heldRegion !== null)
+                heldRegion.style.removeProperty("width");
         }
 
         // The patch is what the next page applies before its first paint, so a folded panel never arrives open.
@@ -115,8 +142,8 @@ export class CollapsibleEngine {
     }
 
     // Measured and slid, not transitioned: an auto size is not a length CSS can interpolate.
-    private playFold(component: HTMLElement, parts: FoldParts, before: FoldSize, collapsed: boolean): void {
-        if (typeof component.animate !== "function" || prefersReducedMotion())
+    private playFold(component: HTMLElement, parts: FoldParts, before: FoldSize, collapsed: boolean, beforeReflow?: () => void): void {
+        if (!canPlayFold(component))
             return;
 
         const frames = foldKeyframes(foldAxis(component), before, measureFold(component, parts), collapsed);
@@ -126,6 +153,7 @@ export class CollapsibleEngine {
 
         // Keeps its open layout, clipped, while it slides, so nothing inside jumps before the edge arrives.
         component.setAttribute(FoldingAttribute, "");
+        beforeReflow?.();
 
         // The measure above styled the folded layout, where a menu's sections are gone; restyled open now, a section the fold closes
         // (menu-group-engine.ts, in the microtask it hears the fold in) has something to slide shut from.
@@ -191,6 +219,19 @@ export type FoldSize = {
 
 function foldAxis(component: HTMLElement): FoldAxis {
     return component.classList.contains(SideTopClass) || component.classList.contains(SideBottomClass) ? "height" : "width";
+}
+
+function canPlayFold(component: HTMLElement): boolean {
+    return typeof component.animate === "function" && !prefersReducedMotion();
+}
+
+function inFlowSideRegionOf(component: HTMLElement): HTMLElement | null {
+    const region = component.closest<HTMLElement>(SideRegionSelector);
+
+    if (region === null || region.style.getPropertyValue("width").length > 0)
+        return null;
+
+    return typeof getComputedStyle === "function" && getComputedStyle(region).position === "fixed" ? null : region;
 }
 
 function measureFold(component: HTMLElement, parts: FoldParts): FoldSize {

@@ -294,8 +294,13 @@ test("the picker's current entry and the plan's target names and rows wash with 
     assert.doesNotMatch(rules(".ui-graph__plan-name"), /--ui-color-primary-ink/);
     assert.match(rules(".ui-graph__plan-target > .ui-graph__plan-name:hover"), /background-color: var\(--ui-wash-hover\);/);
     assert.match(rules(".ui-graph__plan-table tbody tr:hover"), /background-color: var\(--ui-wash-hover\);/);
-    assert.match(rules(".ui-graph__plan-table tbody tr[data-ui-focus-within='keyboard']"), /background-color: var\(--ui-wash-hover\);/);
+    assert.match(rules(".ui-graph__plan-table tbody tr:focus-visible:not([data-ui-pointer-focus])"), /background-color: var\(--ui-wash-hover\);/);
     assert.match(rules(".ui-graph__plan-table tbody tr:active"), /background-color: var\(--ui-wash-active\);/);
+    assert.match(rules(".ui-graph__node-pinned:not(:disabled, [aria-disabled='true']):hover"), /background-color: var\(--ui-wash-hover\);/);
+    assert.match(rules(".ui-graph__node-pinned:not(:disabled, [aria-disabled='true']):focus-visible:not([data-ui-pointer-focus])"), /background-color: var\(--ui-wash-hover\);/);
+    assert.match(rules(".ui-graph:not(.ui-graph--connecting) .ui-graph__edge-label:hover"), /border-color: var\(--ui-graph-pin-color\);\s*color: var\(--ui-color-on-surface\);/);
+    assert.match(rules(".ui-graph__edge-line[data-ui-graph-selected],\n.ui-graph__edge-line[data-ui-graph-edge-hover]"), /stroke-width: 3;/);
+    assert.match(rules(".ui-graph:not(.ui-graph--connecting) .ui-graph__minimap:hover"), /border-color: color-mix\(/);
     assert.match(rules(".ui-graph__node-body--resizable"), /padding-bottom: 1rem;/);
     assert.doesNotMatch(css, /:has\(/);
 });

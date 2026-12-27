@@ -6,7 +6,7 @@ import type { Rect, View } from "./geometry.ts";
 import { bounds, fitClearOf, showsAny } from "./geometry.ts";
 import type { CanvasGroup, CanvasItem, Point } from "./canvas-model.ts";
 import type { CanvasSettings } from "./canvas-settings.ts";
-import { MinimapAttribute, percentText, SideAttribute, topChromeSelector } from "./canvas-dom.ts";
+import { GridAttribute, MinimapAttribute, percentText, SideAttribute, topChromeSelector } from "./canvas-dom.ts";
 
 /** What the view reaches on the coordinator: the items and groups on the sheet, and the boxes it measures them by. */
 export type CanvasViewHost = {
@@ -183,7 +183,7 @@ export class CanvasView {
      * two pixels while landing its neighbour on one.
      */
     private drawGrid(overscan = 0, panX = this.panXValue, panY = this.panYValue): void {
-        if (this.grid === null || this.gridMinor === null || this.gridMajor === null)
+        if (this.grid === null || this.gridMinor === null || this.gridMajor === null || !this.root.hasAttribute(GridAttribute))
             return;
 
         const width = this.gestureViewportWidth > 0 ? this.gestureViewportWidth : this.viewport.clientWidth;
@@ -338,14 +338,16 @@ export class CanvasView {
         this.scene.style.transform = `translate(${tx}px, ${ty}px) scale(${this.zoomValue})`;
 
         // On the grid, the one element that reads them: set on the root, they would restyle every node of the sheet each frame.
-        if (this.grid !== null && this.gridStyleZoom !== this.zoomValue) {
-            this.gridStyleZoom = this.zoomValue;
-            this.grid.style.setProperty("--ui-graph-zoom", String(this.zoomValue));
-        }
+        if (this.grid !== null && this.root.hasAttribute(GridAttribute)) {
+            if (this.gridStyleZoom !== this.zoomValue) {
+                this.gridStyleZoom = this.zoomValue;
+                this.grid.style.setProperty("--ui-graph-zoom", String(this.zoomValue));
+            }
 
-        if (this.grid !== null && !this.grid.hasAttribute(GridDrawnAttribute)) {
-            this.grid.style.setProperty("--ui-graph-pan-x", `${this.panXValue}px`);
-            this.grid.style.setProperty("--ui-graph-pan-y", `${this.panYValue}px`);
+            if (!this.grid.hasAttribute(GridDrawnAttribute)) {
+                this.grid.style.setProperty("--ui-graph-pan-x", `${this.panXValue}px`);
+                this.grid.style.setProperty("--ui-graph-pan-y", `${this.panYValue}px`);
+            }
         }
 
         this.resetGridTransform();
@@ -593,7 +595,7 @@ export class CanvasView {
     }
 
     private pinchGrid(): void {
-        if (this.grid === null || this.gridMinor === null || this.gridMajor === null)
+        if (this.grid === null || this.gridMinor === null || this.gridMajor === null || !this.root.hasAttribute(GridAttribute))
             return;
 
         if (this.gridStyleZoom !== this.zoomValue) {
@@ -657,7 +659,7 @@ export class CanvasView {
     }
 
     private panGrid(): void {
-        if (this.grid === null || this.gridMinor === null || this.gridMajor === null)
+        if (this.grid === null || this.gridMinor === null || this.gridMajor === null || !this.root.hasAttribute(GridAttribute))
             return;
 
         if (this.gridStyleZoom !== this.zoomValue) {
