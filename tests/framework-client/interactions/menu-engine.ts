@@ -12,11 +12,12 @@ import { registerTooltipWords } from "./tooltip-engine.ts";
 import { typeAheadCharacter } from "./type-ahead.ts";
 import { escapeInlineMarkup } from "../rendering/inline-markup.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
-import { ButtonContentClass, CollapsedAttribute, CollapsibleBarClass, MenuGroupEntrySelector, MenuHostClass, MenuItemClass as ItemClass, MenuItemSelectedClass as SelectedModifier, MenuItemWrapperClass, MenuOpenAttribute, MenuRailClass, MenuRootClass, MenuRootClass as RootClass, MenuSearchAttribute, MenuSubmenuClass, MenuUnmatchedAttribute, OrientationHorizontalClass, TextBodyClass, TextHeaderClass, TextTitleClass, TooltipAttribute } from "../addressing/dom-attributes.ts";
+import { ButtonContentClass, CollapsedAttribute, CollapsibleBarClass, MenuFooterClass, MenuGroupEntrySelector, MenuHostClass, MenuItemClass as ItemClass, MenuItemSelectedClass as SelectedModifier, MenuItemWrapperClass, MenuOpenAttribute, MenuRailClass, MenuRootClass, MenuRootClass as RootClass, MenuSearchAttribute, MenuSubmenuClass, MenuUnmatchedAttribute, OrientationHorizontalClass, TextBodyClass, TextHeaderClass, TextTitleClass, TooltipAttribute, TooltipImageAttribute, TooltipTitleAttribute } from "../addressing/dom-attributes.ts";
 
 // A rail's own entries (UIMenuDisplay.Rail), whose one-line label may be cut; a collapsed menu's, whose title is hidden; the title.
-const RailEntrySelector = `.${MenuRailClass} > .${MenuHostClass} > .${MenuItemWrapperClass} > .${ItemClass}`;
-const CollapsedEntrySelector = `.${MenuRootClass}[${CollapsedAttribute}] > .${MenuHostClass} > .${MenuItemWrapperClass} > .${ItemClass}`;
+const DirectHostSelector = `:is(.${MenuHostClass}, .${MenuFooterClass} > .${MenuHostClass})`;
+const RailEntrySelector = `.${MenuRailClass} > ${DirectHostSelector} > .${MenuItemWrapperClass} > .${ItemClass}`;
+const CollapsedEntrySelector = `.${MenuRootClass}[${CollapsedAttribute}] > ${DirectHostSelector} > .${MenuItemWrapperClass} > .${ItemClass}`;
 const TitledEntrySelector = `${RailEntrySelector}, ${CollapsedEntrySelector}`;
 const TitleSelector = `:scope > .${ButtonContentClass} > .${TextBodyClass} > .${TextHeaderClass} > .${TextTitleClass}`;
 
@@ -325,8 +326,11 @@ function searchFieldOf(menu: HTMLElement): HTMLInputElement | null {
 const EntryTitleWords: TooltipWordsProvider = {
     anchor: target => target.closest(TitledEntrySelector),
     words: entry => {
-        if ((entry.getAttribute(TooltipAttribute) ?? "").trim().length > 0)
+        if ((entry.getAttribute(TooltipAttribute) ?? "").trim().length > 0
+            || (entry.getAttribute(TooltipTitleAttribute) ?? "").trim().length > 0
+            || (entry.getAttribute(TooltipImageAttribute) ?? "").trim().length > 0) {
             return null;
+        }
 
         const title = entry.querySelector<HTMLElement>(TitleSelector);
         const words = title?.textContent?.trim() ?? "";

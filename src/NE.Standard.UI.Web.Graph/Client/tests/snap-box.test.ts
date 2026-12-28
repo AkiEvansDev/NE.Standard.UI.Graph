@@ -102,3 +102,26 @@ test("a card whose kind snaps leading edge on x and middle on y lands flush on t
     assert.equal(card.x, 224);
     assert.equal((card.y + 24) % 32, 0);
 });
+
+test("snapping a multi-node or group drop keeps already-level pin-aligned runs horizontal instead of stepping each node independently", () => {
+    // Source out-pin at +51 and target in-pin at +75 stand level when target.y = source.y - 24; dragged together by +33.4 on y.
+    const source = { id: "src", x: 65, y: 33.4 };
+    const target = { id: "dst", x: 355, y: 9.4 };
+    const lone = { id: "lone", x: 65, y: 205 };
+    const host = {
+        nodeElements: new Map(),
+        items: () => [source, target, lone],
+        kind: () => ({
+            levelTops: () => [],
+            levelRuns: () => [["src", "dst"], ["lone"]]
+        })
+    };
+
+    new CanvasDrag({} as CanvasSelection, host as unknown as DragHost, { gridSize: 32 } as CanvasSettings).snapNodes(["src", "dst", "lone"]);
+
+    assert.equal(source.x, 64);
+    assert.equal(target.x, 352);
+    assert.equal(source.y, 32);
+    assert.equal(target.y, 8, "target shifts by the same dy as source so 32 + 51 === 8 + 75 stays level");
+    assert.equal(lone.y, 192);
+});

@@ -120,16 +120,21 @@ export class ItemsTemplateRenderer {
         return root;
     }
 
-    /** The component's own half of a row, after its template: the decorator its metadata names, if the client registered it. */
+    /** The component's own half of a row, after its template: each space-separated decorator its metadata names. */
     public decorateRow(kind: string, row: Element, item: unknown, key: string, componentId: number, ancestors: readonly ItemStackEntry[]): void {
-        const decorator = this.extensions.rowDecorators.get(kind);
+        for (const token of kind.split(" ")) {
+            if (token.length === 0)
+                continue;
 
-        if (decorator === undefined) {
-            logWarn("row decorator is not registered.", { kind, componentId });
-            return;
+            const decorator = this.extensions.rowDecorators.get(token);
+
+            if (decorator === undefined) {
+                logWarn("row decorator is not registered.", { kind: token, componentId });
+                continue;
+            }
+
+            decorator({ row, item, key, componentId, ancestors, templates: this.templates, renderer: this });
         }
-
-        decorator({ row, item, key, componentId, ancestors, templates: this.templates, renderer: this });
     }
 
     private moveItemScope(from: Element, to: Element): void {

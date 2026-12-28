@@ -979,6 +979,9 @@ declare module "ne-standard-ui" {
         readonly badgeDangerClass: "ui-badge-variant--danger";
         readonly badgeWarningClass: "ui-badge-variant--warning";
         readonly badgeSurfaceClass: "ui-badge-variant--surface";
+        readonly tooltipTitle: "data-ui-tooltip-title";
+        readonly tooltipImage: "data-ui-tooltip-image";
+        readonly tooltipImagePlacement: "data-ui-tooltip-image-placement";
     };
 
     /** What a package's engine starts from: the page's root and the services a built-in engine gets. */

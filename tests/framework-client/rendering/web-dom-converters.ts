@@ -150,6 +150,7 @@ const colorInputVariantTokens = ["field", "swatch"];
 const backgroundDimModeTokens = ["uniform", "vignette"];
 const progressVariantTokens = ["linear", "circular"];
 const textAreaResizeTokens = ["none", "vertical", "horizontal", "both"];
+const tooltipImagePlacementTokens = ["start", "top"];
 const popupPlacementTokens = [
     "bottom-start", "bottom", "bottom-end",
     "top-start", "top", "top-end",
@@ -379,7 +380,7 @@ export const webDomConverters = new Map<string, WebDomConverter>([
     ["textAreaResizeCss", value => toToken(value, textAreaResizeTokens)],
     tokenClass("flyoutPlacementClass", "ui-flyout--", popupPlacementTokens),
     ["popupPlacementAttribute", value => toToken(value, popupPlacementTokens)],
-    ["tooltipPlacementAttribute", value => toPopupPlacementWithoutDefault(value, "top")],
+    ["tooltipImagePlacementAttribute", value => toTokenWithoutDefault(value, tooltipImagePlacementTokens, "start")],
     ["selectPlacementAttribute", value => toPopupPlacementWithoutDefault(value, "bottom-start")],
     ["splitPlacementAttribute", value => toPopupPlacementWithoutDefault(value, "bottom-end")],
     ["selectedKeysAttribute", value => toSelectedKeysAttribute(value)],
@@ -461,10 +462,17 @@ function toToken(value: unknown, numericTokens?: readonly string[]): string {
     return String(value ?? "");
 }
 
-function toPopupPlacementWithoutDefault(value: unknown, defaultToken: string): string | undefined {
-    const token = toToken(value, popupPlacementTokens);
+function toTokenWithoutDefault(value: unknown, tokens: readonly string[], defaultToken: string): string | undefined {
+    if (value === null || value === undefined || value === "")
+        return undefined;
+
+    const token = toToken(value, tokens);
 
     return token === defaultToken ? undefined : token;
+}
+
+function toPopupPlacementWithoutDefault(value: unknown, defaultToken: string): string | undefined {
+    return toTokenWithoutDefault(value, popupPlacementTokens, defaultToken);
 }
 
 function toThemeColor(value: unknown): string {

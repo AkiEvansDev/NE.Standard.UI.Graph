@@ -103,14 +103,35 @@ export abstract class DraftedLayeredKind<TDocument extends DraftedDocument, TIte
     public backgroundDoubleClick(): void {
     }
 
-    // --- editing: names and colours into the draft, when the kind allows it --------------------------------------------------------
+    // --- editing: names, colours and within-sheet clipboard into the draft, when the kind allows it --------------------------------
 
-    // No clipboard: a copy carried off the sheet is not the draft's; Duplicate copies in place, under a key made as Add makes one.
-    public copy(): void {
+    public abstract canDuplicate(id: string): boolean;
+
+    protected abstract prepareCopy(): (entry: TEntry, keys: ReadonlyMap<string, string>) => void;
+
+    public copy(ids: ReadonlySet<string>): void {
+        if (!this.editable)
+            return;
+
+        const allowed = [...ids].filter(id => this.canCopy(id));
+
+        if (allowed.length > 0)
+            this.collection.copy(allowed);
     }
 
-    public paste(): readonly string[] | null {
-        return null;
+    public canCopy(id: string): boolean {
+        return this.canDuplicate(id);
+    }
+
+    public paste(at?: Point): readonly string[] | null {
+        if (!this.editable)
+            return null;
+
+        return this.collection.paste(this.services.settings.gridSize * 2, at, this.prepareCopy());
+    }
+
+    public canPaste(): boolean {
+        return this.editable && this.collection.hasClipboard();
     }
 
     public canEditItems(): boolean {

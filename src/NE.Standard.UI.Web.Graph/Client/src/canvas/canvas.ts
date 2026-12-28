@@ -274,6 +274,8 @@ class Canvas {
             drawGroups: () => this.render.drawGroups(),
             drawMinimap: () => this.view.drawMinimap(),
             deleteSelection: () => this.deleteSelection(),
+            copy: (itemIds: ReadonlySet<string>) => this.copy(itemIds),
+            paste: (at?: Point) => this.paste(at),
             duplicate: (itemIds: ReadonlySet<string>) => this.duplicate(itemIds),
             // While something stands chosen the sheet's Escape is its own, letting go of it: a dialog or a drawer around the canvas stays.
             chosenChanged: (any: boolean) => this.viewport.toggleAttribute(context.names.ownsKeys, any)
@@ -334,6 +336,7 @@ class Canvas {
             nodeRect: id => this.render.nodeRect(id),
             nodeExtent: id => this.render.nodeExtent(id),
             centerOf: element => this.render.centerOf(element),
+            isMovingNode: id => pointer.isMovingNode(id),
             pointerScene: host.pointerScene,
             snapPlace: host.snapPlace,
             renameItem: id => this.menus.renameNode(id)
@@ -476,22 +479,26 @@ class Canvas {
 
     // --- editing, shared by the keys and the menus -----------------------------------------------------------------------------
 
-    private copy(): void {
-        if (this.selection.size > 0)
-            this.kind.copy(this.selection.nodeIds);
+    private copy(itemIds: ReadonlySet<string> = this.selection.nodeIds): void {
+        if (itemIds.size === 0)
+            return;
+
+        this.kind.copy(itemIds);
+        this.menus.syncMenus();
     }
 
-    private paste(): void {
+    private paste(at?: Point): void {
         if (this.settings.readOnly)
             return;
 
-        const pasted = this.kind.paste();
+        const pasted = this.kind.paste(at);
 
-        if (pasted === null)
+        if (pasted === null || pasted.length === 0)
             return;
 
         this.selection.selectOnlyMany(pasted);
         this.documentState.edited();
+        this.menus.syncMenus();
     }
 
     /** Copies of the items, chosen in their place, as a paste leaves its copy — without going through the clipboard. */

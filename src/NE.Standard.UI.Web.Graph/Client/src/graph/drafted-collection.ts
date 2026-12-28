@@ -38,6 +38,7 @@ export class DraftedCollection<TDocument extends DraftedDocument, TItem extends 
     private drawn: TItem[] = [];
     private drawnById = new Map<string, TItem>();
     private conflicts = new Map<string, DraftConflict>();
+    private clipboard: { id: string; json: string; place: Point }[] | null = null;
 
     /** `placeAt` puts an added item where the viewer asked for it; the sheet settles it on the grid once drawn. */
     public constructor(services: CanvasServices<TDocument>, model: DraftModel<TDocument, TItem, TEntry>, placeAt: (id: string, at: Point) => void) {
@@ -181,6 +182,84 @@ export class DraftedCollection<TDocument extends DraftedDocument, TItem extends 
         this.services.selection.selectOnly(entry.id);
         this.services.documentState.edited();
         this.services.renameItem(entry.id);
+    }
+
+    public hasClipboard(): boolean {
+        return this.clipboard !== null && this.clipboard.length > 0;
+    }
+
+    /** Snapshots the chosen items and their current places into the sheet's clipboard so edits or removals before Paste leave the copy intact. */
+    public copy(ids: Iterable<string>): void {
+        const document = this.document;
+        const seen = new Set<string>();
+        const copied: { id: string; json: string; place: Point }[] = [];
+
+        for (const id of ids) {
+            const item = this.drawnById.get(id);
+
+            if (item === undefined || seen.has(id))
+                continue;
+
+            seen.add(id);
+
+            const place = document.nodes.find(node => node.id === id) ?? this.services.nodeRect(id) ?? this.services.pointerScene();
+
+            copied.push({ id, json: JSON.stringify(this.model.toEntry(item)), place: { x: place.x, y: place.y } });
+        }
+
+        if (copied.length > 0)
+            this.clipboard = copied;
+    }
+
+    /** Pastes the sheet's clipboard at `at` (snapped, keeping relative offsets) or `step` off the last copy, advancing the clipboard for cascading pastes. */
+    public paste(step: number, at: Point | undefined, copy: (entry: TEntry, keys: ReadonlyMap<string, string>) => void): string[] | null {
+        if (this.clipboard === null || this.clipboard.length === 0)
+            return null;
+
+        const document = this.document;
+        const keys = new Map<string, string>();
+        const copies: TEntry[] = [];
+        let offsetX = step;
+        let offsetY = step;
+
+        if (at !== undefined) {
+            let leadX = this.clipboard[0];
+            let leadY = this.clipboard[0];
+
+            for (const item of this.clipboard) {
+                if (item.place.x < leadX.place.x)
+                    leadX = item;
+
+                if (item.place.y < leadY.place.y)
+                    leadY = item;
+            }
+
+            offsetX = this.services.snapPlace(leadX.id, at).x - leadX.place.x;
+            offsetY = this.services.snapPlace(leadY.id, at).y - leadY.place.y;
+        }
+
+        const nextClipboard: { id: string; json: string; place: Point }[] = [];
+
+        for (const saved of this.clipboard) {
+            const entry = JSON.parse(saved.json) as TEntry;
+            const nextPlace = { x: saved.place.x + offsetX, y: saved.place.y + offsetY };
+
+            entry.id = this.freeKey(this.model.prefix(entry));
+            entry.created = true;
+            entry.baseline = null;
+            this.model.listOf(document, entry).push(entry);
+            this.placeAt(entry.id, nextPlace);
+            keys.set(saved.id, entry.id);
+            copies.push(entry);
+            nextClipboard.push({ id: saved.id, json: saved.json, place: nextPlace });
+        }
+
+        for (const entry of copies)
+            copy(entry, keys);
+
+        this.clipboard = nextClipboard;
+
+        return copies.length === 0 ? null : copies.map(entry => entry.id);
     }
 
     /**

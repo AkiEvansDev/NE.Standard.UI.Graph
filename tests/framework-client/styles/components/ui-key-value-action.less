@@ -296,3 +296,58 @@
     :is(.ui-key-value-action--editable .ui-key-value-action__action, .ui-key-value-action__edit-action > .ui-stack-panel) > .ui-button:is(.ui-loading, [data-ui-pending])::before {
         font-size: @ui-glyph-sm;
     }
+
+.ui-key-value-action--row-more .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, 1fr) auto auto;
+}
+
+.ui-key-value-action--row-more.ui-key-value-action--no-stretch .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, max-content) auto auto;
+}
+
+.ui-key-value-action--row-more.ui-key-value-action--no-actions .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, 1fr) auto;
+}
+
+.ui-key-value-action--row-more.ui-key-value-action--no-actions.ui-key-value-action--no-stretch .ui-key-value-action__host {
+    grid-template-columns: var(--ui-key-value-key-track) minmax(0, max-content) auto;
+}
+
+.ui-key-value-action__row > .ui-row__more {
+    .ui-ellipsis-glyph(vertical; @ui-glyph-md);
+    grid-row: 1;
+    grid-column: -2;
+    align-self: center;
+    justify-self: end;
+    width: 1.5rem;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    .ui-responsive-property(min-height, --ui-min-height, 1.5rem);
+    .ui-responsive-property(padding, --ui-padding, 0);
+    color: @ui-text-muted;
+}
+
+.ui-key-value-action__row[data-ui-row-editing] > .ui-row__more {
+    align-self: start;
+    margin-top: calc((var(--ui-key-value-line) - 1.5rem) / 2);
+}
+
+.ui-key-value-action__row > .ui-row__more[aria-expanded="true"] {
+    background-color: var(--ui-wash-hover);
+    color: @ui-text-ink;
+}
+
+.ui-key-value-action[data-ui-no-context-menu] .ui-key-value-action__row > .ui-row__more,
+.ui-key-value-action__row:is([data-ui-no-context-menu], :not([data-ui-context-menu-owner])) > .ui-row__more {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.ui-key-value-action:is(.ui-disabled, .ui-loading) .ui-key-value-action__row > .ui-row__more,
+.ui-key-value-action__row:is(.ui-disabled, .ui-loading, [data-ui-row-idle]) > .ui-row__more {
+    pointer-events: none;
+
+    &:not(.ui-disabled, .ui-disabled *) {
+        opacity: var(--ui-disabled-opacity, 0.48);
+    }
+}

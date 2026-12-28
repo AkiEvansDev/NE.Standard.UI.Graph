@@ -138,3 +138,48 @@ test("an unrelated wide sibling between narrower cards shifts their vertical lan
 
     assert.equal(lanes.get("top-narrow>sink"), (260 + 360) / 2);
 });
+
+test("an unconnected node placed across a gap at any offset outside the endpoints' columns never shifts stationary wires", () => {
+    const baseBoxes: LaneBox[] = [
+        { id: "source", alongStart: 0, alongEnd: 160, acrossStart: 0, acrossEnd: 64 },
+        { id: "target", alongStart: 384, alongEnd: 544, acrossStart: 160, acrossEnd: 224 }
+    ];
+    const stationary: LaneLeg = {
+        id: "source>target",
+        from: { along: 160, across: 32 },
+        to: { along: 384, across: 192 },
+        source: "source:out",
+        target: "target:in",
+        sourceBox: "source",
+        targetBox: "target"
+    };
+    const baseline = assignLanes([stationary], { boxes: baseBoxes }).get("source>target");
+
+    assert.equal(baseline, (160 + 384) / 2);
+
+    for (let x = -120; x <= 480; x += 3) {
+        if (Math.abs(x) <= 1 || Math.abs(x - 384) <= 1)
+            continue;
+
+        const withFloating = [
+            ...baseBoxes,
+            { id: "floating", alongStart: x, alongEnd: x + 220, acrossStart: 72, acrossEnd: 152 }
+        ];
+
+        assert.equal(assignLanes([stationary], { boxes: withFloating }).get("source>target"), baseline, `stationary lane shifted when floating node stood at x=${x}`);
+    }
+});
+
+test("a moving wire sweeping across stationary corridors never shifts any stationary wire's turn", () => {
+    const stationaryFirst: LaneLeg = { ...leg("a", "b", 20, 140, 160, 380), moving: false };
+    const stationarySecond: LaneLeg = { ...leg("c", "d", 40, 180, 160, 380), moving: false };
+    const baseline = assignLanes([stationaryFirst, stationarySecond]);
+
+    for (let along = 40; along <= 360; along += 5) {
+        const movingLeg: LaneLeg = { ...leg("dragged", "sink", 30, 170, along, along + 180), moving: true };
+        const duringDrag = assignLanes([stationaryFirst, stationarySecond, movingLeg]);
+
+        assert.equal(duringDrag.get("a>b"), baseline.get("a>b"), `a>b shifted while dragged wire stood at ${along}`);
+        assert.equal(duringDrag.get("c>d"), baseline.get("c>d"), `c>d shifted while dragged wire stood at ${along}`);
+    }
+});

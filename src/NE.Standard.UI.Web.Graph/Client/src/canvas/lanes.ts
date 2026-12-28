@@ -11,13 +11,18 @@ export type LaneLeg = {
     readonly to: LanePoint;
     readonly source: string;
     readonly target: string;
+    readonly sourceBox?: string;
+    readonly targetBox?: string;
+    readonly moving?: boolean;
 };
 
 export type LaneBox = {
+    readonly id?: string;
     readonly alongStart: number;
     readonly alongEnd: number;
     readonly acrossStart: number;
     readonly acrossEnd: number;
+    readonly centered?: boolean;
 };
 
 export type LaneOptions = {
@@ -77,6 +82,7 @@ export function assignLanes(legs: readonly LaneLeg[], options: LaneOptions = {})
 type Gap = {
     legs: LaneLeg[];
     keys: Set<string>;
+    moving: boolean;
     rawLow: number;
     rawHigh: number;
     low: number;
@@ -89,9 +95,17 @@ type Gap = {
 
 /** Every leg on its own, then joined with any sharing a bundle or coming within a lane of its uprights, until none would. */
 function gapsOf(bent: readonly LaneLeg[], boxes: readonly LaneBox[], leaving: ReadonlyMap<string, number>, spacing: number, margin: number): Gap[] {
+    const boxesById = new Map<string, LaneBox>();
+
+    for (const box of boxes) {
+        if (box.id !== undefined)
+            boxesById.set(box.id, box);
+    }
+
     const gaps = bent.map(leg => reach({
         legs: [leg],
         keys: new Set([bundleKey(leg, leaving)]),
+        moving: leg.moving === true,
         rawLow: leg.from.along,
         rawHigh: leg.to.along,
         low: leg.from.along,
@@ -100,7 +114,7 @@ function gapsOf(bent: readonly LaneLeg[], boxes: readonly LaneBox[], leaving: Re
         bottom: Math.max(leg.from.across, leg.to.across),
         from: 0,
         to: 0
-    }, boxes, spacing, margin));
+    }, boxes, boxesById, spacing, margin));
 
     // Each set takes in every other its uprights would meet, looking again after each, since a joined set reaches further; one it
     // has done with meets none, and a later set that grows into it takes it in on its own turn. No scan starts over from the first.
@@ -109,7 +123,7 @@ function gapsOf(bent: readonly LaneLeg[], boxes: readonly LaneBox[], leaving: Re
             if (second === first || !meet(gaps[first], gaps[second], spacing))
                 continue;
 
-            join(gaps[first], gaps[second], boxes, spacing, margin);
+            join(gaps[first], gaps[second], boxes, boxesById, spacing, margin);
             gaps.splice(second, 1);
 
             if (second < first)
@@ -124,9 +138,13 @@ function gapsOf(bent: readonly LaneLeg[], boxes: readonly LaneBox[], leaving: Re
 
 /**
  * Whether two sets share one gap: legs of the same fork or merge bundle always join across differing node widths when their corridors
- * overlap; distinct bundles join when their uprights stand level and would turn within a lane of each other.
+ * overlap; distinct bundles join when their uprights stand level and would turn within a lane of each other. Moving legs stay apart
+ * from stationary ones while a drag is in flight so unrelated wires never shift under the pointer.
  */
 function meet(one: Gap, other: Gap, spacing: number): boolean {
+    if (one.moving !== other.moving)
+        return false;
+
     if (Math.max(one.low, other.low) >= Math.min(one.high, other.high))
         return false;
 
@@ -169,7 +187,7 @@ function passesBy(one: Gap, other: Gap): boolean {
         || (Math.abs(first.to.across - seam) < 0.5 && Math.abs(second.from.across - seam) < 0.5);
 }
 
-function join(into: Gap, other: Gap, boxes: readonly LaneBox[], spacing: number, margin: number): void {
+function join(into: Gap, other: Gap, boxes: readonly LaneBox[], boxesById: ReadonlyMap<string, LaneBox>, spacing: number, margin: number): void {
     into.legs.push(...other.legs);
 
     for (const key of other.keys)
@@ -179,23 +197,30 @@ function join(into: Gap, other: Gap, boxes: readonly LaneBox[], spacing: number,
     into.rawHigh = Math.min(into.rawHigh, other.rawHigh);
     into.top = Math.min(into.top, other.top);
     into.bottom = Math.max(into.bottom, other.bottom);
-    reach(into, boxes, spacing, margin);
+    reach(into, boxes, boxesById, spacing, margin);
 }
 
-/** Narrows a set's corridor past wider sibling nodes overlapping its vertical span, then sets where its lanes reach. */
-function reach(gap: Gap, boxes: readonly LaneBox[], spacing: number, margin: number): Gap {
+/** Narrows a set's corridor past wider column-mate siblings overlapping its vertical span, then sets where its lanes reach. */
+function reach(gap: Gap, boxes: readonly LaneBox[], boxesById: ReadonlyMap<string, LaneBox>, spacing: number, margin: number): Gap {
     let sourceLow = gap.rawLow;
     let targetHigh = gap.rawHigh;
 
-    for (const box of boxes) {
-        if (box.acrossEnd <= gap.top + 0.5 || box.acrossStart >= gap.bottom - 0.5)
-            continue;
+    if (boxes.length > 0) {
+        const sourceRefs = endpointBoxes(gap.legs, boxes, boxesById, true);
+        const targetRefs = endpointBoxes(gap.legs, boxes, boxesById, false);
 
-        if (box.alongStart <= gap.rawLow + margin && box.alongEnd > sourceLow && box.alongEnd < gap.rawHigh)
-            sourceLow = box.alongEnd;
+        if (sourceRefs.length > 0 || targetRefs.length > 0) {
+            for (const box of boxes) {
+                if (box.acrossEnd <= gap.top + 0.5 || box.acrossStart >= gap.bottom - 0.5)
+                    continue;
 
-        if (box.alongEnd >= gap.rawHigh - margin && box.alongStart < targetHigh && box.alongStart > gap.rawLow)
-            targetHigh = box.alongStart;
+                if (box.alongEnd > sourceLow && box.alongEnd < gap.rawHigh && sharesColumn(box, sourceRefs))
+                    sourceLow = box.alongEnd;
+
+                if (box.alongStart < targetHigh && box.alongStart > gap.rawLow && sharesColumn(box, targetRefs))
+                    targetHigh = box.alongStart;
+            }
+        }
     }
 
     if (sourceLow < targetHigh) {
@@ -215,6 +240,47 @@ function reach(gap: Gap, boxes: readonly LaneBox[], spacing: number, margin: num
     gap.to = middle + half;
 
     return gap;
+}
+
+function endpointBoxes(legs: readonly LaneLeg[], boxes: readonly LaneBox[], boxesById: ReadonlyMap<string, LaneBox>, sourceSide: boolean): LaneBox[] {
+    const found: LaneBox[] = [];
+
+    for (const leg of legs) {
+        const id = sourceSide ? leg.sourceBox : leg.targetBox;
+        let match: LaneBox | undefined;
+
+        if (id !== undefined) {
+            match = boxesById.get(id);
+        }
+        else if (leg.moving !== true) {
+            const point = sourceSide ? leg.from : leg.to;
+
+            match = boxes.find(box =>
+                point.across >= box.acrossStart - 0.5
+                && point.across <= box.acrossEnd + 0.5
+                && Math.abs((sourceSide ? box.alongEnd : box.alongStart) - point.along) <= 2);
+        }
+
+        if (match !== undefined && !found.includes(match))
+            found.push(match);
+    }
+
+    return found;
+}
+
+function sharesColumn(candidate: LaneBox, references: readonly LaneBox[]): boolean {
+    const candidateCenter = (candidate.alongStart + candidate.alongEnd) / 2;
+
+    for (const reference of references) {
+        if (Math.abs(candidate.alongStart - reference.alongStart) <= 1)
+            return true;
+
+        if ((candidate.centered === true || reference.centered === true)
+            && Math.abs(candidateCenter - (reference.alongStart + reference.alongEnd) / 2) <= 1)
+            return true;
+    }
+
+    return false;
 }
 
 /**

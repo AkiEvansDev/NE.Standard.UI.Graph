@@ -242,15 +242,16 @@
 // (`@ui-glyph-*`, tokens.less), never in em: a mark on a fractional pixel rasterises unlike its twin.
 @ui-glyph-font: "NE Glyphs";
 
-// By codepoint, not ligature: the face has no letters. From MaterialSymbolsRounded's .codepoints; build.mjs holds the same set.
-@ui-glyph-chevron: "\e5cf"; // expand_more, drawn pointing down; the others turn it
+// By codepoint in the BMP Private Use Area, not ligature: the static face has no letters; glyphs/build.mjs holds the same set.
+@ui-glyph-chevron: "\e5cf"; // drawn pointing down; the others turn it
 @ui-glyph-close: "\e5cd";
 @ui-glyph-more-horizontal: "\e5d3";
 @ui-glyph-more-vertical: "\e5d4";
 @ui-glyph-edit: "\f097";
 @ui-glyph-person: "\f0d3";
 @ui-glyph-image: "\e3f4";
-@ui-glyph-pin: "\f027"; // keep
+@ui-glyph-pin: "\f027";
+@ui-glyph-pin-outlined: "\e002";
 @ui-glyph-check: "\e668";
 @ui-glyph-calendar: "\e935"; // calendar_today
 @ui-glyph-pin-off: "\e6f9"; // keep_off
@@ -337,6 +338,7 @@
 @ui-glyph-help: "\e8fd";
 // What a control's chrome offers.
 @ui-glyph-copy: "\e14d"; // content_copy
+@ui-glyph-paste: "\f200";
 @ui-glyph-undo: "\e166";
 @ui-glyph-redo: "\e15a";
 @ui-glyph-refresh: "\e5d5";
@@ -386,6 +388,87 @@
 @ui-glyph-strikethrough: "\e246"; // format_strikethrough
 @ui-glyph-heading: "\f85d"; // format_h1
 @ui-glyph-list-bulleted: "\e241"; // format_list_bulleted
+// Version control and diff marks.
+@ui-glyph-git-branch: "\f201";
+@ui-glyph-git-pull-request: "\f202";
+@ui-glyph-git-pull-request-draft: "\f203";
+@ui-glyph-git-pull-request-closed: "\f204";
+@ui-glyph-git-pull-request-create: "\f205";
+@ui-glyph-git-merge: "\f206";
+@ui-glyph-git-commit: "\f207";
+@ui-glyph-git-compare: "\f208";
+@ui-glyph-git-fork: "\f209";
+@ui-glyph-git-graph: "\f20a";
+@ui-glyph-file-diff: "\f20b";
+// Charts, telemetry, and trend marks.
+@ui-glyph-activity: "\f20c";
+@ui-glyph-chart-line: "\f20d";
+@ui-glyph-chart-bar: "\f20e";
+@ui-glyph-chart-column: "\f20f";
+@ui-glyph-chart-area: "\f210";
+@ui-glyph-chart-pie: "\f211";
+@ui-glyph-chart-scatter: "\f212";
+@ui-glyph-chart-spline: "\f213";
+@ui-glyph-chart-candlestick: "\f214";
+@ui-glyph-chart-radar: "\f215";
+@ui-glyph-chart-network: "\f216";
+@ui-glyph-chart-gantt: "\f217";
+@ui-glyph-gauge: "\f218";
+@ui-glyph-trending-up: "\f219";
+@ui-glyph-trending-down: "\f21a";
+// Integrations, plugins, workflows, and network topology marks.
+@ui-glyph-unplug: "\f21b";
+@ui-glyph-plug: "\f21c";
+@ui-glyph-plug-zap: "\f21d";
+@ui-glyph-puzzle: "\f21e";
+@ui-glyph-webhook: "\f21f";
+@ui-glyph-workflow: "\f220";
+@ui-glyph-blocks: "\f221";
+@ui-glyph-cable: "\f222";
+@ui-glyph-component: "\f223";
+@ui-glyph-network: "\f224";
+// AI, agent, and reasoning marks.
+@ui-glyph-sparkles: "\f225";
+@ui-glyph-sparkle: "\f226";
+@ui-glyph-wand-sparkles: "\f227";
+@ui-glyph-bot: "\f228";
+@ui-glyph-bot-message: "\f229";
+@ui-glyph-brain: "\f22a";
+@ui-glyph-brain-circuit: "\f22b";
+// General application navigation, media, messaging, system, and layout marks.
+@ui-glyph-arrow-right: "\f22c";
+@ui-glyph-edit-square: "\f22d";
+@ui-glyph-pause: "\f22e";
+@ui-glyph-login: "\f22f";
+@ui-glyph-funnel: "\f230";
+@ui-glyph-sliders: "\f231";
+@ui-glyph-bell: "\f232";
+@ui-glyph-mail: "\f233";
+@ui-glyph-message-square: "\f234";
+@ui-glyph-messages-square: "\f235";
+@ui-glyph-users: "\f236";
+@ui-glyph-shield: "\f237";
+@ui-glyph-shield-check: "\f238";
+@ui-glyph-key: "\f239";
+@ui-glyph-clock: "\f23a";
+@ui-glyph-database: "\f23b";
+@ui-glyph-hard-drive: "\f23c";
+@ui-glyph-cpu: "\f23d";
+@ui-glyph-globe: "\f23e";
+@ui-glyph-layers: "\f23f";
+@ui-glyph-zap: "\f240";
+@ui-glyph-lightbulb: "\f241";
+@ui-glyph-book-open: "\f242";
+@ui-glyph-tag: "\f243";
+@ui-glyph-bookmark: "\f244";
+@ui-glyph-heart: "\f245";
+@ui-glyph-palette: "\f246";
+@ui-glyph-bug: "\f247";
+@ui-glyph-wrench: "\f248";
+@ui-glyph-layout-dashboard: "\f249";
+@ui-glyph-layout-grid: "\f24a";
+@ui-glyph-panel-left: "\f24b";
+@ui-glyph-panel-right: "\f24c";
 
 // The mark, on a pseudo-element: an em square, silent to a screen reader (`content`'s slash form), free of the host's text settings.
 .ui-glyph(@code; @size; @fill: 0) {
@@ -471,8 +554,12 @@
 }
 
 // The pin filled is a pinned thing; outlined (`@fill: 0`) it is the offer to pin, and the crossed one the offer to unpin.
-.ui-pin-glyph(@size: @ui-glyph-sm; @fill: 1) {
-    .ui-glyph(@ui-glyph-pin; @size; @fill);
+.ui-pin-glyph(@size: @ui-glyph-sm; @fill: 1) when (@fill = 0) {
+    .ui-glyph(@ui-glyph-pin-outlined; @size; 0);
+}
+
+.ui-pin-glyph(@size: @ui-glyph-sm; @fill: 1) when not (@fill = 0) {
+    .ui-glyph(@ui-glyph-pin; @size; 1);
 }
 
 .ui-check-glyph(@size: @ui-glyph-md) {

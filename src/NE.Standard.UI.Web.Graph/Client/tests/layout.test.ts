@@ -233,3 +233,62 @@ test("snapping columns onto the grid never rounds a wide column's trailing gap b
     assert.equal(placed.get("sink")!.x % 32, 0);
     assert.ok(placed.get("sink")!.x - 182 >= 80, `expected >= 80px horizontal gap after widest node, got ${placed.get("sink")!.x - 182}`);
 });
+
+test("multi-pin merges and forks order feeders and consumers by pin depth rather than crossing wires in document order", () => {
+    // Document lists bottom feeder and bottom consumer first, opposite to the pins they wire into/from.
+    const document = sheet(
+        [node("bottom-in"), node("top-in"), node("hub"), node("bottom-out"), node("top-out")],
+        [
+            wire("top-in", "Out", "hub", "TopIn"),
+            wire("bottom-in", "Out", "hub", "BottomIn"),
+            wire("hub", "TopOut", "top-out", "In"),
+            wire("hub", "BottomOut", "bottom-out", "In")
+        ]
+    );
+    const offsets = pins({
+        "top-in:out:Out": 40,
+        "bottom-in:out:Out": 40,
+        "hub:in:TopIn": 36,
+        "hub:in:BottomIn": 96,
+        "hub:out:TopOut": 36,
+        "hub:out:BottomOut": 96,
+        "top-out:in:In": 40,
+        "bottom-out:in:In": 40
+    });
+    const placed = arrange(document, {
+        sizes: new Map([
+            ["top-in", { width: 180, height: 80 }],
+            ["bottom-in", { width: 180, height: 80 }],
+            ["hub", { width: 220, height: 140 }],
+            ["top-out", { width: 180, height: 80 }],
+            ["bottom-out", { width: 180, height: 80 }]
+        ]),
+        pinOffset: offsets,
+        gridSize: 32
+    });
+
+    assert.ok(placed.get("top-in")!.y < placed.get("bottom-in")!.y, "feeders uncross to match TopIn < BottomIn");
+    assert.ok(placed.get("top-out")!.y < placed.get("bottom-out")!.y, "consumers uncross to match TopOut < BottomOut");
+});
+
+test("disconnected subgraphs keep their own column widths so a wide node in one pipeline does not stretch another", () => {
+    const document = sheet(
+        [node("wide-src"), node("wide-dst"), node("narrow-src"), node("narrow-dst")],
+        [wire("wide-src", "Out", "wide-dst", "In"), wire("narrow-src", "Out", "narrow-dst", "In")]
+    );
+    const placed = arrange(document, {
+        sizes: new Map([
+            ["wide-src", { width: 384, height: 120 }],
+            ["wide-dst", { width: 180, height: 80 }],
+            ["narrow-src", { width: 160, height: 80 }],
+            ["narrow-dst", { width: 160, height: 80 }]
+        ]),
+        columnGap: 80,
+        gridSize: 32
+    });
+
+    assert.equal(placed.get("wide-src")!.x, 0);
+    assert.equal(placed.get("narrow-src")!.x, 0);
+    assert.ok(placed.get("wide-dst")!.x >= 384 + 80);
+    assert.equal(placed.get("narrow-dst")!.x, 256, "narrow subgraph advances by its own 160px column + 80px gap snapped to 256");
+});

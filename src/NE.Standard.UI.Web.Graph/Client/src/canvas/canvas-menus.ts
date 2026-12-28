@@ -50,6 +50,8 @@ export type MenusHost = {
     snapPlace(id: string, point: Point): Point;
     drawEdges(): void;
     deleteSelection(): void;
+    copy(itemIds: ReadonlySet<string>): void;
+    paste(at?: Point): void;
     duplicate(itemIds: ReadonlySet<string>): void;
 };
 
@@ -70,6 +72,8 @@ export class CanvasMenus {
 
     // What a right press last landed on, which a node's or a group's menu then acts on; null for the empty surface.
     private menuTarget: MenuTarget | null = null;
+    // Where the sheet's own context menu was last opened on the empty surface, so Paste from it lands at the pointer rather than stepping.
+    private sheetPastePoint: Point | null = null;
 
     public constructor(
         root: HTMLElement,
@@ -106,6 +110,7 @@ export class CanvasMenus {
             return;
 
         this.menuTarget = this.targetOf(target);
+        this.sheetPastePoint = this.menuTarget === null ? this.host.pointerScene?.() ?? null : null;
 
         const node = this.menuTarget?.kind === "node" ? this.menuTarget.id : null;
         const group = this.menuTarget?.kind === "group" ? this.menuTarget.id : null;
@@ -141,6 +146,7 @@ export class CanvasMenus {
      */
     public prepareBar(target: Element): void {
         this.menuTarget = this.targetOf(target);
+        this.sheetPastePoint = null;
         this.syncMenus();
     }
 
@@ -178,7 +184,12 @@ export class CanvasMenus {
 
         const kind = this.host.kind();
         const node = this.menuTarget?.kind === "node" ? this.menuTarget.id : null;
+        const canCopy = (id: string): boolean => (kind.canCopy !== undefined ? kind.canCopy(id) : kind.canDuplicate(id));
+        const copyableSelection = [...this.selection.nodeIds].some(id => canCopy(id));
 
+        this.enableEntries("graph:copy-selection", copyableSelection);
+        this.enableEntries("graph:copy", node !== null && (canCopy(node) || copyableSelection));
+        this.enableEntries("graph:paste", editable && kind.canPaste?.() === true);
         this.enableEntries("graph:duplicate-selection", editable && [...this.selection.nodeIds].some(id => kind.canDuplicate(id)));
         this.enableEntries("graph:duplicate", editable && node !== null && kind.canDuplicate(node));
         this.enableEntries("graph:disconnect-all", editable && node !== null && kind.canDisconnect(node));
@@ -343,6 +354,19 @@ export class CanvasMenus {
             case "graph:group-selection":
                 this.groupSelection();
                 break;
+            case "graph:copy-selection":
+                this.host.copy(this.selection.nodeIds);
+                break;
+            case "graph:copy":
+                this.host.copy(new Set(this.menuItems(NodeMenuName).map(item => item.id)));
+                break;
+            case "graph:paste": {
+                const at = menuName !== NodeMenuName ? this.sheetPastePoint ?? undefined : undefined;
+
+                this.sheetPastePoint = null;
+                this.host.paste(at);
+                break;
+            }
             case "graph:duplicate-selection":
                 this.host.duplicate(this.selection.nodeIds);
                 break;
@@ -552,9 +576,10 @@ export class CanvasMenus {
         for (const [id, element] of this.host.nodeElements)
             sizes.set(id, { width: element.offsetWidth, height: element.offsetHeight });
 
+        const partial = this.selection.size > 1;
         // Taken as given: each kind grids its own answer (a layered sheet by the nodes' middles, a node canvas without bending the wires
         // it laid level), and snapping every corner here would undo either.
-        const placed = this.host.kind().arrange(sizes, this.selection.size > 1 ? new Set(this.selection.nodeIds) : undefined);
+        const placed = this.host.kind().arrange(sizes, partial ? new Set(this.selection.nodeIds) : undefined);
 
         for (const node of this.host.kind().items()) {
             const place = placed.get(node.id);
@@ -567,7 +592,9 @@ export class CanvasMenus {
         }
 
         this.documentState.edited();
-        this.view.fit();
+
+        if (!partial)
+            this.view.fit();
     }
 }
 

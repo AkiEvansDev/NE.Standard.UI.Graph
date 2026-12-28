@@ -103,6 +103,12 @@
     grid-row: 2;
 }
 
+// A bare vertical sidebar menu stretches to its column's or drawer's height so its divider and pinned footer reach the bottom,
+// while flex-shrink: 0 keeps unfolded submenus taller than the viewport scrollable.
+:is([data-ui-region="left-side"]:not([data-ui-bottom-bar]), [data-ui-region="right-side"]) > .ui-menu.ui-orientation--vertical:only-child {
+    flex: 1 0 auto;
+}
+
 [data-ui-region="footer"] {
     grid-column: 1 / 4;
     grid-row: 3;

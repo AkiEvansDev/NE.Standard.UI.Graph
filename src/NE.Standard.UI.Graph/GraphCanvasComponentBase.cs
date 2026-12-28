@@ -44,6 +44,8 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
             Entry(UIGraphCommands.AddGroup, UIGraphWords.AddGroup, UIGlyphs.AspectRatio),
             Separator(),
             Entry(UIGraphCommands.GroupSelection, UIGraphWords.GroupSelection, UIGlyphs.AspectRatio),
+            Entry(UIGraphCommands.CopySelection, UIGraphWords.CopySelection, UIGlyphs.Copy, "Ctrl+C"),
+            Entry(UIGraphCommands.Paste, UIGraphWords.Paste, UIGlyphs.Paste, "Ctrl+V"),
             Entry(UIGraphCommands.DuplicateSelection, UIGraphWords.DuplicateSelection, UIGlyphs.Copy, "Ctrl+D"),
             Entry(UIGraphCommands.DeleteSelection, UIGraphWords.DeleteSelection, UIGlyphs.Delete),
             Separator(),
@@ -55,7 +57,13 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
         // done to the node leads its "…", colour under it. A group's band has no bar, and nothing to copy or cut loose.
         NodeMenu = new MenuComponent().AddItems(
         [
-            .. ItemEntries(inActionBar: true, Entry(UIGraphCommands.Duplicate, UIGraphWords.Duplicate, UIGlyphs.Copy, "Ctrl+D"), Entry(UIGraphCommands.DisconnectAll, UIGraphWords.DisconnectAll, UIGlyphs.Cut)),
+            .. ItemEntries(
+                inActionBar: true,
+                Entry(UIGraphCommands.Copy, UIGraphWords.Copy, UIGlyphs.Copy, "Ctrl+C"),
+                Entry(UIGraphCommands.Paste, UIGraphWords.Paste, UIGlyphs.Paste, "Ctrl+V"),
+                Entry(UIGraphCommands.Duplicate, UIGraphWords.Duplicate, UIGlyphs.Copy, "Ctrl+D"),
+                Entry(UIGraphCommands.DisconnectAll, UIGraphWords.DisconnectAll, UIGlyphs.Cut)
+            ),
             Separator(),
             DeleteEntry()
         ]);
@@ -151,7 +159,7 @@ public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComp
     public MenuComponent CanvasMenu { get; }
 
     /// <summary>
-    /// Gets the menu the right button opens on an item: pin, rename, duplicate, disconnect all, colour and delete.
+    /// Gets the menu the right button opens on an item: pin, rename, copy, paste, duplicate, disconnect all, colour and delete.
     /// </summary>
     public MenuComponent NodeMenu { get; }
 

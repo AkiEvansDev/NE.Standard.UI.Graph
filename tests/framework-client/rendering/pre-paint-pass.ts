@@ -1,7 +1,7 @@
 // Shared pre-paint DOM pass run both incrementally as the initial HTML parser streams elements in (`boot.ts`) and synchronously on an
 // incoming document's root before `swapDocumentBody` attaches it during cross-route soft navigation (`soft-navigation-dom.ts`).
 
-import { AddressKeyAttribute, ComponentKeyAttribute, ComponentNameAttribute, DeferredAssetsAttribute, DrawerTemplateAttribute, FileTileClass, FileTileSizeAttribute, FileTileSizeClass, FrameworkAttributePrefix, MenuRailTiersAttribute, PageWrittenAttribute, pinnedAttribute, RootAttribute, TabActionsAttribute, TabCaptionClass, TabCaptionSelectedClass, TabItemClass, TabItemLabelClass, TabItemPageClass, TabItemSelectedClass, TabKeyAttribute, TabPageAttribute, TabsClass, TabsSelectedAttribute, TabsViewClass, TabTemplateAttribute, TimestampClass, TimestampFormatAttribute, TimestampTextClass, TooltipAttribute, TreeRootClass, TreeRowClass, WordsAttribute, WordsTextTarget, writeAttribute } from "../addressing/dom-attributes.ts";
+import { AddressKeyAttribute, ComponentKeyAttribute, ComponentNameAttribute, DeferredAssetsAttribute, DrawerTemplateAttribute, FileTileClass, FileTileSizeAttribute, FileTileSizeClass, FrameworkAttributePrefix, MenuRailTiersAttribute, PageWrittenAttribute, pinnedAttribute, RootAttribute, TabActionsAttribute, TabCaptionClass, TabCaptionSelectedClass, TabItemClass, TabItemLabelClass, TabItemPageClass, TabItemSelectedClass, TabKeyAttribute, TabPageAttribute, TabsClass, TabsSelectedAttribute, TabsViewClass, TabTemplateAttribute, TimestampClass, TimestampFormatAttribute, TimestampTextClass, TooltipAttribute, TooltipTitleAttribute, TreeRootClass, TreeRowClass, WordsAttribute, WordsTextTarget, writeAttribute } from "../addressing/dom-attributes.ts";
 import { formatFileSize, serverFileSizePaint, tileSizeText } from "./file-size.ts";
 import { PageWrittenMarkSelector, paintedOfMark, readPageTemporal, readPageWrittenAttribute, serverMomentPaint } from "./first-paint-words.ts";
 import type { PaintedValue } from "./first-paint-words.ts";
@@ -322,7 +322,7 @@ export function createPrePaintPass(doc: Document, search = "", streaming = false
             return false;
 
         for (const attribute of [...element.attributes]) {
-            if ((place === AnyPlace ? (attribute.name.startsWith(FrameworkAttributePrefix) && attribute.name !== TooltipAttribute) : attribute.name !== place) || !attribute.value.includes(painted))
+            if ((place === AnyPlace ? (attribute.name.startsWith(FrameworkAttributePrefix) && attribute.name !== TooltipAttribute && attribute.name !== TooltipTitleAttribute) : attribute.name !== place) || !attribute.value.includes(painted))
                 continue;
 
             element.setAttribute(attribute.name, attribute.value.replace(painted, () => written));

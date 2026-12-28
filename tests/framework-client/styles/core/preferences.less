@@ -138,6 +138,7 @@
     .ui-pager__button[aria-current="page"],
     .ui-button-group__item[data-ui-selected] > .ui-button,
     .ui-color-input__tab[data-ui-color-tab-selected],
+    .ui-temporal-input__nav.ui-temporal-input__nav--selected,
     .ui-button[data-ui-value-kind="pressed"][aria-pressed="true"] {
         outline: 2px solid Highlight;
         outline-offset: -2px;
@@ -193,8 +194,9 @@
     .ui-pager__size-choice@{ui-keyboard-focus}:not([aria-checked='true']),
     .ui-temporal-input__day@{ui-keyboard-focus}:not(.ui-temporal-input__day--selected),
     .ui-temporal-input__month@{ui-keyboard-focus}:not(.ui-temporal-input__month--selected),
+    .ui-temporal-input__year@{ui-keyboard-focus}:not(.ui-temporal-input__year--selected),
     .ui-temporal-input__time-cell@{ui-keyboard-focus}:not(.ui-temporal-input__time-cell--selected),
-    .ui-temporal-input__nav@{ui-keyboard-focus},
+    .ui-temporal-input__nav@{ui-keyboard-focus}:not(.ui-temporal-input__nav--selected),
     .ui-steps__item@{ui-keyboard-focus},
     .ui-color-input__tab@{ui-keyboard-focus}:not([data-ui-color-tab-selected]) {
         outline: 2px dashed Highlight;
@@ -225,6 +227,7 @@
     .ui-items-view > [data-ui-items-host] > [data-ui-row-drop]::after,
     .ui-items-view > [data-ui-items-host] > .ui-items-view__item > [data-ui-row-drop]::after,
     .ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop] > .ui-row__grip::after,
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop]::before,
     .ui-table[data-ui-table-reordering] .ui-table__header-cell[data-ui-table-drop]::before {
         forced-color-adjust: none;
         background: Highlight;
@@ -289,13 +292,15 @@
     };
 
     .ui-temporal-input__day--selected,
-    .ui-temporal-input__month--selected {
+    .ui-temporal-input__month--selected,
+    .ui-temporal-input__year--selected {
         @ui-forced-selected-cell();
     }
 
     @media @{ui-can-hover} {
         .ui-temporal-input__day--selected:hover:not(:disabled),
-        .ui-temporal-input__month--selected:hover:not(:disabled) {
+        .ui-temporal-input__month--selected:hover:not(:disabled),
+        .ui-temporal-input__year--selected:hover:not(:disabled) {
             @ui-forced-selected-cell();
         }
     }

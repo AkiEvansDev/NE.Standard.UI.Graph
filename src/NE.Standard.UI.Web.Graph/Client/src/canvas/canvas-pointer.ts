@@ -72,6 +72,16 @@ export class CanvasPointer {
         return this.drag !== null;
     }
 
+    public isMovingNode(id: string): boolean {
+        if (this.drag === null || !("moved" in this.drag) || !this.drag.moved)
+            return false;
+
+        if (this.drag.kind === "nodes" || this.drag.kind === "group")
+            return this.drag.moving.has(id);
+
+        return this.drag.kind === "resize" && this.drag.of === "node" && this.drag.id === id;
+    }
+
     public cancelKindDrag(): void {
         if (this.drag?.kind === "kind") {
             this.drag.cancel?.();

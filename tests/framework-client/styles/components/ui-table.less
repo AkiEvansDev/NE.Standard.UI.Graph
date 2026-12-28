@@ -866,3 +866,103 @@
         }
     }
 }
+
+@ui-table-more-track: calc(1.5rem + 2 * @ui-space-1);
+
+.ui-table > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__more {
+    display: none;
+}
+
+.ui-table--row-more > .ui-table__scroll {
+    grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) @ui-table-more-track;
+}
+
+@{ui-table-gripped}.ui-table--row-more > .ui-table__scroll {
+    grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) @ui-table-grip-track @ui-table-more-track;
+}
+
+    @{ui-table-gripped}:not(.ui-drag-handle--start).ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+        grid-column: -3;
+    }
+
+@{ui-table-gripped-start}.ui-table--row-more > .ui-table__scroll {
+    grid-template-columns: @ui-table-grip-track var(--ui-table-sized-columns, var(--ui-table-columns, auto)) @ui-table-more-track;
+}
+
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__more {
+        .ui-ellipsis-glyph(vertical; @ui-glyph-md);
+        display: inline-flex;
+        grid-row: 1;
+        grid-column: -2;
+        align-self: center;
+        justify-self: center;
+        width: 1.5rem;
+        min-width: 1.5rem;
+        height: 1.5rem;
+        .ui-responsive-property(min-height, --ui-min-height, 1.5rem);
+        .ui-responsive-property(padding, --ui-padding, 0);
+        color: @ui-text-muted;
+    }
+
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__more[aria-expanded="true"] {
+        background-color: var(--ui-wash-hover);
+        color: @ui-text-ink;
+    }
+
+    .ui-table[data-ui-no-context-menu] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__more,
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row:is([data-ui-no-context-menu], :not([data-ui-context-menu-owner])) > .ui-row__more {
+        visibility: hidden;
+        pointer-events: none;
+    }
+
+    .ui-table:is(.ui-disabled, .ui-loading) > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__more,
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row:is(.ui-disabled, .ui-loading, [data-ui-row-idle]) > .ui-row__more {
+        pointer-events: none;
+
+        &:not(.ui-disabled, .ui-disabled *) {
+            opacity: var(--ui-disabled-opacity, 0.48);
+        }
+    }
+
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop]::before {
+        content: "";
+        grid-row: 1;
+        grid-column: -2;
+        justify-self: stretch;
+        height: 2px;
+        background: @ui-drop-mark;
+        pointer-events: none;
+    }
+
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="before"]::before {
+        align-self: start;
+    }
+
+    .ui-table--row-more > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop="after"]::before {
+        align-self: end;
+    }
+
+@media @{ui-can-hover} and (forced-colors: none) {
+    html[data-ui-overlay-scrollbars] {
+        .ui-table--row-more[data-ui-table-scrollbar] > .ui-table__scroll {
+            grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) calc(@ui-table-more-track + var(--ui-scrollbar-room));
+        }
+
+        @{ui-table-gripped}.ui-table--row-more[data-ui-table-scrollbar] > .ui-table__scroll {
+            grid-template-columns: var(--ui-table-sized-columns, var(--ui-table-columns, auto)) @ui-table-grip-track calc(@ui-table-more-track + var(--ui-scrollbar-room));
+        }
+
+        @{ui-table-gripped}:not(.ui-drag-handle--start).ui-table--row-more[data-ui-table-scrollbar] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__grip {
+            margin-inline-end: 0;
+        }
+
+        @{ui-table-gripped-start}.ui-table--row-more[data-ui-table-scrollbar] > .ui-table__scroll {
+            grid-template-columns: @ui-table-grip-track var(--ui-table-sized-columns, var(--ui-table-columns, auto)) calc(@ui-table-more-track + var(--ui-scrollbar-room));
+        }
+
+        .ui-table--row-more[data-ui-table-scrollbar] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row > .ui-row__more,
+        .ui-table--row-more[data-ui-table-scrollbar] > .ui-table__scroll > [data-ui-items-host] > .ui-table__row[data-ui-row-drop]::before {
+            margin-inline-end: var(--ui-scrollbar-room);
+        }
+    }
+}

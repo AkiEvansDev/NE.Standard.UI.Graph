@@ -27,16 +27,12 @@ export type PeriodDistance = {
 const DayMilliseconds = 86_400_000;
 
 /**
- * The period after `day` is chosen as the `active` end; each chosen day keeps its end's time. Under a least distance a start drops an
- * end nearer than it, as it drops one before it, and an end is held that far past the start.
+ * The period after `day` is chosen as the `active` end; each chosen day keeps its end's time. Starting a new period clears any
+ * previous end so only the new start stands lit while the next end is chosen, and under a least distance an end is held that far past the start.
  */
 export function chooseDay(period: Period, active: PeriodEnd, day: Date, apart: PeriodDistance | null = null): PeriodChoice {
-    if (active === "start" || period.start === null) {
-        const start = withTime(day, period.start ?? day);
-        const end = period.end !== null && !isHeldApart(start, period.end, apart) ? null : period.end;
-
-        return { start, end, active: "end", complete: false };
-    }
+    if (active === "start" || period.start === null)
+        return { start: withTime(day, period.start ?? day), end: null, active: "end", complete: false };
 
     // An end before the start restarts the period from that day, as a click the wrong way round meant.
     if (day.getTime() < startOfDay(period.start).getTime())
@@ -87,15 +83,14 @@ export function isWithinPeriod(day: Date, start: Date | null, end: Date | null):
     return time > startOfDay(start).getTime() && time < startOfDay(end).getTime();
 }
 
-/** Whether the chosen period runs past its first day, so its band joins its two ends; not while its end is being chosen. */
-export function isChosenPeriodSpanning(period: Period, choosingEnd: boolean): boolean {
-    return !choosingEnd && period.start !== null && period.end !== null && startOfDay(period.start).getTime() < startOfDay(period.end).getTime();
+/** Whether the chosen period runs past its first day, so its band joins its two ends. */
+export function isChosenPeriodSpanning(period: Period): boolean {
+    return period.start !== null && period.end !== null && startOfDay(period.start).getTime() < startOfDay(period.end).getTime();
 }
 
 /** Whether `day` wears the chosen period's tint. */
-export function isWithinChosenPeriod(day: Date, period: Period, choosingEnd: boolean): boolean {
-    // Not while the end is chosen: an end kept from before is not the span being made; only the pointer's preview is drawn.
-    return !choosingEnd && isWithinPeriod(day, period.start, period.end);
+export function isWithinChosenPeriod(day: Date, period: Period): boolean {
+    return isWithinPeriod(day, period.start, period.end);
 }
 
 /** A period whose ends came in the wrong order, put right; the ends themselves are left alone. */

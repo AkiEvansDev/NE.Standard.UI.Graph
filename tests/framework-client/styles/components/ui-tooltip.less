@@ -30,6 +30,66 @@
     .ui-popup-open();
 }
 
+.ui-tooltip--card {
+    align-items: flex-start;
+    gap: @ui-space-3;
+    max-width: min(24rem, calc(100vw - 2 * @ui-popup-viewport-margin));
+    padding: @ui-space-2;
+    border-radius: var(--ui-radius-card);
+}
+
+.ui-tooltip--card-top {
+    flex-direction: column;
+    align-items: center;
+    gap: @ui-space-2;
+    max-width: min(18rem, calc(100vw - 2 * @ui-popup-viewport-margin));
+    padding: @ui-space-2 @ui-space-3;
+    text-align: center;
+}
+
+.ui-tooltip--visible.ui-tooltip--card {
+    .ui-popup-open(flex);
+}
+
+.ui-tooltip__image {
+    flex: 0 0 auto;
+    width: 4rem;
+    height: 4rem;
+    border-radius: var(--ui-radius-input);
+    corner-shape: @ui-corner-shape;
+    background-color: @ui-neutral-tint;
+    object-fit: cover;
+}
+
+.ui-tooltip__image[hidden] {
+    display: none;
+}
+
+.ui-tooltip__content {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: @ui-space-1;
+    min-width: 0;
+}
+
+.ui-tooltip--card-top > .ui-tooltip__content {
+    align-items: center;
+}
+
+.ui-tooltip__title {
+    color: @ui-text-ink;
+    font-size: var(--ui-text-body-font-size);
+    line-height: var(--ui-text-body-line-height);
+    font-weight: var(--ui-text-title-font-weight);
+}
+
+.ui-tooltip__body {
+    color: @ui-text-muted;
+    font-size: var(--ui-text-caption-font-size);
+    line-height: var(--ui-text-caption-line-height);
+}
+
 // Words with no link in them take no press: a tooltip standing over a control (a row's pencil beside its value's words) let the
 // press land on the words, and the control under them could not be pressed while they showed. TooltipEngine marks words with a link.
 .ui-tooltip--visible:not(.ui-tooltip--linked) {

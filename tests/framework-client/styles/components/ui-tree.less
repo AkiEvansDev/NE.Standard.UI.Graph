@@ -199,6 +199,43 @@
     min-width: 0;
 }
 
+.ui-tree-node__more,
+.ui-tree__row > .ui-row__more {
+    .ui-ellipsis-glyph(vertical; @ui-glyph-md);
+    flex: 0 0 auto;
+    width: 1.5rem;
+    min-width: 1.5rem;
+    height: 1.5rem;
+    .ui-responsive-property(min-height, --ui-min-height, 1.5rem);
+    .ui-responsive-property(padding, --ui-padding, 0);
+    color: @ui-text-muted;
+}
+
+.ui-tree-node__more[aria-expanded="true"],
+.ui-tree__row > .ui-row__more[aria-expanded="true"] {
+    background-color: var(--ui-wash-hover);
+    color: @ui-text-ink;
+}
+
+.ui-tree__row[data-ui-no-context-menu] .ui-tree-node__more,
+.ui-tree-node[data-ui-no-context-menu] > .ui-tree-node__more,
+.ui-tree[data-ui-no-context-menu] .ui-tree-node__more,
+.ui-tree__row:is([data-ui-no-context-menu], :not([data-ui-context-menu-owner])) > .ui-row__more,
+.ui-tree[data-ui-no-context-menu] .ui-tree__row > .ui-row__more {
+    display: none;
+}
+
+.ui-tree__row[data-ui-row-idle] .ui-tree-node__more,
+.ui-tree-node:is(.ui-disabled, .ui-loading) > .ui-tree-node__more,
+.ui-tree__row:is([data-ui-row-idle], .ui-disabled, .ui-loading) > .ui-row__more,
+.ui-tree:is(.ui-disabled, .ui-loading) .ui-tree__row > .ui-row__more {
+    pointer-events: none;
+
+    &:not(.ui-disabled, .ui-disabled *) {
+        opacity: var(--ui-disabled-opacity, 0.48);
+    }
+}
+
 // The chevron keeps its square on a leaf too, so titles line up within a level; it shows where the row says it can unfold. A target's
 // press round it (its `::after`), hidden with it on a leaf.
 .ui-tree-node__toggle {

@@ -89,45 +89,210 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
     const down = options.direction === "down" || options.direction === "up";
     // The two backward directions are the same layout turned end for end along the layer axis: one set of steps, mirrored at the last.
     const mirrored = options.direction === "left" || options.direction === "up";
-    const layerGap = options.layerGap ?? autoLayerGap(nodes, down);
+    const uniqueNodes: LayeredNode[] = [];
+    const inputById = new Map<string, number>();
+
+    for (const node of nodes) {
+        if (!inputById.has(node.id)) {
+            inputById.set(node.id, uniqueNodes.length);
+            uniqueNodes.push(node);
+        }
+    }
+
+    const knownEdges = edges.filter(edge => inputById.has(edge.from) && inputById.has(edge.to));
+    const layerGap = options.layerGap ?? autoLayerGap(uniqueNodes, down);
     const nodeGap = options.nodeGap ?? 32;
     const lineStep = (options.lineStep ?? 0) > 0 ? options.lineStep! : 0;
     const layerStep = (options.layerStep ?? 0) > 0 ? options.layerStep! : 0;
+    const originX = options.originX ?? 0;
+    const originY = options.originY ?? 0;
+    const components = splitComponents(uniqueNodes, knownEdges)
+        .map(component => layoutComponent(component.nodes, component.edges, inputById, down, layerGap, options.layerGaps, nodeGap, lineStep, layerStep))
+        .sort((left, right) => left.firstLayerInput - right.firstLayerInput);
+
+    const positions = new Map<string, Point>();
+    const centers = new Map<string, Point>();
+    const backEdges = new Set<string>();
+    const layerOf = new Map<string, number>();
+    const through = new Map<string, string[]>();
+    const placed: { id: string; real: boolean; along: number; depth: number; across: number }[] = [];
+    let sheetExtent = 0;
+    let cursorAcross: number | null = null;
+
+    for (const component of components)
+        sheetExtent = Math.max(sheetExtent, component.extent);
+
+    for (const component of components) {
+        for (const id of component.backEdges)
+            backEdges.add(id);
+
+        for (const [id, layer] of component.layers)
+            layerOf.set(id, layer);
+
+        for (const [id, virtuals] of component.through)
+            through.set(id, virtuals);
+
+        if (component.placed.length === 0)
+            continue;
+
+        let minAcross = Number.POSITIVE_INFINITY;
+        let maxAcross = Number.NEGATIVE_INFINITY;
+
+        for (const slot of component.placed) {
+            const top = slot.real ? slot.across : slot.across - VirtualThickness / 2;
+            const bottom = slot.real ? slot.across + slot.breadth : slot.across + VirtualThickness / 2;
+
+            minAcross = Math.min(minAcross, top);
+            maxAcross = Math.max(maxAcross, bottom);
+        }
+
+        const rawShift: number = cursorAcross === null ? 0 : cursorAcross + nodeGap - minAcross;
+        const acrossShift: number = cursorAcross === null ? 0 : lineStep > 0 ? stepRoom(rawShift, lineStep) : rawShift;
+
+        cursorAcross = maxAcross + acrossShift;
+
+        for (const slot of component.placed) {
+            placed.push({
+                id: slot.id,
+                real: slot.real,
+                along: slot.along,
+                depth: slot.depth,
+                across: slot.across + acrossShift
+            });
+        }
+    }
+
+    for (const slot of placed) {
+        const along = mirrored ? sheetExtent - slot.along - slot.depth : slot.along;
+        const point = down ? { x: originX + slot.across, y: originY + along } : { x: originX + along, y: originY + slot.across };
+
+        if (slot.real)
+            positions.set(slot.id, point);
+        else
+            centers.set(slot.id, point);
+    }
+
+    const routes = new Map<string, Point[]>();
+
+    for (const [id, virtuals] of through) {
+        if (!backEdges.has(id))
+            routes.set(id, virtuals.map(virtual => centers.get(virtual)!));
+    }
+
+    return { positions, backEdges, layers: layerOf, routes };
+}
+
+type PlacedSlot = { id: string; real: boolean; along: number; depth: number; across: number; breadth: number };
+
+type ComponentLayout = {
+    readonly placed: PlacedSlot[];
+    readonly extent: number;
+    readonly backEdges: Set<string>;
+    readonly layers: Map<string, number>;
+    readonly through: Map<string, string[]>;
+    readonly firstLayerInput: number;
+};
+
+function splitComponents(nodes: readonly LayeredNode[], edges: readonly LayeredEdge[]): { nodes: LayeredNode[]; edges: LayeredEdge[] }[] {
+    if (nodes.length <= 1)
+        return [{ nodes: [...nodes], edges: [...edges] }];
+
+    const adjacency = new Map<string, string[]>();
+
+    for (const node of nodes)
+        adjacency.set(node.id, []);
+
+    for (const edge of edges) {
+        if (edge.from === edge.to)
+            continue;
+
+        adjacency.get(edge.from)!.push(edge.to);
+        adjacency.get(edge.to)!.push(edge.from);
+    }
+
+    const componentByNode = new Map<string, number>();
+    let count = 0;
+
+    for (const start of nodes) {
+        if (componentByNode.has(start.id))
+            continue;
+
+        const index = count++;
+        const queue = [start.id];
+
+        componentByNode.set(start.id, index);
+
+        for (let cursor = 0; cursor < queue.length; cursor++) {
+            for (const next of adjacency.get(queue[cursor])!) {
+                if (!componentByNode.has(next)) {
+                    componentByNode.set(next, index);
+                    queue.push(next);
+                }
+            }
+        }
+    }
+
+    if (count <= 1)
+        return [{ nodes: [...nodes], edges: [...edges] }];
+
+    const buckets = Array.from({ length: count }, () => ({ nodes: [] as LayeredNode[], edges: [] as LayeredEdge[] }));
+
+    for (const node of nodes)
+        buckets[componentByNode.get(node.id)!].nodes.push(node);
+
+    for (const edge of edges)
+        buckets[componentByNode.get(edge.from)!].edges.push(edge);
+
+    return buckets;
+}
+
+function layoutComponent(
+    nodes: readonly LayeredNode[],
+    edges: readonly LayeredEdge[],
+    inputById: ReadonlyMap<string, number>,
+    down: boolean,
+    layerGap: number,
+    layerGaps: LayeredOptions["layerGaps"],
+    nodeGap: number,
+    lineStep: number,
+    layerStep: number
+): ComponentLayout {
     const slots = new Map<string, Slot>();
 
-    nodes.forEach((node, input) => {
+    for (const node of nodes) {
         const breadth = down ? node.width : node.height;
         const lead = node.anchor === undefined ? breadth / 2 : down ? node.anchor.x : node.anchor.y;
+        const input = inputById.get(node.id)!;
 
-        if (!slots.has(node.id))
-            slots.set(node.id, { id: node.id, real: true, depth: down ? node.height : node.width, breadth, lead, input, layer: 0, order: 0, line: 0 });
-    });
+        slots.set(node.id, { id: node.id, real: true, depth: down ? node.height : node.width, breadth, lead, input, layer: 0, order: 0, line: 0 });
+    }
 
     const { sequence, forward, backEdges } = orient([...slots.values()], edges);
 
     assignLayers(sequence, forward, slots);
 
     // Asked before the virtual nodes come in, so the caller sees only its own nodes.
-    const gaps = options.layerGaps?.(new Map([...slots.values()].map(slot => [slot.id, slot.layer])), layerGap);
+    const gaps = layerGaps?.(new Map([...slots.values()].map(slot => [slot.id, slot.layer])), layerGap);
     const through = new Map<string, string[]>();
     const chains = addVirtualNodes(forward, slots, through);
     const layers = orderLayers(slots, chains);
 
     placeAcross(layers, chains, nodeGap, lineStep);
 
-    const positions = new Map<string, Point>();
-    const centers = new Map<string, Point>();
     const layerOf = new Map<string, number>();
-    const originX = options.originX ?? 0;
-    const originY = options.originY ?? 0;
-    const placed: { id: string; real: boolean; along: number; depth: number; across: number }[] = [];
+    const placed: PlacedSlot[] = [];
     let start = 0;
     let extent = 0;
     let least = Number.POSITIVE_INFINITY;
+    let firstLayerInput = Number.POSITIVE_INFINITY;
 
     for (const layer of layers) {
-        for (const slot of layer)
+        for (const slot of layer) {
             least = Math.min(least, slot.line - slot.lead);
+
+            if (slot.real && slot.layer === 0)
+                firstLayerInput = Math.min(firstLayerInput, slot.input);
+        }
     }
 
     const shift = !Number.isFinite(least) ? 0 : lineStep > 0 ? stepDown(least, lineStep) : least;
@@ -147,7 +312,8 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
                 real: slot.real,
                 along: slot.real ? start : start + band / 2,
                 depth: slot.real ? slot.depth : 0,
-                across: slot.real ? slot.line - slot.lead - shift : slot.line - shift
+                across: slot.real ? slot.line - slot.lead - shift : slot.line - shift,
+                breadth: slot.breadth
             });
 
             if (slot.real)
@@ -161,24 +327,7 @@ export function layered(nodes: readonly LayeredNode[], edges: readonly LayeredEd
         start += layerStep > 0 ? stepRoom(band + gap, layerStep) : band + gap;
     }
 
-    for (const slot of placed) {
-        const along = mirrored ? extent - slot.along - slot.depth : slot.along;
-        const point = down ? { x: originX + slot.across, y: originY + along } : { x: originX + along, y: originY + slot.across };
-
-        if (slot.real)
-            positions.set(slot.id, point);
-        else
-            centers.set(slot.id, point);
-    }
-
-    const routes = new Map<string, Point[]>();
-
-    for (const [id, virtuals] of through) {
-        if (!backEdges.has(id))
-            routes.set(id, virtuals.map(virtual => centers.get(virtual)!));
-    }
-
-    return { positions, backEdges, layers: layerOf, routes };
+    return { placed, extent, backEdges, layers: layerOf, through, firstLayerInput };
 }
 
 /**
@@ -721,7 +870,7 @@ function addVirtualNodes(forward: readonly Link[], slots: Map<string, Slot>, thr
 }
 
 /** The layers, each ordered by sweeps of barycentres: down against the layer before, up against the layer after. */
-function orderLayers(slots: Map<string, Slot>, links: readonly { from: string; to: string }[]): Slot[][] {
+function orderLayers(slots: Map<string, Slot>, links: readonly Chain[]): Slot[][] {
     const layers: Slot[][] = [];
 
     for (const slot of slots.values()) {
@@ -736,8 +885,8 @@ function orderLayers(slots: Map<string, Slot>, links: readonly { from: string; t
         layer.forEach((slot, index) => (slot.order = index));
     }
 
-    const above = neighbours(links, true);
-    const below = neighbours(links, false);
+    const above = incidentNeighbours(links, true);
+    const below = incidentNeighbours(links, false);
 
     for (let sweep = 0; sweep < Sweeps; sweep++) {
         const downward = sweep % 2 === 0;
@@ -750,6 +899,48 @@ function orderLayers(slots: Map<string, Slot>, links: readonly { from: string; t
     }
 
     return layers;
+}
+
+type Incident = { readonly id: string; readonly fraction: number };
+
+function incidentNeighbours(links: readonly Chain[], towardsFrom: boolean): Map<string, Incident[]> {
+    const raw = new Map<string, { readonly id: string; readonly offset: number }[]>();
+    const boundsByOther = new Map<string, { min: number; max: number }>();
+
+    for (const link of links) {
+        const key = towardsFrom ? link.to : link.from;
+        const otherId = towardsFrom ? link.from : link.to;
+        const offset = towardsFrom ? link.fromOffset : link.toOffset;
+        const list = raw.get(key);
+
+        if (list === undefined)
+            raw.set(key, [{ id: otherId, offset }]);
+        else
+            list.push({ id: otherId, offset });
+
+        const span = boundsByOther.get(otherId);
+
+        if (span === undefined) {
+            boundsByOther.set(otherId, { min: offset, max: offset });
+        }
+        else {
+            span.min = Math.min(span.min, offset);
+            span.max = Math.max(span.max, offset);
+        }
+    }
+
+    const map = new Map<string, Incident[]>();
+
+    for (const [key, entries] of raw) {
+        map.set(key, entries.map(entry => {
+            const span = boundsByOther.get(entry.id)!;
+            const range = span.max - span.min;
+
+            return { id: entry.id, fraction: range > 0.5 ? ((entry.offset - span.min) / range) * 0.45 : 0 };
+        }));
+    }
+
+    return map;
 }
 
 function neighbours(links: readonly { from: string; to: string }[], towardsFrom: boolean): Map<string, string[]> {
@@ -769,14 +960,14 @@ function neighbours(links: readonly { from: string; to: string }[], towardsFrom:
     return map;
 }
 
-/** A layer sorted by where its neighbours stand; a node with none keeps its own place, and ties keep the order they had. */
-function reorder(layer: Slot[], adjacent: Map<string, string[]>, slots: Map<string, Slot>): void {
+/** A layer sorted by where its neighbours and their connected pins stand; a node with none keeps its own place, and ties keep input order. */
+function reorder(layer: Slot[], adjacent: Map<string, Incident[]>, slots: Map<string, Slot>): void {
     const weight = new Map<string, number>();
 
     for (const slot of layer) {
         const others = adjacent.get(slot.id) ?? [];
 
-        weight.set(slot.id, others.length === 0 ? slot.order : others.reduce((sum, id) => sum + slots.get(id)!.order, 0) / others.length);
+        weight.set(slot.id, others.length === 0 ? slot.order : others.reduce((sum, entry) => sum + slots.get(entry.id)!.order + entry.fraction, 0) / others.length);
     }
 
     layer.sort((left, right) => weight.get(left.id)! - weight.get(right.id)! || left.order - right.order);

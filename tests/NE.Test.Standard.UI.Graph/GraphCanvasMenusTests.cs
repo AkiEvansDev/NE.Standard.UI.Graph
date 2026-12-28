@@ -75,12 +75,12 @@ public sealed class GraphCanvasMenusTests
 
         NodesComponent editedMenus = new NodesComponent()
             .RemoveContextMenuEntries(UIGraphCommands.Arrange, UIGraphCommands.Fit)
-            .RemoveNodeMenuEntries(UIGraphCommands.Pin, UIGraphCommands.Rename, UIGraphCommands.Duplicate, UIGraphCommands.DisconnectAll, UIGraphCommands.Disable, UIGraphCommands.ResetValues, UIGraphCommands.ResetState, UIGraphCommands.Color)
+            .RemoveNodeMenuEntries(UIGraphCommands.Pin, UIGraphCommands.Rename, UIGraphCommands.Copy, UIGraphCommands.Paste, UIGraphCommands.Duplicate, UIGraphCommands.DisconnectAll, UIGraphCommands.Disable, UIGraphCommands.ResetValues, UIGraphCommands.ResetState, UIGraphCommands.Color)
             .AddNodeMenuEntries(new MenuItem { Id = "inspect", Title = "Inspect" })
             .RemoveGroupMenuEntries(UIGraphCommands.Disable, UIGraphCommands.Color)
             .RemoveEdgeMenuEntries(UIGraphCommands.AddReroute);
 
-        Assert.Equal([UIGraphCommands.AddNode, UIGraphCommands.AddGroup, UIGraphCommands.AddReroute, "-", UIGraphCommands.GroupSelection, UIGraphCommands.DuplicateSelection, UIGraphCommands.DeleteSelection], Layout(editedMenus.CanvasMenu.Items));
+        Assert.Equal([UIGraphCommands.AddNode, UIGraphCommands.AddGroup, UIGraphCommands.AddReroute, "-", UIGraphCommands.GroupSelection, UIGraphCommands.CopySelection, UIGraphCommands.Paste, UIGraphCommands.DuplicateSelection, UIGraphCommands.DeleteSelection], Layout(editedMenus.CanvasMenu.Items));
         Assert.Equal(["inspect", "-", UIGraphCommands.Delete], Layout(editedMenus.NodeMenu.Items));
         Assert.Equal([UIGraphCommands.Pin, UIGraphCommands.Rename], Layout(editedMenus.GroupMenu.Items));
         Assert.Equal([UIGraphCommands.DeleteEdge], Layout(editedMenus.EdgeMenu.Items));
@@ -93,7 +93,7 @@ public sealed class GraphCanvasMenusTests
     [Fact]
     public void EverySheetMenuAddsAGroupAfterItsAddNode()
     {
-        string[] rest = [UIGraphCommands.GroupSelection, UIGraphCommands.DuplicateSelection, UIGraphCommands.DeleteSelection, "-", UIGraphCommands.Arrange, UIGraphCommands.Fit];
+        string[] rest = [UIGraphCommands.GroupSelection, UIGraphCommands.CopySelection, UIGraphCommands.Paste, UIGraphCommands.DuplicateSelection, UIGraphCommands.DeleteSelection, "-", UIGraphCommands.Arrange, UIGraphCommands.Fit];
 
         Assert.Equal([UIGraphCommands.AddNode, UIGraphCommands.AddGroup, UIGraphCommands.AddReroute, "-", .. rest], Layout(new NodesComponent().CanvasMenu.Items));
         Assert.Equal([UIGraphCommands.AddNode, UIGraphCommands.AddGroup, "-", .. rest], Layout(new LayeredGraphComponent().CanvasMenu.Items));
@@ -135,14 +135,14 @@ public sealed class GraphCanvasMenusTests
 
         Assert.Equal(
             [
-                UIGraphCommands.Pin, UIGraphCommands.Rename, UIGraphCommands.Duplicate, UIGraphCommands.DisconnectAll, UIGraphCommands.Disable, UIGraphCommands.ResetValues, UIGraphCommands.ResetState,
+                UIGraphCommands.Pin, UIGraphCommands.Rename, UIGraphCommands.Copy, UIGraphCommands.Paste, UIGraphCommands.Duplicate, UIGraphCommands.DisconnectAll, UIGraphCommands.Disable, UIGraphCommands.ResetValues, UIGraphCommands.ResetState,
                 "-", UIGraphCommands.Color, "-", UIGraphCommands.Delete
             ],
             Layout(nodes.NodeMenu.Items)
         );
         Assert.Equal(
             [
-                UIGraphCommands.TakeServer, UIGraphCommands.KeepMine, UIGraphCommands.Pin, UIGraphCommands.Rename, UIGraphCommands.Duplicate, UIGraphCommands.DisconnectAll,
+                UIGraphCommands.TakeServer, UIGraphCommands.KeepMine, UIGraphCommands.Pin, UIGraphCommands.Rename, UIGraphCommands.Copy, UIGraphCommands.Paste, UIGraphCommands.Duplicate, UIGraphCommands.DisconnectAll,
                 "-", UIGraphCommands.Color, "-", UIGraphCommands.Delete
             ],
             Layout(new LayeredGraphComponent().NodeMenu.Items)
@@ -155,9 +155,13 @@ public sealed class GraphCanvasMenusTests
         Assert.Equal(UIMenuItemKind.Item, Entry(production.NodeMenu, UIGraphCommands.Duplicate).Kind);
         Assert.DoesNotContain(UIGraphCommands.Disable, Probe(production.NodeMenu.Items).Keys);
 
-        // Ctrl+D is shown on both of Duplicate's entries, the sheet's beside Group and Delete selection.
-        Assert.Equal([UIGraphCommands.GroupSelection, UIGraphCommands.DuplicateSelection, UIGraphCommands.DeleteSelection], Probe(production.CanvasMenu.Items).Keys[2..5]);
+        // Copy, Paste and Duplicate carry their chords on both the sheet's and the node's menus.
+        Assert.Equal([UIGraphCommands.GroupSelection, UIGraphCommands.CopySelection, UIGraphCommands.Paste, UIGraphCommands.DuplicateSelection, UIGraphCommands.DeleteSelection], Probe(production.CanvasMenu.Items).Keys[2..7]);
+        Assert.Equal("Ctrl+C", Entry(production.CanvasMenu, UIGraphCommands.CopySelection).Shortcut);
+        Assert.Equal("Ctrl+V", Entry(production.CanvasMenu, UIGraphCommands.Paste).Shortcut);
         Assert.Equal("Ctrl+D", Entry(production.CanvasMenu, UIGraphCommands.DuplicateSelection).Shortcut);
+        Assert.Equal("Ctrl+C", Entry(nodes.NodeMenu, UIGraphCommands.Copy).Shortcut);
+        Assert.Equal("Ctrl+V", Entry(nodes.NodeMenu, UIGraphCommands.Paste).Shortcut);
         Assert.Equal("Ctrl+D", Entry(nodes.NodeMenu, UIGraphCommands.Duplicate).Shortcut);
     }
 

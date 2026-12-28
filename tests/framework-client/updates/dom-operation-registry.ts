@@ -1,7 +1,7 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import type { ResolvedPropertyAddress } from "../addressing/address-resolver.ts";
 import { isAwaitingDeferredAssets } from "../addressing/deferred-surface.ts";
-import { AutolinksAttribute, PlainTextAttribute, writeAttribute } from "../addressing/dom-attributes.ts";
+import { AutolinksAttribute, PlainTextAttribute, TooltipAttribute, TooltipImageAttribute, TooltipImagePlacementAttribute, TooltipPlacementAttribute, TooltipTitleAttribute, writeAttribute } from "../addressing/dom-attributes.ts";
 import { isNullishValue, toDomString } from "../extensions/value-readers.ts";
 import { getDomOperationKind, getValueCondition } from "../metadata/metadata-index.ts";
 import type { WebDomOperation, WebDomOperationKind, WebValueCondition } from "../metadata/metadata-index.ts";
@@ -20,6 +20,7 @@ import { MenuIconsOperationKind, writeMenuIcons } from "../rendering/menu-icons.
 import { MenuSurfaceOperationKind, writeMenuSurface } from "./menu-surface.ts";
 import { RowIdleOperationKind, writeRowIdle } from "../rendering/row-idle.ts";
 import { syncStyleHook } from "../rendering/style-hooks.ts";
+import { updateTooltip } from "../interactions/tooltip-engine.ts";
 import { TooltipNameOperationKind, writeTooltipName } from "./tooltip-name.ts";
 
 export type DomOperationContext = {
@@ -146,10 +147,12 @@ export class DomOperationRegistry {
             // that converts null leaves it to its converter, for an attribute the first paint writes for no value.
             if ((context.operation.convertsNull !== true && isNullishValue(context.value)) || isNullishValue(context.convertedValue)) {
                 writeAttribute(context.target, name, null);
+                notifyTooltipAttribute(context.target, name);
                 return;
             }
 
             writeAttribute(context.target, name, toDomString(context.convertedValue));
+            notifyTooltipAttribute(context.target, name);
         });
 
         this.register("RemoveAttribute", context => {
@@ -157,6 +160,7 @@ export class DomOperationRegistry {
 
             forgetWords(context.target, name);
             writeAttribute(context.target, name, null);
+            notifyTooltipAttribute(context.target, name);
         });
 
         this.register("ToggleAttribute", context => {
@@ -369,4 +373,9 @@ function requireOperationName(operation: WebDomOperation): string {
         throw new Error(`Operation '${operation.kind}' requires a name.`);
 
     return name;
+}
+
+function notifyTooltipAttribute(target: Element, name: string): void {
+    if (name === TooltipAttribute || name === TooltipTitleAttribute || name === TooltipImageAttribute || name === TooltipImagePlacementAttribute || name === TooltipPlacementAttribute)
+        updateTooltip(target);
 }

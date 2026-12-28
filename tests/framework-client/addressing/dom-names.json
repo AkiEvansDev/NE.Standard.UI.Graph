@@ -83,6 +83,10 @@
         "value":  "ui-row__grip"
     },
     {
+        "constant":  "RowMoreClass",
+        "value":  "ui-row__more"
+    },
+    {
         "constant":  "NamedByOpenerAttribute",
         "value":  "data-ui-named-by-opener",
         "clientOnly":  true
@@ -150,6 +154,14 @@
         "constant":  "ContextMenuUseAttribute",
         "value":  "data-ui-context-menu-use",
         "plugin":  "contextMenuUse"
+    },
+    {
+        "constant":  "ContextMenuButtonAttribute",
+        "value":  "data-ui-context-menu-button"
+    },
+    {
+        "constant":  "ContextMenuTriggerAttribute",
+        "value":  "data-ui-context-menu-trigger"
     },
     {
         "constant":  "ActionBarAttribute",
@@ -238,6 +250,21 @@
         "constant":  "TooltipAttribute",
         "value":  "data-ui-tooltip",
         "plugin":  "tooltip"
+    },
+    {
+        "constant":  "TooltipTitleAttribute",
+        "value":  "data-ui-tooltip-title",
+        "plugin":  "tooltipTitle"
+    },
+    {
+        "constant":  "TooltipImageAttribute",
+        "value":  "data-ui-tooltip-image",
+        "plugin":  "tooltipImage"
+    },
+    {
+        "constant":  "TooltipImagePlacementAttribute",
+        "value":  "data-ui-tooltip-image-placement",
+        "plugin":  "tooltipImagePlacement"
     },
     {
         "constant":  "TooltipPlacementAttribute",
@@ -553,6 +580,11 @@
     {
         "constant":  "TemporalCentredAttribute",
         "value":  "data-ui-temporal-centred",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TemporalBufferAttribute",
+        "value":  "data-ui-temporal-buffer",
         "clientOnly":  true
     },
     {
@@ -891,6 +923,10 @@
     {
         "constant":  "MenuRootClass",
         "value":  "ui-menu"
+    },
+    {
+        "constant":  "MenuDividerClass",
+        "value":  "ui-menu--divider"
     },
     {
         "constant":  "MenuItemClass",
@@ -2290,12 +2326,24 @@
         "clientOnly":  true
     },
     {
+        "constant":  "MenuFooterClass",
+        "value":  "ui-menu__footer"
+    },
+    {
         "constant":  "MenuHostClass",
         "value":  "ui-menu__host"
     },
     {
         "constant":  "MenuItemWrapperClass",
         "value":  "ui-menu__item"
+    },
+    {
+        "constant":  "MenuItemWithMoreClass",
+        "value":  "ui-menu__item--more"
+    },
+    {
+        "constant":  "MenuItemMoreClass",
+        "value":  "ui-menu__item-more"
     },
     {
         "constant":  "TextClass",
@@ -3252,6 +3300,16 @@
         "clientOnly":  true
     },
     {
+        "constant":  "TemporalInputYearClass",
+        "value":  "ui-temporal-input__year",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TemporalInputCalendarScrollClass",
+        "value":  "ui-temporal-input__calendar-scroll",
+        "clientOnly":  true
+    },
+    {
         "constant":  "TemporalInputClass",
         "value":  "ui-temporal-input"
     },
@@ -3356,6 +3414,36 @@
     {
         "constant":  "TooltipLinkedClass",
         "value":  "ui-tooltip--linked",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TooltipCardClass",
+        "value":  "ui-tooltip--card",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TooltipCardTopClass",
+        "value":  "ui-tooltip--card-top",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TooltipImageClass",
+        "value":  "ui-tooltip__image",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TooltipContentClass",
+        "value":  "ui-tooltip__content",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TooltipTitleClass",
+        "value":  "ui-tooltip__title",
+        "clientOnly":  true
+    },
+    {
+        "constant":  "TooltipBodyClass",
+        "value":  "ui-tooltip__body",
         "clientOnly":  true
     },
     {

@@ -191,3 +191,41 @@ test("varying-width cards merging into one target keep full grid-snapped layerGa
     assert.ok(noko.x - (lili.x + lili.width) >= 72, `expected >= 72px clear of widest card, got ${noko.x - (lili.x + lili.width)}`);
     assert.deepEqual([...new Set(bentTurns)], [(lili.x + lili.width + noko.x) / 2]);
 });
+
+test("arranging a selection on a layered sheet keeps the selection anchored in place without disturbing untouched nodes", () => {
+    const sizes = new Map([
+        ["a", { width: 160, height: 48 }],
+        ["b", { width: 160, height: 48 }],
+        ["c", { width: 160, height: 48 }]
+    ]);
+    const links = [{ id: "b>c", from: "b", to: "c" }];
+    const document: LayeredDocument = {
+        nodes: [
+            { id: "a", x: 32, y: 32, pinned: false },
+            { id: "b", x: 800, y: 540, pinned: false },
+            { id: "c", x: 640, y: 480, pinned: false }
+        ],
+        edges: [],
+        groups: []
+    };
+    const services = real<CanvasServices<LayeredDocument>>({
+        root: { getAttribute: () => null },
+        documentState: { document },
+        settings: { edgeShape: "orthogonal", snapping: false, gridSize: 32 },
+        snapPlace: (_id: string, at: { x: number; y: number }) => at,
+        nodeRect: (id: string) => {
+            const placed = document.nodes.find(node => node.id === id);
+            const size = sizes.get(id);
+
+            return placed === undefined || size === undefined ? null : { x: placed.x, y: placed.y, width: size.width, height: size.height };
+        }
+    });
+    const sheet = new LayeredSheet(services, { nodeIds: () => ["a", "b", "c"], links: () => links, layoutKey: () => "card" }, { nodeGap: 32, layerGap: 80 });
+    const placed = sheet.arrange(sizes, new Set(["b", "c"]));
+
+    assert.equal(placed.has("a"), false);
+    assert.equal(placed.get("b")!.x, 640);
+    assert.equal(placed.get("b")!.y, 480);
+    assert.equal(placed.get("c")!.x, 640 + 160 + 80);
+    assert.equal(placed.get("c")!.y, 480);
+});

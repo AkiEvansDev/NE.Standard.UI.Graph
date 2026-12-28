@@ -4,6 +4,7 @@ import { NodeAttribute } from "../canvas/canvas-dom.ts";
 import { itemsInFrame } from "../canvas/canvas-drag.ts";
 import type { CanvasServices, MenuTarget } from "../canvas/canvas-kind.ts";
 import { checkMenuEntries, enableMenuEntries, showMenuEntries } from "../canvas/canvas-menus.ts";
+import type { Point } from "../canvas/canvas-model.ts";
 import { newId } from "../canvas/canvas-model.ts";
 import { canResetPin, canResetValues, cloneDefault, createNode, disconnect, duplicate, hasEdges, resetPin, resetValues, slice } from "./model.ts";
 import type { DocumentEdge, DocumentNode, GraphDocument, NodeType, Pin } from "./model.ts";
@@ -34,13 +35,19 @@ export type NodesMenusHost = {
     readonly parameters: NodesParameters;
 };
 
+/** Shared across node canvases in the same window so nodes copied on one sheet can be pasted onto another. */
+let sharedClipboard: { nodes: DocumentNode[]; edges: DocumentEdge[] } | null = null;
+
+export function clearNodesClipboard(): void {
+    sharedClipboard = null;
+}
+
 export class NodesMenus {
     private readonly services: CanvasServices<GraphDocument>;
     private readonly types: ReadonlyMap<string, NodeType>;
     private readonly log: NodesLog;
     private readonly pickerBinding: NodesPickerBinding;
     private readonly parameters: NodesParameters;
-    private clipboard: { nodes: DocumentNode[]; edges: DocumentEdge[] } | null = null;
     // What the pin menu was last opened on; its entries act on it.
     private pinTarget: PinTarget | null = null;
     private stopMenuListener: (() => void) | null = null;
@@ -114,22 +121,51 @@ export class NodesMenus {
     }
 
     public copy(ids: ReadonlySet<string>): void {
-        this.clipboard = slice(this.document, ids);
+        const cut = slice(this.document, ids);
+
+        if (cut.nodes.length > 0)
+            sharedClipboard = cut;
     }
 
-    public paste(): readonly string[] | null {
-        if (this.clipboard === null)
+    public canCopy(id: string): boolean {
+        return this.document.nodes.some(node => node.id === id);
+    }
+
+    public canPaste(): boolean {
+        return sharedClipboard !== null && sharedClipboard.nodes.length > 0;
+    }
+
+    public paste(at?: Point): readonly string[] | null {
+        if (sharedClipboard === null || sharedClipboard.nodes.length === 0)
             return null;
 
-        const step = this.services.settings.gridSize * 2;
-        const copy = duplicate(this.clipboard, step, step);
+        let offsetX = this.services.settings.gridSize * 2;
+        let offsetY = offsetX;
+
+        if (at !== undefined) {
+            let leadX = sharedClipboard.nodes[0];
+            let leadY = sharedClipboard.nodes[0];
+
+            for (const node of sharedClipboard.nodes) {
+                if (node.x < leadX.x)
+                    leadX = node;
+
+                if (node.y < leadY.y)
+                    leadY = node;
+            }
+
+            offsetX = this.services.snapPlace(leadX.id, at).x - leadX.x;
+            offsetY = this.services.snapPlace(leadY.id, at).y - leadY.y;
+        }
+
+        const copy = duplicate(sharedClipboard, offsetX, offsetY);
 
         this.document.nodes.push(...copy.nodes);
         this.document.edges.push(...copy.edges);
 
         // The pasted copy becomes the clipboard, so pasting again steps further rather than landing on the same spot — a copy of it,
         // not the nodes now on the sheet, or an edit to them would ride along into the next paste.
-        this.clipboard = slice(this.document, new Set(copy.nodes.map(node => node.id)));
+        sharedClipboard = slice(this.document, new Set(copy.nodes.map(node => node.id)));
 
         return copy.nodes.map(node => node.id);
     }

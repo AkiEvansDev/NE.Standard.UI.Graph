@@ -12,7 +12,7 @@ import {
     SelectedKeysAttribute, SelectFreeTextAttribute, SelectListClass, SelectLockedAttribute, SelectMaxAttribute, SelectOpenClass, SelectOptionClass,
     SelectOptionIdPrefix, SelectOrderAttribute, SelectPlaceholderClass, SelectPopupClass, SelectTriggerContentClass, SelectValueAttribute,
     SelectValueInputClass, SplitButtonMainClass, TextBadgeClass, TextBadgeTitleAttribute, TextTypeOverlineClass,
-    TooltipAttribute, TooltipPlacementAttribute, TooltipPlainAttribute, UnselectableAttribute, ValueBindingAttribute
+    TooltipAttribute, TooltipImageAttribute, TooltipImagePlacementAttribute, TooltipPlacementAttribute, TooltipPlainAttribute, TooltipTitleAttribute, UnselectableAttribute, ValueBindingAttribute
 } from "../addressing/dom-attributes.ts";
 import { clientStrings } from "../rendering/client-strings.ts";
 import { writeBadgeCount, writeBadgeWords } from "../rendering/web-dom-converters.ts";
@@ -31,9 +31,11 @@ import { entryWords } from "./search-terms.ts";
 // What BadgeRenderer.RenderBadge falls back to for an item that says nothing: a neutral Surface style, an overline's words.
 const BlankBadgeClasses = `${BadgeSurfaceClass} ${TextTypeOverlineClass}`;
 
+const ForwardedTooltipAttributes = [TooltipAttribute, TooltipTitleAttribute, TooltipImageAttribute, TooltipImagePlacementAttribute, TooltipPlainAttribute, TooltipPlacementAttribute] as const;
+
 export const ObservedAttributes = [SelectValueAttribute, SelectedKeysAttribute, SelectMaxAttribute, SelectOrderAttribute];
-export const OptionAttributes = ["class", "style", ComponentKeyAttribute, TooltipAttribute, RowIdleAttribute, UnselectableAttribute];
-export const MultiOptionAttributes = ["class", ComponentKeyAttribute];
+export const OptionAttributes = ["class", "style", ComponentKeyAttribute, ...ForwardedTooltipAttributes, RowIdleAttribute, UnselectableAttribute];
+export const MultiOptionAttributes = ["class", ComponentKeyAttribute, ...ForwardedTooltipAttributes];
 // The multi-select's badges variant copies its options' badges into its chips, a badge's colour patched inline: a badge's variant is
 // heard there too, and only a badge's, since the engine writes an option's own (a narrowed list hides by it).
 export const BadgeOptionAttributes = [...MultiOptionAttributes, "style"];
@@ -471,7 +473,7 @@ export function syncMultipleSelect(select: HTMLElement): void {
             const option = byKey.get(key) ?? null;
             const badge = badges ? optionBadge(option) : undefined;
 
-            return { key, label: chipLabel(option, key, badge ?? null), badge };
+            return { key, label: chipLabel(option, key, badge ?? null), option, badge };
         }));
     }
 
@@ -580,7 +582,7 @@ function syncTriggerOptionAttributes(content: HTMLElement, option: HTMLElement |
 
     content.style.display = "inline-flex";
 
-    for (const attribute of [TooltipAttribute, TooltipPlainAttribute, TooltipPlacementAttribute]) {
+    for (const attribute of ForwardedTooltipAttributes) {
         const value = option?.getAttribute(attribute) ?? null;
 
         if (value !== null)
@@ -753,7 +755,7 @@ function chipLabel(option: HTMLElement | null, key: string, badge: HTMLElement |
     return label.length > 0 ? label : key;
 }
 
-type ChipDraft = { readonly key: string; readonly label: string; readonly badge?: HTMLElement | null };
+type ChipDraft = { readonly key: string; readonly label: string; readonly option?: HTMLElement | null; readonly badge?: HTMLElement | null };
 
 function renderChips(select: HTMLElement, chips: readonly ChipDraft[]): void {
     const host = select.querySelector<HTMLElement>(`.${MultiSelectChipsClass}`);
@@ -820,7 +822,12 @@ function renderChips(select: HTMLElement, chips: readonly ChipDraft[]): void {
 function matchesChipDraft(chip: HTMLElement, draft: ChipDraft): boolean {
     return chip.getAttribute(SelectChipAttribute) === draft.key
         && chip.querySelector(`.${MultiSelectChipLabelClass}`)?.textContent === draft.label
-        && (draft.badge === undefined || badgeLook(chip) === badgeLook(draft.badge ?? createBlankBadge()));
+        && (draft.badge === undefined || badgeLook(chip) === badgeLook(draft.badge ?? createBlankBadge()))
+        && ForwardedTooltipAttributes.every(attribute => (chip.getAttribute(attribute) ?? null) === expectedChipTooltipAttribute(draft, attribute));
+}
+
+function expectedChipTooltipAttribute(draft: ChipDraft, attribute: string): string | null {
+    return draft.badge?.getAttribute(attribute) ?? draft.option?.getAttribute(attribute) ?? null;
 }
 
 function createChip(draft: ChipDraft): HTMLElement {
@@ -829,6 +836,13 @@ function createChip(draft: ChipDraft): HTMLElement {
 
     chip.classList.add(MultiSelectChipClass);
     chip.setAttribute(SelectChipAttribute, draft.key);
+
+    for (const attribute of ForwardedTooltipAttributes) {
+        const value = expectedChipTooltipAttribute(draft, attribute);
+
+        if (value !== null)
+            chip.setAttribute(attribute, value);
+    }
 
     remove.className = MultiSelectChipRemoveClass;
     remove.type = "button";

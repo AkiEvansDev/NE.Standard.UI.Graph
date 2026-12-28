@@ -2,7 +2,7 @@
 // One list for both, naming the framework's popups, field boxes and a row's grip beside native tags, since a select's option is a div,
 // not a <select>; a clickable surface's wash and press stay off such a control by it (surface-press-engine.ts).
 
-import { ActionBarClass, ColorInputRowClass, FieldBoxClass, FileInputRowClass, ListTriggerClass, NoRowOpenAttribute, NumberInputRowClass, PopupRoleSelector, RowGripClass, TemporalInputRowClass, TextInputRowClass } from "../addressing/dom-attributes.ts";
+import { ActionBarClass, ColorInputRowClass, ContextMenuTriggerAttribute, FieldBoxClass, FileInputRowClass, ListTriggerClass, NoRowOpenAttribute, NumberInputRowClass, PopupRoleSelector, RowGripClass, TemporalInputRowClass, TextInputRowClass } from "../addressing/dom-attributes.ts";
 
 // The box a field draws around its input and its marks: `@ui-input-field-state` in styles/mixins/field.less, which a new field shape joins too.
 export const FieldBoxSelector = `.${TextInputRowClass}, .${NumberInputRowClass}, .${TemporalInputRowClass}, .${FileInputRowClass}, .${ColorInputRowClass}, .${ListTriggerClass}, .${FieldBoxClass}`;
@@ -24,7 +24,7 @@ export function soleControlOf(row: Element): HTMLElement | null {
     const candidates: Element[] = [];
 
     for (const control of row.querySelectorAll(ControlSelector)) {
-        if (control.classList.contains(RowGripClass) || !isOwnControlOf(row, control) || isOwnPress(row, control) || candidates.some(outer => outer.contains(control)))
+        if (control.classList.contains(RowGripClass) || control.hasAttribute(ContextMenuTriggerAttribute) || !isOwnControlOf(row, control) || isOwnPress(row, control) || candidates.some(outer => outer.contains(control)))
             continue;
 
         candidates.push(control);

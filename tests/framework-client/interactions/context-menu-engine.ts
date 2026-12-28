@@ -5,7 +5,7 @@
 // waits to be drawn until it is wanted (`row-menus.ts`): asked for here, it is drawn, and opens once the page's engines took it in.
 
 import type { AnchoredPopupOptions } from "./anchored-popup.ts";
-import { ActionBarAttribute, ActionBarClass, ActionBarMoreClass, ActionBarRestAttribute, ActionBarStripClass, ComponentSelector, ContextMenuAttribute, ContextMenuLaterAttribute, ContextMenuOpenClass, ContextMenuOpeningEventName, ContextMenuOwnerAttribute, ContextMenuUseAttribute, ItemsHostAttribute, MenuItemKindAttribute, MenuLeftOutAttribute, MenuRootClass, MenuRowEntrySelector, NoContextMenuAttribute, PassiveMenuEntrySelector, RenameFieldAttribute } from "../addressing/dom-attributes.ts";
+import { ActionBarAttribute, ActionBarClass, ActionBarMoreClass, ActionBarRestAttribute, ActionBarStripClass, ComponentSelector, ContextMenuAttribute, ContextMenuLaterAttribute, ContextMenuOpenClass, ContextMenuOpeningEventName, ContextMenuOwnerAttribute, ContextMenuTriggerAttribute, ContextMenuUseAttribute, ItemsHostAttribute, MenuItemClass, MenuItemKindAttribute, MenuItemWrapperClass, MenuLeftOutAttribute, MenuRootClass, MenuRowEntrySelector, NoContextMenuAttribute, PassiveMenuEntrySelector, RenameFieldAttribute } from "../addressing/dom-attributes.ts";
 import { drawActionBar, isShownEntry, readActionBarEntries } from "./action-bar.ts";
 import { placeAtPoint } from "./anchored-popup.ts";
 import { takesTyping } from "./caret-fields.ts";
@@ -20,6 +20,7 @@ import type { MenuRow } from "./tab-menu.ts";
 import { FocusableSelector, focusBeforePress, focusOpenedList, isPointerLast, isTouchLast, liveFocusReturn } from "./popup-focus.ts";
 import { cursorRowOf, rowFocusElement, rowKeyTarget } from "./row-cursor.ts";
 import { rowBox, SelectionRowSelector } from "./row-selection.ts";
+import { trackInnerPointer } from "./surface-press-engine.ts";
 import type { ComponentIndex } from "./popup-focus.ts";
 import { finishTransitions } from "../rendering/motion.ts";
 import { clientStrings } from "../rendering/client-strings.ts";
@@ -29,6 +30,7 @@ const MenuAttribute = ContextMenuAttribute;
 
 // "More" on a bar standing over its host, not in the row atop a menu.
 const MoreSelector = `.${ActionBarClass}:not(.${ActionBarStripClass}) > .${ActionBarMoreClass}`;
+const TriggerSelector = `[${ContextMenuTriggerAttribute}]`;
 
 export type ContextMenuOpeningDetail = {
     readonly target: Element;
@@ -76,7 +78,7 @@ export class ContextMenuEngine {
                 keepFocusThroughPress();
         },
         closesWhenReadOnly: false,
-        isInside: ({ popup }, path) => path.includes(popup),
+        isInside: ({ popup, openers }, path) => path.includes(popup) || (openers?.some(opener => path.includes(opener)) === true),
         onPress: true,
         onWindowBlur: true,
         closesOnTab: true,
@@ -101,6 +103,15 @@ export class ContextMenuEngine {
         });
 
         listen(this.root, "contextmenu", domEvent => this.handleContextMenu(domEvent), true);
+        listen(this.root, "click", domEvent => this.handleTriggerClick(domEvent), true);
+
+        // Keeps a menu entry's hover ground lit while the pointer rests on its overlaid sibling `⋮` button.
+        trackInnerPointer(this.root, ["hover"], target => {
+            const trigger = target.closest<HTMLElement>(TriggerSelector);
+            const resolved = trigger === null ? null : triggerTargetOf(trigger);
+
+            return resolved instanceof HTMLElement && resolved !== trigger ? [resolved] : [];
+        });
 
         // A click inside closes on the click, not the press, or the entry it landed on never activates.
         listen(this.root, "click", domEvent => this.handleInside(domEvent), false);
@@ -148,7 +159,39 @@ export class ContextMenuEngine {
             open();
     }
 
-    private open(owner: HTMLElement, menu: HTMLElement, x: number, y: number, touched: Element | null, more: HTMLElement | null, box: Element | null): void {
+    private handleTriggerClick(domEvent: Event): void {
+        if (!(domEvent.target instanceof Element))
+            return;
+
+        const trigger = domEvent.target.closest<HTMLElement>(TriggerSelector);
+
+        if (trigger === null)
+            return;
+
+        domEvent.preventDefault();
+
+        const target = triggerTargetOf(trigger);
+        const currentOwner = this.menus.current;
+
+        if (currentOwner !== null && (currentOwner === target || currentOwner.contains(target))) {
+            this.menus.close(currentOwner);
+            return;
+        }
+
+        const opened = contextMenuAt(target);
+
+        if (opened === null)
+            return;
+
+        const open = (): void => this.open(opened.owner, opened.menu, 0, 0, null, null, null, trigger);
+
+        if (justDrawn.delete(opened.menu))
+            queueMicrotask(open);
+        else
+            open();
+    }
+
+    private open(owner: HTMLElement, menu: HTMLElement, x: number, y: number, touched: Element | null, more: HTMLElement | null, box: Element | null, trigger: HTMLElement | null = null): void {
         this.menus.close();
 
         // The row of a bar's icons a long press put atop it last time, and what a bar's "more" left out; this opening draws its own,
@@ -172,15 +215,18 @@ export class ContextMenuEngine {
         const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
         const held = active ?? focusBeforePress();
 
-        // Under "more" as a menu button's list stands under the button, flipping where there is no room, and as far off the bar as a
-        // list is off its field; under the box the keyboard asked from; else at the pointer.
-        const anchor = more ?? box;
-        const placement: AnchoredPopupOptions = { placement: "bottom-start", surface: more?.closest(`.${ActionBarClass}`) ?? undefined };
+        // Under "more" or a row's inline `⋮` trigger as a menu button's list stands under the button, flipping where there is no room;
+        // under the box the keyboard asked from; else at the pointer.
+        const opener = trigger ?? more;
+        const anchor = opener ?? box;
+        const placement: AnchoredPopupOptions = trigger !== null
+            ? { placement: "bottom-end" }
+            : { placement: "bottom-start", surface: more?.closest(`.${ActionBarClass}`) ?? undefined };
         const placed = anchor === null ? {} : { anchor, placement };
 
         // What held the focus, else the owner, else the component around it made focusable for the return: never the body. Opened
-        // from a bar's "more", the menu is called what it says; one at the pointer has no control that opened it.
-        if (!this.menus.open({ owner, popup: menu, ...placed, namedBy: more, returnFocus: () => (held === null ? null : liveFocusReturn(held, this.components)) ?? liveFocusReturn(owner, this.components) }))
+        // from a bar's "more" or a row's `⋮` button, the menu is called what it says; one at the pointer has no control that opened it.
+        if (!this.menus.open({ owner, popup: menu, ...placed, openers: trigger === null ? undefined : [trigger], namedBy: opener, returnFocus: () => (held === null ? null : liveFocusReturn(held, this.components)) ?? liveFocusReturn(owner, this.components) }))
             return;
 
         if (anchor === null)
@@ -196,6 +242,16 @@ export class ContextMenuEngine {
         if (domEvent.target instanceof Element && choosesMenuEntry(domEvent.target))
             this.menus.close();
     }
+}
+
+/** Resolves the context-menu target for an inline `⋮` trigger, pairing a menu row's sibling button with its `<a class="ui-menu-item">`. */
+function triggerTargetOf(trigger: HTMLElement): Element {
+    const parent = trigger.parentElement;
+    const siblingEntry = parent?.classList.contains(MenuItemWrapperClass)
+        ? parent.querySelector<HTMLElement>(`:scope > .${MenuItemClass}`)
+        : null;
+
+    return siblingEntry ?? trigger;
 }
 
 /**

@@ -261,3 +261,74 @@ test("SSR-matching Reset and Insert skip redraws, changed Reset+Insert coalesce 
     collection.refresh();
     assert.deepEqual(collection.items, []);
 });
+
+test("within-sheet copy snapshots items and internal links across deletions, anchors pointer paste, and cascades stepped paste", () => {
+    const document = graphDocument([]);
+    document.nodes.push({ id: "a", x: 100, y: 200 }, { id: "b", x: 380, y: 260 }, { id: "c", x: 640, y: 200 });
+
+    const state = { document, version: 0, edited: () => state.version++ };
+    const services = real<CanvasServices<GraphDocument>>({
+        root: { getAttribute: (name: string) => (name === NodesAttribute ? JSON.stringify([node("a", "A", "b", "c"), node("b", "B"), node("c", "C")]) : null) },
+        context: { strings: { text: (key: string) => key }, numbers: { readCulture: () => ({ decimalSeparator: "." }), format: (value: number) => String(value) } },
+        documentState: state,
+        settings: { readOnly: false },
+        selection: { selectOnly: () => undefined },
+        draw: () => undefined,
+        nodeRect: () => null,
+        pointerScene: () => ({ x: 0, y: 0 }),
+        snapPlace: (_id: string, at: { x: number; y: number }) => ({ x: Math.round(at.x / 32) * 32, y: Math.round(at.y / 32) * 32 }),
+        renameItem: () => undefined
+    });
+    const collection = new DraftedCollection(services, GraphDraftModel, (id, at) => {
+        const existing = document.nodes.find(entry => entry.id === id);
+
+        if (existing !== undefined) {
+            existing.x = at.x;
+            existing.y = at.y;
+        }
+        else {
+            document.nodes.push({ id, x: at.x, y: at.y });
+        }
+    });
+
+    collection.refresh();
+    assert.equal(collection.hasClipboard(), false);
+
+    collection.copy(["a", "b"]);
+    assert.equal(collection.hasClipboard(), true);
+
+    // Removing an original after Copy leaves the clipboard snapshot intact.
+    collection.remove(["a"]);
+    collection.refresh();
+
+    const taken = new Set<string>(["a>b", "a>c"]);
+    const firstPaste = collection.paste(64, { x: 645, y: 510 }, (entry, keys) => {
+        entry.links = entry.links
+            .filter(link => keys.has(link.to))
+            .map(link => ({ ...link, id: `${entry.id}>${keys.get(link.to)!}`, to: keys.get(link.to)! }))
+            .filter(link => !taken.has(link.id));
+    });
+
+    assert.ok(firstPaste !== null);
+    assert.equal(firstPaste.length, 2);
+
+    const [firstA, firstB] = firstPaste;
+    const placeFirstA = document.nodes.find(entry => entry.id === firstA)!;
+    const placeFirstB = document.nodes.find(entry => entry.id === firstB)!;
+
+    assert.deepEqual({ x: placeFirstA.x, y: placeFirstA.y }, { x: 640, y: 512 });
+    assert.deepEqual({ x: placeFirstB.x, y: placeFirstB.y }, { x: 640 + 280, y: 512 + 60 });
+    assert.deepEqual(document.draft.nodes.find(entry => entry.id === firstA)?.links.map(link => link.to), [firstB]);
+
+    // Subsequent stepped paste (Ctrl+V) cascades +64, +64 from the last pasted positions rather than stacking on top.
+    const secondPaste = collection.paste(64, undefined, (entry, keys) => {
+        entry.links = entry.links.filter(link => keys.has(link.to)).map(link => ({ ...link, id: `${entry.id}>${keys.get(link.to)!}`, to: keys.get(link.to)! }));
+    });
+    assert.ok(secondPaste !== null);
+    const [secondA, secondB] = secondPaste;
+    const placeSecondA = document.nodes.find(entry => entry.id === secondA)!;
+    const placeSecondB = document.nodes.find(entry => entry.id === secondB)!;
+
+    assert.deepEqual({ x: placeSecondA.x, y: placeSecondA.y }, { x: 704, y: 576 });
+    assert.deepEqual({ x: placeSecondB.x, y: placeSecondB.y }, { x: 704 + 280, y: 576 + 60 });
+});

@@ -13,6 +13,12 @@
 @ui-temporal-visible-rows: 5;
 @ui-temporal-dial-row: var(--ui-temporal-dial-row, @ui-temporal-cell-height);
 @ui-temporal-dial-rows: var(--ui-temporal-dial-rows, @ui-temporal-visible-rows);
+// Fixed calendar pane geometry: 24px weekday bar + 4px gap + 6 day rows = 4 month/year rows, so drilling across levels keeps 0px delta.
+@ui-temporal-weekday-height: 1.5rem;
+@ui-temporal-grid-row: var(--ui-temporal-grid-row, @ui-list-row-height);
+@ui-temporal-days-height: calc(6 * @ui-temporal-grid-row + 5 * @ui-list-entry-gap);
+@ui-temporal-pane-height: calc(@ui-temporal-weekday-height + @ui-space-1 + @ui-temporal-days-height);
+@ui-temporal-grid4-row: calc((@ui-temporal-pane-height - 3 * @ui-list-entry-gap) / 4);
 
 .ui-temporal-input {
     position: relative;
@@ -250,15 +256,38 @@
     gap: @ui-space-1;
 }
 
-.ui-temporal-input__calendar-label {
-    flex: 1 1 auto;
-    font-weight: var(--ui-text-title-font-weight);
-}
+    .ui-temporal-input__calendar-header > .ui-temporal-input__nav[data-ui-temporal-nav="previous"]::before,
+    .ui-temporal-input__calendar-header > .ui-temporal-input__nav[data-ui-temporal-nav="next"]::before {
+        .ui-chevron(@ui-glyph-sm);
+    }
+
+    .ui-temporal-input__calendar-header > .ui-temporal-input__nav[data-ui-temporal-nav="previous"]::before {
+        .ui-chevron-up();
+    }
+
+    .ui-temporal-input__calendar-header > .ui-temporal-input__nav[data-ui-temporal-nav="next"]::before {
+        .ui-chevron-down();
+    }
 
 .ui-temporal-input__calendar-pane {
     display: flex;
     flex-direction: column;
+    height: @ui-temporal-pane-height;
     gap: @ui-space-1;
+}
+
+.ui-temporal-input__calendar-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden auto;
+    scrollbar-width: none;
+    --ui-overlay-thumb: none;
+    scroll-snap-type: y mandatory;
+
+    &::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+    }
 }
 
 .ui-temporal-input__weekdays,
@@ -268,15 +297,22 @@
     gap: @ui-list-entry-gap;
 }
 
+.ui-temporal-input__weekdays {
+    flex: 0 0 @ui-temporal-weekday-height;
+    height: @ui-temporal-weekday-height;
+    align-items: center;
+}
+
 .ui-temporal-input__weekday {
-    padding: @ui-space-1 0;
     color: var(--ui-text-muted);
     font-size: var(--ui-text-caption-font-size);
+    line-height: 1;
     text-align: center;
 }
 
 .ui-temporal-input__day,
 .ui-temporal-input__month,
+.ui-temporal-input__year,
 .ui-temporal-input__time-cell,
 .ui-temporal-input__nav {
     .ui-bare-button();
@@ -291,8 +327,35 @@
     .ui-interactive-base();
 }
 
+    .ui-temporal-input__nav.ui-temporal-input__calendar-label {
+        flex: 1 1 auto;
+        justify-content: flex-start;
+        padding-inline: @ui-space-2;
+        font-weight: var(--ui-text-title-font-weight);
+        text-align: start;
+    }
+
+    .ui-temporal-input__day {
+        height: @ui-temporal-grid-row;
+        min-height: @ui-temporal-grid-row;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .ui-temporal-input__days > .ui-temporal-input__day:nth-child(7n + 1),
+    .ui-temporal-input__months > .ui-temporal-input__month:nth-child(4n + 1),
+    .ui-temporal-input__years > .ui-temporal-input__year:nth-child(4n + 1) {
+        scroll-snap-align: start;
+    }
+
+    .ui-temporal-input__month,
+    .ui-temporal-input__year {
+        height: @ui-temporal-grid4-row;
+        min-height: @ui-temporal-grid4-row;
+        font-variant-numeric: tabular-nums;
+    }
+
     // The pointer's wash on every cell but a chosen one, which keeps its ground (the dial's reading stands in the band).
-    // A resting pointer's day stays quiet while a key lit another; the pointer takes it by moving (temporal-picker-engine.ts).
+    // A resting pointer's cell stays quiet while a key lit another; the pointer takes it by moving (temporal-picker-engine.ts).
     .ui-temporal-input__day {
         .ui-entry-hover(~":is(.ui-temporal-input__day--selected, :disabled, [aria-disabled='true'])");
     }
@@ -305,6 +368,18 @@
         .ui-entry-hover(~":is(.ui-temporal-input__month--selected, :disabled, [aria-disabled='true'])");
     }
 
+    .ui-temporal-input__months {
+        .ui-entry-quiet(~"> .ui-temporal-input__month"; ~""; ~":is(.ui-temporal-input__month--selected, :disabled, [aria-disabled='true'])");
+    }
+
+    .ui-temporal-input__year {
+        .ui-entry-hover(~":is(.ui-temporal-input__year--selected, :disabled, [aria-disabled='true'])");
+    }
+
+    .ui-temporal-input__years {
+        .ui-entry-quiet(~"> .ui-temporal-input__year"; ~""; ~":is(.ui-temporal-input__year--selected, :disabled, [aria-disabled='true'])");
+    }
+
     .ui-temporal-input__time-cell {
         .ui-entry-hover(~":is(.ui-temporal-input__time-cell--selected, :disabled, [aria-disabled='true'])");
     }
@@ -315,7 +390,7 @@
     }
 
     .ui-temporal-input__nav {
-        .ui-entry-hover(~":is(:disabled, [aria-disabled='true'])");
+        .ui-entry-hover(~":is(.ui-temporal-input__nav--selected, :disabled, [aria-disabled='true'])");
     }
 
     // The keyboard's cell, lit only while a key put it there; a chosen cell is the keyboard's already.
@@ -327,29 +402,36 @@
         .ui-entry-keyboard(~".ui-temporal-input__month--selected");
     }
 
+    .ui-temporal-input__year {
+        .ui-entry-keyboard(~".ui-temporal-input__year--selected");
+    }
+
     .ui-temporal-input__time-cell {
         .ui-entry-keyboard(~".ui-temporal-input__time-cell--selected");
     }
 
     .ui-temporal-input__nav {
-        .ui-entry-keyboard();
+        .ui-entry-keyboard(~".ui-temporal-input__nav--selected");
     }
 
-    // Every cell off offer reads so at rest, a month and an arrow past a bound as a day does, not only under the pointer.
+    // Every cell off offer reads so at rest, a month, year and an arrow past a bound as a day does, not only under the pointer.
     .ui-temporal-input__day:is(:disabled, [aria-disabled="true"]),
     .ui-temporal-input__month:is(:disabled, [aria-disabled="true"]),
+    .ui-temporal-input__year:is(:disabled, [aria-disabled="true"]),
     .ui-temporal-input__time-cell:is(:disabled, [aria-disabled="true"]),
     .ui-temporal-input__nav:is(:disabled, [aria-disabled="true"]) {
         color: var(--ui-text-muted);
         .ui-disabled-state();
     }
 
-.ui-temporal-input__day--outside {
+.ui-temporal-input__day--outside,
+.ui-temporal-input__month--outside,
+.ui-temporal-input__year--outside {
     color: var(--ui-text-muted);
 }
 
-.ui-temporal-input__day--today {
-    box-shadow: inset 0 0 0 1px var(--ui-color-mark);
+.ui-temporal-input__day--today:not(.ui-temporal-input__day--selected) {
+    box-shadow: inset 0 0 0 1px var(--ui-color-primary);
 }
 
 // A day the application marks — one with messages, a free slot — wears a dot under its number, in the chosen day's ink when chosen.
@@ -375,7 +457,8 @@
     }
 
 .ui-temporal-input__day--selected,
-.ui-temporal-input__month--selected {
+.ui-temporal-input__month--selected,
+.ui-temporal-input__year--selected {
     .ui-filled-ground(var(--ui-color-primary); var(--ui-color-on-primary));
 }
 
@@ -433,31 +516,49 @@
         inset-inline-end: 50%;
     }
 
+// Compact ButtonGroup-style segmented switcher (`Start` / `End`) above a date-time range's clock or a phone's time range wheels.
 .ui-temporal-input__period-ends {
-    display: inline-flex;
-    align-self: center;
-    align-items: center;
+    --ui-field-ground: var(--ui-surface-fill, var(--ui-color-background));
+    --ui-field-rest: color-mix(in srgb, var(--ui-color-on-surface) var(--ui-field-ground-share, var(--ui-field-rest-share, 8%)), var(--ui-field-ground));
+    .ui-field-lifted-edges();
+    display: flex;
+    align-self: stretch;
+    align-items: stretch;
+    min-height: @ui-list-row-height;
     gap: 2px;
     padding: 2px;
-    border: 1px solid var(--ui-color-mark);
-    border-radius: calc(@ui-list-entry-radius + 2px);
+    border: 0;
+    border-radius: var(--ui-radius-button);
     corner-shape: @ui-corner-shape;
-    background: var(--ui-color-background);
+    background-color: var(--ui-field-rest);
+    .ui-selected-scope();
 
     > .ui-temporal-input__nav {
-        padding: 0 @ui-space-2;
+        flex: 1 1 0;
+        min-width: 0;
+        min-height: 0;
+        padding: 2px @ui-space-2;
+        border-radius: calc(var(--ui-radius-button) - 2px);
+        corner-shape: @ui-nested-corner-shape;
+        color: @ui-text-muted;
         font-size: var(--ui-text-caption-font-size);
+        line-height: var(--ui-text-caption-line-height);
+        font-weight: @ui-segmented-segment-weight;
     }
 }
 
 .ui-temporal-input__nav.ui-temporal-input__nav--selected {
-    .ui-selected-ground(var(--ui-wash-selected));
-    .ui-selected-ink(var(--ui-text-selected); @ui-chosen-weight);
+    .ui-selected-ground(@ui-segmented-pill-ground);
+    .ui-selected-ink(var(--ui-text-selected); @ui-segmented-segment-weight);
+    .ui-selected-mark(@ui-segmented-pill-edge);
+    --ui-faint-base: var(--ui-selected-foreground, var(--ui-text-selected));
+    --ui-ground: var(--ui-selected-background, @ui-segmented-pill-ground);
 }
 
-.ui-temporal-input__months {
+.ui-temporal-input__months,
+.ui-temporal-input__years {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: @ui-list-entry-gap;
 }
 
@@ -567,6 +668,7 @@
 
 .ui-temporal-input__popup[data-ui-sheet][popover] {
     --ui-temporal-dial-row: @ui-temporal-sheet-cell-height;
+    --ui-temporal-grid-row: @ui-temporal-sheet-cell-height;
 
     .ui-temporal-input__panes {
         flex-direction: column;
@@ -575,6 +677,11 @@
     .ui-temporal-input__calendar {
         min-width: 0;
         width: 100%;
+    }
+
+    .ui-temporal-input__calendar-header > .ui-temporal-input__nav {
+        min-width: 2rem;
+        min-height: 2rem;
     }
 
     .ui-temporal-input__calendar + .ui-temporal-input__time {
@@ -593,9 +700,8 @@
         min-width: 4rem;
     }
 
-    .ui-temporal-input__day,
-    .ui-temporal-input__month {
-        min-height: @ui-temporal-sheet-cell-height;
+    .ui-temporal-input__period-ends {
+        min-height: 2.25rem;
     }
 
     :is(.ui-temporal-input__popup-footer, .ui-temporal-input__period-ends) > .ui-temporal-input__nav {

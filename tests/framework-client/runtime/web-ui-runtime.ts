@@ -29,6 +29,7 @@ import { ItemsWindowEngine } from "../items/items-window-engine";
 import { MenuRowDecorator } from "../items/menu-row-decorator";
 import { RadioRowDecorator } from "../items/radio-row-decorator";
 import { RowGripDecorator } from "../items/row-grip";
+import { RowMoreDecorator } from "../items/row-more";
 import { RowMenus } from "../items/row-menus";
 import { formatMilliseconds, logDebug, logElapsed, logError, logWarn } from "../metadata/logger";
 import { ClientEffectKinds, MetadataIndex, ServerChangeSet, WebUIAttachRequest } from "../metadata/metadata-index";
@@ -183,6 +184,7 @@ export class WebUIRuntime {
             this.extensions = new ExtensionRegistry(options.converters, options.eventDefinitions, options.domOperations, options.valueReaders);
             this.extensions.registerRowDecorator(MenuRowDecorator);
             this.extensions.registerRowDecorator(RowGripDecorator);
+            this.extensions.registerRowDecorator(RowMoreDecorator);
             this.extensions.registerRowDecorator(RadioRowDecorator);
             this.extensions.registerRowDecorator(CheckboxRowDecorator);
             const addressResolver = new AddressResolver(this.dom, this.metadata);

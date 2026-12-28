@@ -27,12 +27,12 @@
        Bump a slice's number in the commit that releases it: Release refuses a tag that disagrees, and a
        number bumped early would have a demo pointing at a version nobody published yet. -->
   <PropertyGroup>
-    <CoreVersion>4.0.1</CoreVersion>
-    <IconsVersion>4.0.1</IconsVersion>
-    <CodeInputVersion>4.0.1</CodeInputVersion>
-    <DataGridVersion>4.0.1</DataGridVersion>
-    <GraphVersion>4.0.1</GraphVersion>
-    <ChartsVersion>4.0.1</ChartsVersion>
+    <CoreVersion>4.1.0</CoreVersion>
+    <IconsVersion>4.1.0</IconsVersion>
+    <CodeInputVersion>4.1.0</CodeInputVersion>
+    <DataGridVersion>4.1.0</DataGridVersion>
+    <GraphVersion>4.1.0</GraphVersion>
+    <ChartsVersion>4.1.0</ChartsVersion>
   </PropertyGroup>
 
   <!-- A package's buildTransitive/ folder - the namespaces it turns into global usings for whoever installs it - ships with

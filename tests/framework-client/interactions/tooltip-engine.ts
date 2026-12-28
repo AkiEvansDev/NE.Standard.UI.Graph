@@ -1,7 +1,9 @@
 // `node --test` loads this module as it is (the validation engine's test): `.ts` on the value imports.
-import { ActionBarClass, ContextMenuOwnerAttribute, PointerFocusAttribute, TooltipAccentAttribute, TooltipAttribute, TooltipClass, TooltipLinkedClass, TooltipMarkAttribute as MarkAttribute, TooltipPlacementAttribute as PlacementAttribute, TooltipPlainAttribute as PlainAttribute, TooltipPressAttribute as PressAttribute, TooltipSeverityAttribute as SeverityAttribute, TooltipTextAttribute, TooltipVisibleClass, ValidationMarkClass } from "../addressing/dom-attributes.ts";
+import { ActionBarClass, CellFocusAttribute, ContextMenuOwnerAttribute, ItemsViewAccordionClass, ItemsViewClass, ItemsViewItemClass, ItemsViewStackClass, KeyValueActionRowClass, OrientationVerticalClass, PointerFocusAttribute, TableCellClass, TableRowClass, TooltipAccentAttribute, TooltipAttribute, TooltipBodyClass, TooltipCardClass, TooltipCardTopClass, TooltipClass, TooltipContentClass, TooltipImageAttribute, TooltipImageClass, TooltipImagePlacementAttribute, TooltipLinkedClass, TooltipMarkAttribute as MarkAttribute, TooltipPlacementAttribute as PlacementAttribute, TooltipPlainAttribute as PlainAttribute, TooltipPressAttribute as PressAttribute, TooltipSeverityAttribute as SeverityAttribute, TooltipTextAttribute, TooltipTitleAttribute, TooltipTitleClass, TooltipVisibleClass, TreeNodeClass, TreeRowClass, ValidationMarkClass } from "../addressing/dom-attributes.ts";
 import { applyInlineMarkup, escapeInlineMarkup, inlineMarkupToPlainText } from "../rendering/inline-markup.ts";
-import type { AnchoredPopupPlacement } from "./anchored-popup.ts";
+import { onTooltipWordsRewritten } from "../rendering/client-strings.ts";
+import { toSafeImageSource } from "../rendering/url-safety.ts";
+import type { AnchoredPopupOptions, AnchoredPopupPlacement } from "./anchored-popup.ts";
 import { carryPopupGround, isAnchoredPopupPlacement, placeAnchoredPopup, releaseAnchoredPopup } from "./anchored-popup.ts";
 import { takesTyping } from "./caret-fields.ts";
 import { addedAmong, isClippedOut, isInSight, isLaidOut, observeLine, SightAttributes } from "./element-visibility.ts";
@@ -33,10 +35,13 @@ const RepeatWindowMs = 300;
 // Clean air between the tooltip's rounded box and the control's real border.
 const AnchorGap = 6;
 const TooltipAccentProperty = "--ui-tooltip-accent";
+const OwnTooltipSelector = `[${TooltipAttribute}], [${TooltipTitleAttribute}], [${TooltipImageAttribute}]`;
 
 let tooltip: HTMLElement | null = null;
 // Also the record of whether a tooltip is on screen; any element works, an SVG shape too, since only its box and attributes are read.
 let anchor: Element | null = null;
+// The cell or inner node the open row tooltip aligns its cross axis to, kept across live word updates on the same row.
+let anchorCross: Element | undefined;
 // The element naming the tooltip in its `aria-describedby`: the one inside the anchor the focus stands on, as a field's own input.
 let described: Element | null = null;
 // A mark whose control holds the focus: its tooltip is the focus's, and the pointer crossing the page neither replaces nor closes it.
@@ -45,7 +50,7 @@ let pinned: Element | null = null;
 let held: Element | null = null;
 let showTimer = 0;
 // What the pending timer will show: a caller naming the same target again while it waits updates the words, not the wait.
-let scheduled: { readonly target: Element; words: string | undefined } | null = null;
+let scheduled: { readonly target: Element; words: string | undefined; origin: Element | null } | null = null;
 let hideTimer = 0;
 let lastHiddenAt = 0;
 let started = false;
@@ -81,8 +86,10 @@ export function startTooltips(root: ParentNode = document): void {
         return;
 
     started = true;
+    const stopWordsWatch = onTooltipWordsRewritten(element => updateTooltip(element));
     registerRuntimeCleanup(() => {
         started = false;
+        stopWordsWatch();
         dismiss();
         orphanWatch?.disconnect();
         orphanWatch = null;
@@ -119,12 +126,13 @@ function onPointerOver(event: Event): void {
         return;
     }
 
-    const target = findAnchor(event.target);
+    const origin = event.target instanceof Element ? event.target : null;
+    const target = findAnchor(origin);
 
     if (target === null || target === anchor)
         return;
 
-    schedule(target);
+    schedule(target, undefined, origin);
 }
 
 /**
@@ -151,7 +159,7 @@ function onScroll(event: Event): void {
     if (scrolled instanceof Node && !(scrolled instanceof Document) && !scrolled.contains(anchor))
         return;
 
-    if (isClippedOut(placementAnchor(anchor)))
+    if (isClippedOut(anchorCross ?? placementAnchor(anchor)))
         dismiss();
 }
 
@@ -197,19 +205,21 @@ function hoverArea(target: Element): Element {
 
 // A keyboard focus opens the control's tooltip at once.
 function onFocusIn(event: Event): void {
+    const origin = event.target instanceof Element ? event.target : null;
+
     // A focus the pointer gave opens nothing of its own: the pointer's hover does, after its wait.
-    if (event.target instanceof Element && event.target.hasAttribute(PointerFocusAttribute))
+    if (origin !== null && origin.hasAttribute(PointerFocusAttribute))
         return;
 
-    const target = findAnchor(event.target);
+    const target = findAnchor(origin);
 
     if (target === null)
         return;
 
     // A mark's message about the value typed must not come and go with the pointer crossing the row.
-    pinned = event.target instanceof Element && event.target.closest(`[${MarkAttribute}]`) !== null ? target : null;
+    pinned = origin !== null && origin.closest(`[${MarkAttribute}]`) !== null ? target : null;
 
-    show(target);
+    show(target, undefined, origin);
 }
 
 function onFocusOut(event: Event): void {
@@ -238,7 +248,8 @@ function onPointerDown(event: Event): void {
     if (isInsideTooltip(event.target))
         return;
 
-    const target = pressAnchor(event.target);
+    const origin = event.target instanceof Element ? event.target : null;
+    const target = pressAnchor(origin);
 
     // A control whose words are all it holds shows them on a press, the only way a touch can ask; a second press takes them away.
     if (target !== null) {
@@ -248,7 +259,7 @@ function onPointerDown(event: Event): void {
         }
 
         dismiss();
-        show(target);
+        show(target, undefined, origin);
         held = anchor;
         return;
     }
@@ -275,7 +286,7 @@ function showHeld(target: Element): boolean {
         return false;
 
     dismiss();
-    show(words);
+    show(words, undefined, target);
     held = anchor;
 
     return true;
@@ -323,21 +334,45 @@ function findAnchor(target: EventTarget | null): Element | null {
 }
 
 function findOwnAnchor(target: Element): Element | null {
-    const element = target.closest(`[${TooltipAttribute}], [${MarkAttribute}]`);
+    const element = target.closest(`${OwnTooltipSelector}, [${MarkAttribute}]`);
 
     if (element === null)
         return null;
 
     // A tooltip of the control's own — one a controller wrote — is the control's; with none, the mark inside it speaks for it, a
     // validation mark before any other words inside (a value's text with a tooltip of its own, beside its row's mark).
-    const spoken = element.hasAttribute(TooltipAttribute)
+    const spoken = hasOwnTooltipAttribute(element)
         ? element
-        : element.querySelector(`[${TooltipAttribute}][${SeverityAttribute}]`) ?? element.querySelector(`[${TooltipAttribute}]`);
+        : element.querySelector(`[${TooltipAttribute}][${SeverityAttribute}]`) ?? element.querySelector(OwnTooltipSelector);
 
     if (spoken === null)
         return null;
 
-    return (spoken.getAttribute(TooltipAttribute) ?? "").trim().length > 0 ? spoken : null;
+    return hasOwnTooltip(spoken) ? spoken : null;
+}
+
+function hasOwnTooltipAttribute(element: Element): boolean {
+    return element.hasAttribute(TooltipAttribute) || element.hasAttribute(TooltipTitleAttribute) || element.hasAttribute(TooltipImageAttribute);
+}
+
+function hasOwnTooltip(element: Element): boolean {
+    return (element.getAttribute(TooltipAttribute) ?? "").trim().length > 0
+        || (element.getAttribute(TooltipTitleAttribute) ?? "").trim().length > 0
+        || readSafeTooltipImage(element) !== null;
+}
+
+function readTooltipTitle(element: Element): string {
+    return (element.getAttribute(TooltipTitleAttribute) ?? "").trim();
+}
+
+function readSafeTooltipImage(element: Element): string | null {
+    const raw = element.getAttribute(TooltipImageAttribute);
+
+    return raw === null ? null : toSafeImageSource(raw) ?? null;
+}
+
+function readTooltipImagePlacement(element: Element): "start" | "top" {
+    return element.getAttribute(TooltipImagePlacementAttribute) === "top" ? "top" : "start";
 }
 
 /**
@@ -380,7 +415,7 @@ function providedWords(target: Element): string {
     return "";
 }
 
-function schedule(target: Element, words?: string): void {
+function schedule(target: Element, words?: string, origin: Element | null = null): void {
     if (pinned !== null || held !== null)
         return;
 
@@ -389,6 +424,10 @@ function schedule(target: Element, words?: string): void {
     // Asked again for the target already waiting: the newest words, at the end of the same wait.
     if (scheduled !== null && scheduled.target === target) {
         scheduled.words = words;
+
+        if (origin !== null)
+            scheduled.origin = origin;
+
         return;
     }
 
@@ -398,35 +437,41 @@ function schedule(target: Element, words?: string): void {
     // One already on screen belongs to the control just left: it goes at once, and the new one takes its place at once.
     if (anchor !== null) {
         hide(true);
-        show(target, words);
+        show(target, words, origin);
         return;
     }
 
     const immediate = Date.now() - lastHiddenAt < RepeatWindowMs;
 
     if (immediate) {
-        show(target, words);
+        show(target, words, origin);
         return;
     }
 
-    scheduled = { target, words };
+    scheduled = { target, words, origin };
     showTimer = window.setTimeout(() => {
         const pending = scheduled;
 
         scheduled = null;
 
         if (pending !== null)
-            show(pending.target, pending.words);
+            show(pending.target, pending.words, pending.origin);
     }, ShowDelayMs);
 }
 
-function show(target: Element, words?: string): void {
+function show(target: Element, words?: string, origin: Element | null = null, keptCross?: Element): void {
     const text = (words ?? anchorWords(target)).trim();
+    const cardTitle = words === undefined ? readTooltipTitle(target) : "";
+    const cardImage = words === undefined ? readSafeTooltipImage(target) : null;
+    const isCard = cardTitle.length > 0 || cardImage !== null;
+    const imageTop = isCard && cardImage !== null && readTooltipImagePlacement(target) === "top";
     const box = placementAnchor(target);
+    const placementOptions = resolvePlacementOptions(target, box, origin, keptCross);
+    const sightBox = placementOptions.crossAnchor ?? box;
 
     // A control scrolled out of its box (a field at the top of a dialog scrolled down) would have its words float outside the box, and
     // one not laid out (a mark its host shows only now and then) would have them float at the page's corner.
-    if (text.length === 0 || !target.isConnected || !isLaidOut(target) || isOpen(box) || isClippedOut(box))
+    if ((!isCard && text.length === 0) || !target.isConnected || !isLaidOut(target) || isOpen(box) || isClippedOut(sightBox))
         return;
 
     window.clearTimeout(showTimer);
@@ -435,23 +480,82 @@ function show(target: Element, words?: string): void {
 
     const element = ensureTooltip();
 
-    // Nothing in a tooltip can be pressed, so a fold in it is written open.
-    applyInlineMarkup(element, text, { staticFolds: true });
+    element.classList.toggle(TooltipCardClass, isCard);
+    element.classList.toggle(TooltipCardTopClass, imageTop);
+
+    if (isCard) {
+        renderCardTooltip(element, target, box, cardTitle, cardImage, text);
+    }
+    else {
+        // Nothing in a tooltip can be pressed, so a fold in it is written open.
+        applyInlineMarkup(element, text, { staticFolds: true });
+    }
+
     element.classList.toggle(TooltipLinkedClass, element.querySelector("a[href]") !== null);
     element.classList.add(TooltipVisibleClass);
 
     anchor = target;
+    anchorCross = placementOptions.crossAnchor;
 
     // The control names its tooltip; the element is aria-hidden, so the text is announced once, from the control.
     describe(describedElement(target));
-    element.setAttribute(TooltipTextAttribute, inlineMarkupToPlainText(text));
+    const plainBody = inlineMarkupToPlainText(text);
+    const plainText = cardTitle.length > 0
+        ? (plainBody.length > 0 ? `${cardTitle}\n${plainBody}` : cardTitle)
+        : plainBody;
+    element.setAttribute(TooltipTextAttribute, plainText);
     wearAccent(target, element);
 
     carryPopupGround(box, element);
 
     // Against the control's real box with a clean 6 px gap and no arrow beak, so start/end edges align to 0 px.
-    placeAnchoredPopup(box, element, { placement: readPlacement(target), gap: AnchorGap });
+    placeAnchoredPopup(box, element, placementOptions);
     watchOrphan();
+}
+
+function renderCardTooltip(element: HTMLElement, target: Element, box: Element, title: string, imageSource: string | null, bodyMarkup: string): void {
+    element.replaceChildren();
+
+    if (imageSource !== null) {
+        const image = document.createElement("img");
+
+        image.className = TooltipImageClass;
+        image.setAttribute("src", imageSource);
+        image.setAttribute("alt", "");
+        image.setAttribute("decoding", "async");
+        image.addEventListener("error", () => {
+            image.hidden = true;
+            element.classList.remove(TooltipCardTopClass);
+
+            if (anchor === target && tooltip !== null)
+                placeAnchoredPopup(box, tooltip, resolvePlacementOptions(target, box, null, anchorCross));
+        }, { once: true });
+        element.append(image);
+    }
+
+    if (title.length > 0 || bodyMarkup.length > 0) {
+        const content = document.createElement("div");
+
+        content.className = TooltipContentClass;
+
+        if (title.length > 0) {
+            const heading = document.createElement("div");
+
+            heading.className = TooltipTitleClass;
+            heading.textContent = title;
+            content.append(heading);
+        }
+
+        if (bodyMarkup.length > 0) {
+            const body = document.createElement("div");
+
+            body.className = TooltipBodyClass;
+            applyInlineMarkup(body, bodyMarkup, { staticFolds: true });
+            content.append(body);
+        }
+
+        element.append(content);
+    }
 }
 
 // The page redrawing the anchor away (a touch's tap that re-rendered it) or putting it out of sight (a closed dialog, a fold) sends no
@@ -615,29 +719,95 @@ export function updateTooltip(element: Element): void {
     if (anchor !== element)
         return;
 
-    if ((element.getAttribute(TooltipAttribute) ?? "").trim().length === 0) {
+    if (!hasOwnTooltip(element)) {
         dismiss();
         return;
     }
 
-    show(element);
+    show(element, undefined, null, anchorCross);
 }
 
-function readPlacement(target: Element): AnchoredPopupPlacement {
+function resolvePlacementOptions(target: Element, box: Element, origin: Element | null, keptCross?: Element): AnchoredPopupOptions {
     // Words a provider speaks with take the side it names whenever they are the provider's (the anchor has no tooltip of its own):
-    // the anchor's placement attribute is its own tooltip's, written even at the default, so it is not asked first.
-    if ((target.getAttribute(TooltipAttribute) ?? "").trim().length === 0) {
+    // the anchor's placement attribute is its own tooltip's, so it is not asked first.
+    if (!hasOwnTooltip(target)) {
         for (const provider of providers) {
             const placement = provider.anchor(target) === target ? provider.placement?.(target) ?? null : null;
 
             if (placement !== null)
-                return placement;
+                return { placement, gap: AnchorGap };
         }
     }
 
     const token = target.getAttribute(PlacementAttribute);
 
-    return token !== null && isAnchoredPopupPlacement(token) ? token : DefaultPlacement;
+    if (token !== null && isAnchoredPopupPlacement(token))
+        return { placement: token, gap: AnchorGap };
+
+    const rowPlacement = resolveRowPlacement(box, origin, keptCross);
+
+    return rowPlacement !== null
+        ? { ...rowPlacement, gap: AnchorGap }
+        : { placement: DefaultPlacement, gap: AnchorGap };
+}
+
+/**
+ * Wide row surfaces default to `top-start` instead of floating at the horizontal midpoint of a full-width row: a table or data-grid row
+ * snaps its cross axis to the hovered or cursor-focused cell so moving down one column keeps `0 px` horizontal drift, a tree row aligns
+ * to its indented node face, and a key-value or vertical stack/accordion list row aligns to its leading edge.
+ */
+function resolveRowPlacement(
+    box: Element,
+    origin: Element | null,
+    keptCross?: Element
+): { readonly placement: AnchoredPopupPlacement; readonly crossAnchor?: Element } | null {
+    if (box.classList.contains(TableRowClass)) {
+        const crossAnchor = keptCross !== undefined && keptCross.isConnected && box.contains(keptCross)
+            ? keptCross
+            : findTableRowCell(box, origin);
+
+        return crossAnchor === undefined ? { placement: "top-start" } : { placement: "top-start", crossAnchor };
+    }
+
+    if (box.classList.contains(TreeRowClass)) {
+        const node = box.querySelector(`.${TreeNodeClass}`) ?? undefined;
+
+        return node === undefined ? { placement: "top-start" } : { placement: "top-start", crossAnchor: node };
+    }
+
+    if (box.classList.contains(TreeNodeClass) || box.classList.contains(KeyValueActionRowClass) || isVerticalItemsViewRow(box))
+        return { placement: "top-start" };
+
+    return null;
+}
+
+function findTableRowCell(row: Element, origin: Element | null): Element | undefined {
+    for (let current = origin; current !== null && current !== row; current = current.parentElement) {
+        if (current.parentElement === row && current.classList.contains(TableCellClass))
+            return current;
+    }
+
+    for (const child of row.children) {
+        if (child.hasAttribute(CellFocusAttribute) && child.classList.contains(TableCellClass))
+            return child;
+    }
+
+    return undefined;
+}
+
+function isVerticalItemsViewRow(box: Element): boolean {
+    const item = box.classList.contains(ItemsViewItemClass)
+        ? box
+        : box.parentElement?.classList.contains(ItemsViewItemClass) === true
+            ? box.parentElement
+            : null;
+    const view = item?.parentElement?.parentElement ?? null;
+
+    if (view === null || !view.classList.contains(ItemsViewClass))
+        return false;
+
+    return view.classList.contains(ItemsViewAccordionClass)
+        || (view.classList.contains(ItemsViewStackClass) && view.classList.contains(OrientationVerticalClass));
 }
 
 /** Takes the words away at once, a focus-pinned mark's too. */
@@ -658,6 +828,7 @@ function hide(immediate: boolean): void {
 
         undescribe();
         anchor = null;
+        anchorCross = undefined;
         held = null;
         orphanWatch?.disconnect();
 

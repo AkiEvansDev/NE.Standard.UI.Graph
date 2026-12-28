@@ -1,5 +1,5 @@
 // With its extension: the node test runner loads this module as is, and the bundler takes either spelling.
-import { StringsAttribute, TooltipAttribute, TooltipPlainAttribute, WordsAttribute, WordsTextTarget, writeAttribute } from "../addressing/dom-attributes.ts";
+import { StringsAttribute, TooltipAttribute, TooltipPlainAttribute, TooltipTitleAttribute, WordsAttribute, WordsTextTarget, writeAttribute } from "../addressing/dom-attributes.ts";
 import { logDebug, logWarn } from "../metadata/logger.ts";
 import { hasKeyPrefix, isAuthorText, isPhrase, resolveText, translateKey } from "./words.ts";
 import type { AuthorText, Phrase, WordLookup } from "./words.ts";
@@ -21,6 +21,8 @@ export type ClientStringKey =
     | "ui.picker.month.next"
     | "ui.picker.year.previous"
     | "ui.picker.year.next"
+    | "ui.picker.decade.previous"
+    | "ui.picker.decade.next"
     | "ui.picker.hours"
     | "ui.picker.minutes"
     | "ui.picker.seconds"
@@ -548,8 +550,12 @@ export class ClientWords implements WordLookup {
                     const attribute = target === WordsTextTarget ? null : target;
                     const words = this.wordsOfMark(mark, readsMarkup(element, attribute));
 
-                    if (words !== null)
+                    if (words !== null) {
                         writeWords(element, attribute, words);
+
+                        if (attribute === TooltipAttribute || attribute === TooltipTitleAttribute)
+                            notifyTooltipWordsRewritten(element);
+                    }
                 }
             }
         });
@@ -801,4 +807,17 @@ export function shownValue(value: unknown, isTranslatable: () => boolean): unkno
 
 function isVersionedWordsHref(href: string): boolean {
     return href.includes("?v=") || href.includes("&v=");
+}
+
+const tooltipWordsListeners = new Set<(element: Element) => void>();
+
+/** Subscribes to live language-switch rewrites of `data-ui-tooltip` or `data-ui-tooltip-title`. */
+export function onTooltipWordsRewritten(listener: (element: Element) => void): () => void {
+    tooltipWordsListeners.add(listener);
+    return () => tooltipWordsListeners.delete(listener);
+}
+
+function notifyTooltipWordsRewritten(element: Element): void {
+    for (const listener of tooltipWordsListeners)
+        listener(element);
 }

@@ -5,7 +5,7 @@ import { isInert } from "./interactive-state.ts";
 import { ownMenuEntries } from "./own-descendants.ts";
 import { OwnedPopups } from "./owned-popup.ts";
 import { focusOpenedList, isPointerLast } from "./popup-focus.ts";
-import { BottomBarAttribute, CollapsedAttribute, CollapsibleClass, CollapsibleContentClass, ComponentKeyAttribute, EventBoundaryAttribute, eventSuppressAttribute, FoldingAttribute, MarkedMenuEntrySelector, MenuControlEntrySelector, MenuFlyoutAttribute, MenuGroupAttribute, MenuGroupEntrySelector, MenuItemClass as ItemClass, MenuItemSelectedClass as SelectedModifier, MenuOpenAttribute, MenuPopupSelector, MenuRailClass, MenuRailTiersAttribute, MenuRootClass as RootClass, MenuSearchingAttribute, MenuSelectAttribute, MenuSubmenuClass, MenuUnfoldedAttribute, NestedMenuClass as NestedClass, pinnedAttribute, RailDrawerAttribute, RootAttribute, SideBottomClass, SideRightClass, SideTopClass, SurfaceClass } from "../addressing/dom-attributes.ts";
+import { BottomBarAttribute, CollapsedAttribute, CollapsibleClass, CollapsibleContentClass, ComponentKeyAttribute, EventBoundaryAttribute, eventSuppressAttribute, FoldingAttribute, MarkedMenuEntrySelector, MenuControlEntrySelector, MenuDividerClass, MenuFlyoutAttribute, MenuGroupAttribute, MenuGroupEntrySelector, MenuItemClass as ItemClass, MenuItemSelectedClass as SelectedModifier, MenuOpenAttribute, MenuPopupSelector, MenuRailClass, MenuRailTiersAttribute, MenuRootClass as RootClass, MenuSearchingAttribute, MenuSelectAttribute, MenuSubmenuClass, MenuUnfoldedAttribute, NestedMenuClass as NestedClass, pinnedAttribute, RailDrawerAttribute, RootAttribute, SideBottomClass, SideRightClass, SideTopClass, SurfaceClass } from "../addressing/dom-attributes.ts";
 import { fitMenuShape } from "../rendering/menu-shape.ts";
 import { afterTransitions, motion } from "../rendering/motion.ts";
 import { onTierChange } from "../rendering/responsive-tier.ts";
@@ -460,6 +460,9 @@ export function outermostMenuOf(menu: HTMLElement): HTMLElement {
 
 /** An on-page `.ui-surface` or `.ui-collapsible` panel wrapping a menu alone, so a flyout from inside it docks flush against the panel's border. */
 function menuSurfaceBox(menu: HTMLElement): HTMLElement | undefined {
+    if (menu.classList.contains(MenuDividerClass))
+        return menu;
+
     const parent = menu.parentElement;
 
     if (parent === null || parent.children.length !== 1)

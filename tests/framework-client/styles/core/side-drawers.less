@@ -120,6 +120,11 @@
         transition: transform @ui-motion-normal @ui-motion-exit, visibility 0s linear @ui-motion-normal;
     }
 
+    @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"]:where(:not([data-ui-bottom-bar])) .ui-menu--divider,
+    @{ui-drawers}@{ui-drawers-right} > [data-ui-region="right-side"] .ui-menu--divider {
+        border: 0;
+    }
+
     // A side whose root names its width (marked by the render) keeps it slid out, as its column gives it pinned, under the same cap: a drawer of the shell's
     // own width beside a pinned side of the author's jumped on every pin.
     @{ui-drawers}@{ui-drawers-left} > [data-ui-region="left-side"][data-ui-side-sized]:where(:not([data-ui-bottom-bar])),
@@ -169,6 +174,11 @@
             --ui-ground: var(--ui-color-surface);
             .ui-popup-ground-lifted(var(--ui-color-surface));
             border-left: 1px solid var(--ui-color-border);
+        }
+
+        @{ui-drawers}[data-ui-pinned-left-side] > [data-ui-region="left-side"]:where(:not([data-ui-bottom-bar])) .ui-menu--divider,
+        @{ui-drawers}[data-ui-pinned-right-side] > [data-ui-region="right-side"] .ui-menu--divider {
+            border: 0;
         }
     }
 

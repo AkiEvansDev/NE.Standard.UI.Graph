@@ -1,34 +1,49 @@
-// The month grid a date input opens in its popup and a calendar draws in place, one for both: what it draws, where a key moves it,
-// what a press on a day writes. The engine that owns both surfaces is `temporal-picker-engine.ts`.
+// The three-level scrollable calendar (`days`, `months`, `years`) shared by a date/date-time input's popup and an in-place
+// `CalendarComponent`. The engine that drives both surfaces is `temporal-picker-engine.ts`; the clock columns live in `temporal-time-dial.ts`.
 
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
-import { TemporalCellAttribute, TemporalCentredAttribute, TemporalDayAttribute, TemporalFirstDayAttribute, TemporalInputClass, TemporalInputDayClass, TemporalInputMonthClass, TemporalInputTimeCellClass, TemporalInputTimeColumnClass, TemporalNavAttribute, TemporalUnitAttribute } from "../addressing/dom-attributes.ts";
+import { TemporalBufferAttribute, TemporalCentredAttribute, TemporalDayAttribute, TemporalFirstDayAttribute, TemporalInputCalendarScrollClass, TemporalInputClass, TemporalInputDayClass, TemporalInputMonthClass, TemporalInputYearClass, TemporalNavAttribute } from "../addressing/dom-attributes.ts";
+import { clientStrings } from "../rendering/client-strings.ts";
 import { localDate, pad } from "../rendering/temporal-format.ts";
 import type { TemporalCulturePack } from "../rendering/temporal-format.ts";
-import { clientStrings } from "../rendering/client-strings.ts";
-import { isSheet } from "./anchored-popup.ts";
-import { focusAsLastInput, focusByPointer } from "./popup-focus.ts";
-import { applyRovingTabIndex, isRovingCandidate, isRovingKey, moveRovingFocus, resolveRovingTarget } from "./roving-focus.ts";
-import { resolveRowTarget } from "./row-cursor.ts";
-import { clampToRange, defaultMoment, hourLabel, isDayOffered, isMomentNowOffered, isRange, isTimeCellDisabled, isTwelveHour, parseCanonical, readCulturePack, readDayOffer, readFormat, readMode, readPeriodDistance, readStep, readValue, readValueOf, stepFor, toCanonical, unitValue, writeValueOf } from "./temporal-dom.ts";
-import { chooseDay as choosePeriodDay, isChosenPeriodSpanning, isHeldApart, isWithinChosenPeriod, isWithinPeriod, startOfDay, withTime } from "./temporal-range.ts";
-import type { DayOffer, TimeStep, TimeUnit } from "./temporal-dom.ts";
-import type { Period, PeriodChoice, PeriodDistance, PeriodEnd } from "./temporal-range.ts";
+import { focusAsLastInput } from "./popup-focus.ts";
+import { applyRovingTabIndex } from "./roving-focus.ts";
+import { clampToRange, defaultMoment, isDayOffered, isRange, parseCanonical, readDayOffer, readPeriodDistance, readValue, readValueOf, toCanonical, writeValueOf } from "./temporal-dom.ts";
+import type { DayOffer } from "./temporal-dom.ts";
+import { chooseDay as choosePeriodDay, isChosenPeriodSpanning, isWithinChosenPeriod, isWithinPeriod, startOfDay, withTime } from "./temporal-range.ts";
+import type { Period, PeriodChoice, PeriodEnd } from "./temporal-range.ts";
 
-// The month pane's columns, as its stylesheet lays the twelve out: four rows of three.
-const MonthColumns = 3;
+const DayColumns = 7;
+const VisibleDayRows = 6;
+const VisibleDayCount = DayColumns * VisibleDayRows;
+const BufferDayRows = 6;
+
+// Both the month and decade grids lay out four columns across four visible rows, filling the exact height of the day pane.
+const GridColumns = 4;
+const VisibleGridRows = 4;
+const VisibleGridCount = GridColumns * VisibleGridRows;
+const BufferGridRows = 3;
+
+const MinCalendarYear = 1;
+const MaxCalendarYear = 9999;
 
 /** How far an arrow walks past the days the grid disables before it gives up and stays: a year of steps. */
 const OfferSearchSteps = 366;
 
-type CalendarPane = "days" | "months";
+export type CalendarPane = "days" | "months" | "years";
 
 export type CalendarState = {
-    /** The month the grid is showing, which is not the selection: paging must not pick a day. */
+    /** The active month whose name, year or decade the header reads, apart from the value so paging chooses nothing. */
     view: Date;
+    /** Top visible row's start in each pane's continuous tape: a week's first day, a 4-month tertile (`Jan`/`May`/`Sep`), a 4-year row (`y ≡ 2 mod 4`). */
+    topWeek: Date;
+    topMonth: Date;
+    topYear: number;
     pane: CalendarPane;
 
     focusedDay: Date | null;
+    focusedMonth: Date | null;
+    focusedYear: number | null;
 
     /** Which end of a period the clock edits; a single value is always its start. */
     activeEnd: PeriodEnd;
@@ -36,45 +51,92 @@ export type CalendarState = {
     hoverDay: Date | null;
     /** Whether the next press on the calendar sets the period's end rather than starting from its start. */
     choosingEnd: boolean;
+    /** Remembers the end's time of day across a two-click range re-pick after the first click clears `EndValue`. */
+    endTime: Date | null;
 };
 
 /** A grid's browsing state as it starts: on the month of its value, or of today held inside its bounds. */
 export function createCalendarState(root: HTMLElement): CalendarState {
     const value = readValue(root);
+    const month = startOfMonth(value ?? clampToRange(root, new Date()));
 
-    // Held inside Min/Max, or a grid with no value could open on a month with every day disabled.
-    return { view: startOfMonth(value ?? clampToRange(root, new Date())), pane: "days", focusedDay: value, activeEnd: "start", hoverDay: null, choosingEnd: false };
+    return {
+        view: month,
+        topWeek: startOfGrid(month, readFirstDay(root)),
+        topMonth: localDate(month.getFullYear(), 0, 1),
+        topYear: yearRowStart(decadeStartOf(month.getFullYear())),
+        pane: "days",
+        focusedDay: value,
+        focusedMonth: month,
+        focusedYear: month.getFullYear(),
+        activeEnd: "start",
+        hoverDay: null,
+        choosingEnd: false,
+        endTime: isRange(root) ? readValueOf(root, true) : null
+    };
 }
 
-/** The header and the pane the grid shows: its days, or the year's months to jump between. */
+/** Aligns every pane's visible top row and roving anchors onto `month`'s opening page. */
+export function anchorCalendarToMonth(root: HTMLElement, state: CalendarState, month: Date): void {
+    const start = startOfMonth(month);
+
+    state.view = start;
+    state.topWeek = startOfGrid(start, readFirstDay(root));
+    state.topMonth = localDate(start.getFullYear(), 0, 1);
+    state.topYear = yearRowStart(decadeStartOf(start.getFullYear()));
+    state.focusedMonth = start;
+    state.focusedYear = start.getFullYear();
+}
+
+/** The Win11-style header (title flush-left, vertical previous/next buttons flush-right) and the active scrollable pane. */
 export function renderCalendar(root: HTMLElement, state: CalendarState, culture: TemporalCulturePack, value: Date | null): HTMLElement {
     const calendar = element("div", `${TemporalInputClass}__calendar`);
     const header = element("div", `${TemporalInputClass}__calendar-header`);
-
-    // Read once for the whole calendar: the bounds decide which pages can be turned to, and every cell.
     const offer = readCalendarOffer(root, state);
-    // Named by the page they turn: a month in the days, a year in the months.
-    const days = state.pane === "days";
-    const previous = navButton("previous", "‹", days ? clientStrings.text("ui.picker.month.previous") : clientStrings.text("ui.picker.year.previous"));
 
-    setCalendarDisabled(previous, turnedView(offer, state, -1) === null);
-    header.append(previous);
-
-    const label = navButton("pane", days ? `${culture.monthNames[state.view.getMonth()]} ${state.view.getFullYear()}` : String(state.view.getFullYear()));
+    const label = navButton("pane", headerTitle(state, culture));
     label.classList.add(`${TemporalInputClass}__calendar-label`);
-    header.append(label);
+    setCalendarDisabled(label, state.pane === "years");
 
-    const next = navButton("next", "›", days ? clientStrings.text("ui.picker.month.next") : clientStrings.text("ui.picker.year.next"));
+    const previous = navButton("previous", "", headerArrowLabel(state.pane, false));
+    setCalendarDisabled(previous, turnedView(offer, state, -1) === null);
 
+    const next = navButton("next", "", headerArrowLabel(state.pane, true));
     setCalendarDisabled(next, turnedView(offer, state, 1) === null);
-    header.append(next);
+
+    header.append(label, previous, next);
     calendar.append(header);
 
-    calendar.append(state.pane === "days"
-        ? renderDayGrid(root, state, culture, value, offer)
-        : renderMonthGrid(state, culture, offer));
+    if (state.pane === "days")
+        calendar.append(renderDayPane(root, state, culture, value, offer));
+    else if (state.pane === "months")
+        calendar.append(renderMonthPane(state, culture, offer));
+    else
+        calendar.append(renderYearPane(state, offer));
 
     return calendar;
+}
+
+function headerTitle(state: CalendarState, culture: TemporalCulturePack): string {
+    if (state.pane === "days")
+        return `${culture.monthNames[state.view.getMonth()]} ${state.view.getFullYear()}`;
+
+    if (state.pane === "months")
+        return String(state.view.getFullYear());
+
+    const decade = decadeStartOf(state.view.getFullYear());
+
+    return `${decade}–${Math.min(MaxCalendarYear, decade + 9)}`;
+}
+
+function headerArrowLabel(pane: CalendarPane, next: boolean): string {
+    if (pane === "days")
+        return clientStrings.text(next ? "ui.picker.month.next" : "ui.picker.month.previous");
+
+    if (pane === "months")
+        return clientStrings.text(next ? "ui.picker.year.next" : "ui.picker.year.previous");
+
+    return clientStrings.text(next ? "ui.picker.decade.next" : "ui.picker.decade.previous");
 }
 
 /**
@@ -88,19 +150,55 @@ export function readCalendarOffer(root: HTMLElement, state: CalendarState): DayO
 }
 
 /**
- * The view a page turn lands on — the month beside, or the year beside in the month pane — held inside Min/Max; null where the whole of
- * it lies outside them, so no page past the bounds is reached.
+ * The view a header arrow lands on — the adjacent month, year, or decade — held inside Min/Max; null where the whole target period
+ * lies outside them, so no page past the bounds is reached.
  */
 function turnedView(offer: DayOffer, state: CalendarState, direction: number): Date | null {
-    const years = state.pane === "months";
-    const target = addMonths(state.view, direction * (years ? 12 : 1));
+    if (state.pane === "years") {
+        const decade = decadeStartOf(state.view.getFullYear()) + (direction * 10);
 
-    return isWithinBounds(offer, periodKey(target, years ? 4 : 7)) ? clampMonth(offer, target) : null;
+        if (!isDecadeWithinBounds(offer, decade))
+            return null;
+
+        const targetYear = Math.min(MaxCalendarYear, Math.max(MinCalendarYear, decade + (state.view.getFullYear() % 10)));
+
+        return clampMonth(offer, localDate(targetYear, state.view.getMonth(), 1));
+    }
+
+    const months = state.pane === "months";
+    const targetYear = state.view.getFullYear() + (direction * (months ? 1 : 0));
+
+    if (months && (targetYear < MinCalendarYear || targetYear > MaxCalendarYear))
+        return null;
+
+    const target = addMonths(state.view, direction * (months ? 12 : 1));
+
+    if (target.getFullYear() < MinCalendarYear || target.getFullYear() > MaxCalendarYear)
+        return null;
+
+    return isWithinBounds(offer, periodKey(target, months ? 4 : 7)) ? clampMonth(offer, target) : null;
+}
+
+function isDecadeWithinBounds(offer: DayOffer, decadeStart: number): boolean {
+    const end = Math.min(MaxCalendarYear, decadeStart + 9);
+    const start = Math.max(MinCalendarYear, decadeStart);
+
+    if (start > MaxCalendarYear || end < MinCalendarYear || start > end)
+        return false;
+
+    const minYear = offer.min === null ? null : Number(offer.min.slice(0, 4));
+    const maxYear = offer.max === null ? null : Number(offer.max.slice(0, 4));
+
+    return (minYear === null || end >= minYear) && (maxYear === null || start <= maxYear);
 }
 
 /** A month (`yyyy-MM`) or a year (`yyyy`) as text, which orders as they do and as the bounds' days do. */
 function periodKey(value: Date, length: number): string {
     return toCanonical(value, "date").slice(0, length);
+}
+
+function yearKey(year: number): string {
+    return String(year).padStart(4, "0");
 }
 
 /** Whether any day of a month or a year, by its key, lies inside Min/Max. */
@@ -111,43 +209,59 @@ function isWithinBounds(offer: DayOffer, key: string): boolean {
 
 /** A month held inside Min/Max: before the first bound's month it is that month, past the last it is the last's. */
 function clampMonth(offer: DayOffer, month: Date): Date {
-    const key = periodKey(month, 7);
+    const clampedYear = Math.min(MaxCalendarYear, Math.max(MinCalendarYear, month.getFullYear()));
+    const safeMonth = clampedYear === month.getFullYear() ? month : localDate(clampedYear, month.getMonth(), 1);
+    const key = periodKey(safeMonth, 7);
     const bound = offer.min !== null && key < offer.min.slice(0, 7) ? offer.min : offer.max !== null && key > offer.max.slice(0, 7) ? offer.max : null;
     const day = bound === null ? null : parseCanonical(bound, "date");
 
-    return day === null ? month : startOfMonth(day);
+    return day === null ? safeMonth : startOfMonth(day);
 }
 
-function renderDayGrid(root: HTMLElement, state: CalendarState, culture: TemporalCulturePack, value: Date | null, offer: DayOffer): HTMLElement {
+function renderDayPane(root: HTMLElement, state: CalendarState, culture: TemporalCulturePack, value: Date | null, offer: DayOffer): HTMLElement {
     const firstDay = readFirstDay(root);
     const weekdays = element("div", `${TemporalInputClass}__weekdays`);
 
-    for (let offset = 0; offset < 7; offset++) {
+    for (let offset = 0; offset < DayColumns; offset++) {
         const weekday = element("span", `${TemporalInputClass}__weekday`);
-        weekday.textContent = culture.abbreviatedDayNames[(firstDay + offset) % 7];
+        weekday.textContent = culture.abbreviatedDayNames[(firstDay + offset) % DayColumns];
         weekdays.append(weekday);
     }
+
+    const bounds = dayWeekBounds(offer, firstDay);
+    const topWeek = clampDate(state.topWeek, bounds.min, bounds.max);
+    state.topWeek = topWeek;
+
+    const firstWeek = clampDate(addDays(topWeek, -BufferDayRows * DayColumns), bounds.min, bounds.max);
+    const lastTopWeek = clampDate(addDays(topWeek, BufferDayRows * DayColumns), bounds.min, bounds.max);
+    const totalWeeks = Math.round((startOfDay(lastTopWeek).getTime() - startOfDay(firstWeek).getTime()) / 86_400_000 / DayColumns) + VisibleDayRows;
+    const visibleOffset = Math.round((startOfDay(topWeek).getTime() - startOfDay(firstWeek).getTime()) / 86_400_000);
 
     const grid = element("div", `${TemporalInputClass}__days`);
     const today = startOfDay(new Date());
     const range = isRange(root);
-    // A period marks both ends and tints the days between them; a single value marks its one day.
     const periodStart = range ? readValueOf(root, false) : value;
     const periodEnd = range ? readValueOf(root, true) : null;
-    const spans = range && isChosenPeriodSpanning({ start: periodStart, end: periodEnd }, state.choosingEnd);
-    const start = startOfGrid(state.view, firstDay);
+    const spans = range && isChosenPeriodSpanning({ start: periodStart, end: periodEnd });
+    const totalCells = totalWeeks * DayColumns;
 
-    for (let index = 0; index < 42; index++) {
-        const day = addDays(start, index);
+    for (let index = 0; index < totalCells; index++) {
+        const day = addDays(firstWeek, index);
         const canonical = toCanonical(day, "date");
         const cell = element("button", TemporalInputDayClass);
+        const buffered = index < visibleOffset || index >= visibleOffset + VisibleDayCount;
 
         cell.type = "button";
         cell.tabIndex = -1;
         cell.textContent = String(day.getDate());
         cell.setAttribute(TemporalDayAttribute, canonical);
 
-        if (day.getMonth() !== state.view.getMonth())
+        if (buffered) {
+            cell.setAttribute(TemporalBufferAttribute, "");
+            cell.setAttribute("aria-hidden", "true");
+        }
+
+        if (day.getMonth() !== state.view.getMonth() || day.getFullYear() !== state.view.getFullYear())
             cell.classList.add(`${TemporalInputDayClass}--outside`);
 
         if (isSameDay(day, today)) {
@@ -168,7 +282,6 @@ function renderDayGrid(root: HTMLElement, state: CalendarState, culture: Tempora
         if (isStart || isEnd)
             cell.classList.add(`${TemporalInputDayClass}--selected`);
 
-        // An end the band runs from, under its own ground (ui-temporal-input.less).
         if (spans && isStart)
             cell.classList.add(`${TemporalInputDayClass}--period-start`);
 
@@ -178,117 +291,367 @@ function renderDayGrid(root: HTMLElement, state: CalendarState, culture: Tempora
         if (range && (isStart || isEnd))
             cell.setAttribute("aria-description", clientStrings.text(isStart ? "ui.picker.start" : "ui.picker.end"));
 
-        if (isWithinChosenPeriod(day, { start: periodStart, end: periodEnd }, state.choosingEnd))
+        if (isWithinChosenPeriod(day, { start: periodStart, end: periodEnd }))
             cell.classList.add(`${TemporalInputDayClass}--within`);
 
-        if (!isDayOffered(offer, canonical))
+        if (!isDayOffered(offer, canonical) || day.getFullYear() < MinCalendarYear || day.getFullYear() > MaxCalendarYear)
             setCalendarDisabled(cell, true);
 
         grid.append(cell);
     }
 
+    const scroll = element("div", TemporalInputCalendarScrollClass);
+    scroll.append(grid);
+
     const pane = element("div", `${TemporalInputClass}__calendar-pane`);
-    pane.append(weekdays, grid);
+    pane.append(weekdays, scroll);
 
     return pane;
 }
 
-function renderMonthGrid(state: CalendarState, culture: TemporalCulturePack, offer: DayOffer): HTMLElement {
+function renderMonthPane(state: CalendarState, culture: TemporalCulturePack, offer: DayOffer): HTMLElement {
+    const bounds = monthRowBounds(offer);
+    const topMonth = clampDate(monthRowStart(state.topMonth), bounds.min, bounds.max);
+    state.topMonth = topMonth;
+
+    const firstMonth = clampDate(addMonths(topMonth, -BufferGridRows * GridColumns), bounds.min, bounds.max);
+    const lastTopMonth = clampDate(addMonths(topMonth, BufferGridRows * GridColumns), bounds.min, bounds.max);
+    const totalMonths = monthDiff(firstMonth, lastTopMonth) + VisibleGridCount;
+    const visibleOffset = monthDiff(firstMonth, topMonth);
+    const activeYear = state.view.getFullYear();
+    const activeMonth = state.view.getMonth();
+
     const grid = element("div", `${TemporalInputClass}__months`);
 
-    for (let month = 0; month < 12; month++) {
+    for (let index = 0; index < totalMonths; index++) {
+        const current = addMonths(firstMonth, index);
+        const year = current.getFullYear();
+        const month = current.getMonth();
+        const key = `${yearKey(year)}-${pad(month + 1)}`;
         const cell = element("button", TemporalInputMonthClass);
+        const buffered = index < visibleOffset || index >= visibleOffset + VisibleGridCount;
 
         cell.type = "button";
+        cell.tabIndex = -1;
         cell.textContent = culture.abbreviatedMonthNames[month];
-        cell.setAttribute(TemporalNavAttribute, `month:${month}`);
+        cell.setAttribute(TemporalNavAttribute, `month:${key}`);
 
-        // The month the grid shows, which is browsing, not the value: current, not pressed.
-        if (month === state.view.getMonth()) {
+        if (buffered) {
+            cell.setAttribute(TemporalBufferAttribute, "");
+            cell.setAttribute("aria-hidden", "true");
+        }
+
+        if (year !== activeYear)
+            cell.classList.add(`${TemporalInputMonthClass}--outside`);
+
+        if (year === activeYear && month === activeMonth) {
             cell.classList.add(`${TemporalInputMonthClass}--selected`);
             cell.setAttribute("aria-current", "true");
         }
 
-        if (!isWithinBounds(offer, periodKey(localDate(state.view.getFullYear(), month, 1), 7)))
+        if (year < MinCalendarYear || year > MaxCalendarYear || !isWithinBounds(offer, key))
             setCalendarDisabled(cell, true);
 
         grid.append(cell);
     }
 
-    // One stop of the Tab order, on the month shown, else the first on offer; the arrows walk the rest.
-    const cells = [...grid.children] as HTMLButtonElement[];
+    const scroll = element("div", TemporalInputCalendarScrollClass);
+    scroll.append(grid);
 
-    applyRovingTabIndex(cells, cells.find(cell => cell.getAttribute("aria-current") === "true" && !isCalendarDisabled(cell)) ?? cells.find(cell => !isCalendarDisabled(cell)) ?? null);
+    const pane = element("div", `${TemporalInputClass}__calendar-pane`);
+    pane.append(scroll);
 
-    return grid;
+    return pane;
+}
+
+function renderYearPane(state: CalendarState, offer: DayOffer): HTMLElement {
+    const bounds = yearRowBounds(offer);
+    const topYear = Math.min(bounds.max, Math.max(bounds.min, yearRowStart(state.topYear)));
+    state.topYear = topYear;
+
+    const firstYear = Math.min(bounds.max, Math.max(bounds.min, topYear - (BufferGridRows * GridColumns)));
+    const lastTopYear = Math.min(bounds.max, Math.max(bounds.min, topYear + (BufferGridRows * GridColumns)));
+    const totalYears = (lastTopYear - firstYear) + VisibleGridCount;
+    const visibleOffset = topYear - firstYear;
+    const activeYear = state.view.getFullYear();
+    const decadeStart = decadeStartOf(activeYear);
+    const decadeEnd = decadeStart + 9;
+
+    const grid = element("div", `${TemporalInputClass}__years`);
+
+    for (let index = 0; index < totalYears; index++) {
+        const year = firstYear + index;
+        const cell = element("button", TemporalInputYearClass);
+        const buffered = index < visibleOffset || index >= visibleOffset + VisibleGridCount;
+        const validYear = year >= MinCalendarYear && year <= MaxCalendarYear;
+
+        cell.type = "button";
+        cell.tabIndex = -1;
+        cell.textContent = validYear ? String(year) : "";
+        cell.setAttribute(TemporalNavAttribute, `year:${year}`);
+
+        if (buffered) {
+            cell.setAttribute(TemporalBufferAttribute, "");
+            cell.setAttribute("aria-hidden", "true");
+        }
+
+        if (year < decadeStart || year > decadeEnd)
+            cell.classList.add(`${TemporalInputYearClass}--outside`);
+
+        if (year === activeYear) {
+            cell.classList.add(`${TemporalInputYearClass}--selected`);
+            cell.setAttribute("aria-current", "true");
+        }
+
+        if (!validYear || !isWithinBounds(offer, yearKey(year)))
+            setCalendarDisabled(cell, true);
+
+        grid.append(cell);
+    }
+
+    const scroll = element("div", TemporalInputCalendarScrollClass);
+    scroll.append(grid);
+
+    const pane = element("div", `${TemporalInputClass}__calendar-pane`);
+    pane.append(scroll);
+
+    return pane;
+}
+
+/** Parks the active calendar scroll container on the first non-buffer row so both buffer halves sit off-screen without scroll jitter. */
+export function parkCalendarScroll(surface: ParentNode): void {
+    const scroll = surface.querySelector<HTMLElement>(`.${TemporalInputCalendarScrollClass}`);
+
+    if (scroll === null || !(scroll.clientHeight > 0))
+        return;
+
+    const cells = [...(scroll.firstElementChild?.children ?? [])] as HTMLElement[];
+    const firstCell = cells[0] ?? null;
+    const firstVisible = cells.find(cell => !cell.hasAttribute(TemporalBufferAttribute)) ?? null;
+
+    if (firstCell === null || firstVisible === null)
+        return;
+
+    scroll.scrollTop = Math.max(0, firstVisible.getBoundingClientRect().top - firstCell.getBoundingClientRect().top);
+    scroll.setAttribute(TemporalCentredAttribute, String(scroll.scrollTop));
+}
+
+/** Reads how many rows a native touch/trackpad scroll moved past the parked anchor; 0 when already parked. */
+export function readScrolledCalendarRows(scroll: HTMLElement, pane: CalendarPane): number {
+    if (!(scroll.clientHeight > 0))
+        return 0;
+
+    const parked = Number(scroll.getAttribute(TemporalCentredAttribute));
+
+    if (Number.isFinite(parked) && Math.abs(scroll.scrollTop - parked) <= 1)
+        return 0;
+
+    const columns = pane === "days" ? DayColumns : GridColumns;
+    const cells = scroll.firstElementChild?.children;
+
+    if (cells === undefined || cells.length <= columns)
+        return 0;
+
+    const first = cells[0] as HTMLElement;
+    const nextRow = cells[columns] as HTMLElement;
+    const pitch = nextRow.getBoundingClientRect().top - first.getBoundingClientRect().top;
+
+    if (!(pitch > 0))
+        return 0;
+
+    const origin = Number.isFinite(parked) ? parked : 0;
+
+    return Math.round((scroll.scrollTop - origin) / pitch);
+}
+
+/** Steps the active pane's visible window by `rows` rows (`±1` per wheel notch), updating the header's month/year/decade; false at a bound. */
+export function stepCalendarRows(root: HTMLElement, state: CalendarState, rows: number): boolean {
+    if (rows === 0)
+        return false;
+
+    const offer = readDayOffer(root);
+
+    if (state.pane === "days") {
+        const firstDay = readFirstDay(root);
+        const bounds = dayWeekBounds(offer, firstDay);
+        const nextTop = clampDate(addDays(state.topWeek, rows * DayColumns), bounds.min, bounds.max);
+
+        if (isSameDay(nextTop, state.topWeek))
+            return false;
+
+        state.topWeek = nextTop;
+        state.view = clampMonth(offer, dominantMonthInWindow(nextTop));
+
+        if (state.focusedDay !== null)
+            state.focusedDay = keepDayInWindow(readCalendarOffer(root, state), state.focusedDay, nextTop);
+
+        return true;
+    }
+
+    if (state.pane === "months") {
+        const bounds = monthRowBounds(offer);
+        const nextTop = clampDate(addMonths(monthRowStart(state.topMonth), rows * GridColumns), bounds.min, bounds.max);
+
+        if (monthDiff(state.topMonth, nextTop) === 0)
+            return false;
+
+        state.topMonth = nextTop;
+
+        const year = dominantYearInMonths(nextTop);
+        state.view = clampMonth(offer, localDate(year, state.view.getMonth(), 1));
+        state.focusedMonth = keepMonthInWindow(offer, state.focusedMonth ?? state.view, nextTop);
+
+        return true;
+    }
+
+    const bounds = yearRowBounds(offer);
+    const nextTop = Math.min(bounds.max, Math.max(bounds.min, yearRowStart(state.topYear) + (rows * GridColumns)));
+
+    if (nextTop === state.topYear)
+        return false;
+
+    state.topYear = nextTop;
+
+    const decade = dominantDecadeInYears(nextTop);
+    const targetYear = Math.min(MaxCalendarYear, Math.max(MinCalendarYear, decade + (state.view.getFullYear() % 10)));
+    state.view = clampMonth(offer, localDate(targetYear, state.view.getMonth(), 1));
+    state.focusedYear = keepYearInWindow(offer, state.focusedYear ?? state.view.getFullYear(), nextTop);
+
+    return true;
+}
+
+function dominantMonthInWindow(topWeek: Date): Date {
+    const counts = new Map<string, { readonly month: Date; count: number }>();
+
+    for (let offset = 0; offset < VisibleDayCount; offset++) {
+        const day = addDays(topWeek, offset);
+        const key = `${day.getFullYear()}-${day.getMonth()}`;
+        const entry = counts.get(key);
+
+        if (entry === undefined)
+            counts.set(key, { month: localDate(day.getFullYear(), day.getMonth(), 1), count: 1 });
+        else
+            entry.count++;
+    }
+
+    // Row 2's middle day breaks an exact 21/21 February split deterministically.
+    let best = startOfMonth(addDays(topWeek, 17));
+    let bestCount = -1;
+
+    for (const entry of counts.values()) {
+        if (entry.count > bestCount) {
+            best = entry.month;
+            bestCount = entry.count;
+        }
+    }
+
+    return best;
+}
+
+function dominantYearInMonths(topMonth: Date): number {
+    // Jan row -> 12 in Y, 4 in Y+1 (Y); May row -> 8 in Y, 8 in Y+1 (row 1 is Sep Y -> Y); Sep row -> 4 in Y, 12 in Y+1 (Y+1).
+    return addMonths(topMonth, 7).getFullYear();
+}
+
+function dominantDecadeInYears(topYear: number): number {
+    const counts = new Map<number, number>();
+
+    for (let offset = 0; offset < VisibleGridCount; offset++) {
+        const decade = decadeStartOf(topYear + offset);
+        counts.set(decade, (counts.get(decade) ?? 0) + 1);
+    }
+
+    let best = decadeStartOf(topYear + 7);
+    let bestCount = -1;
+
+    for (const [decade, count] of counts) {
+        if (count > bestCount) {
+            best = decade;
+            bestCount = count;
+        }
+    }
+
+    return best;
+}
+
+function keepDayInWindow(offer: DayOffer, day: Date, topWeek: Date): Date {
+    const end = addDays(topWeek, VisibleDayCount - 1);
+    let next = day;
+
+    while (startOfDay(next).getTime() < startOfDay(topWeek).getTime())
+        next = addDays(next, DayColumns);
+
+    while (startOfDay(next).getTime() > startOfDay(end).getTime())
+        next = addDays(next, -DayColumns);
+
+    return clampDay(offer, next);
+}
+
+function keepMonthInWindow(offer: DayOffer, month: Date, topMonth: Date): Date {
+    let next = startOfMonth(month);
+    const end = addMonths(topMonth, VisibleGridCount - 1);
+
+    while (monthDiff(topMonth, next) < 0)
+        next = addMonths(next, GridColumns);
+
+    while (monthDiff(end, next) > 0)
+        next = addMonths(next, -GridColumns);
+
+    return clampMonth(offer, next);
+}
+
+function keepYearInWindow(offer: DayOffer, year: number, topYear: number): number {
+    let next = year;
+
+    while (next < topYear)
+        next += GridColumns;
+
+    while (next > topYear + VisibleGridCount - 1)
+        next -= GridColumns;
+
+    return clampYear(offer, next);
 }
 
 /**
- * The month a key moves the month pane's keyboard to, in its grid of four rows of three: Left and Right along the months, Up and Down
- * a row, Home and End to its row's ends, past a month out of bounds to the next on offer; null past the first or the last, where it
- * stops rather than wraps, as the days do.
- */
-function moveMonthByKey(cell: HTMLElement, key: string): HTMLElement | null {
-    const cells = [...cell.parentElement?.querySelectorAll<HTMLButtonElement>(`.${TemporalInputMonthClass}`) ?? []];
-    const index = cells.indexOf(cell as HTMLButtonElement);
-    const move = index === -1 ? null : monthMove(key, index % MonthColumns);
-
-    if (move === null)
-        return null;
-
-    for (let target = index + move.offset; target >= 0 && target < cells.length; target += move.step) {
-        if (!isCalendarDisabled(cells[target]))
-            return cells[target];
-    }
-
-    return null;
-}
-
-/** Where a key lands from a month in the given column, and which way it walks on past one out of bounds. */
-function monthMove(key: string, column: number): { readonly offset: number; readonly step: number } | null {
-    switch (key) {
-        case "ArrowLeft": return { offset: -1, step: -1 };
-        case "ArrowRight": return { offset: 1, step: 1 };
-        case "ArrowUp": return { offset: -MonthColumns, step: -MonthColumns };
-        case "ArrowDown": return { offset: MonthColumns, step: MonthColumns };
-        case "Home": return { offset: -column, step: 1 };
-        case "End": return { offset: MonthColumns - 1 - column, step: -1 };
-        default: return null;
-    }
-}
-
-/** "Start" and "End": which end of a time period the phone sheet's one wheel edits. */
-export function renderPeriodEnds(state: CalendarState): HTMLElement {
-    const endActive = state.activeEnd === "end";
-    const ends = element("div", `${TemporalInputClass}__period-ends`);
-    const startButton = navButton("end:start", clientStrings.text("ui.picker.start"));
-    const endButton = navButton("end:end", clientStrings.text("ui.picker.end"));
-
-    startButton.setAttribute("aria-pressed", endActive ? "false" : "true");
-    endButton.setAttribute("aria-pressed", endActive ? "true" : "false");
-    startButton.classList.toggle(`${TemporalInputClass}__nav--selected`, !endActive);
-    endButton.classList.toggle(`${TemporalInputClass}__nav--selected`, endActive);
-    ends.append(startButton, endButton);
-
-    return ends;
-}
-
-/**
- * Pages the grid or turns its pane, which chooses nothing: browsing state is apart from the value. A page wholly past Min/Max is not
- * turned to, as its button is drawn disabled. False for an action that is not the grid's own.
+ * Pages the grid or switches its pane, which chooses nothing: browsing state stays apart from the value. False for an action that belongs
+ * to the popup's footer.
  */
 export function navigateCalendar(root: HTMLElement, state: CalendarState, action: string): boolean {
     const offer = readDayOffer(root);
 
-    // The month pane sends its selection as a parameterized action rather than one action per month.
-    if (action.startsWith("month:")) {
-        const month = localDate(state.view.getFullYear(), Number(action.slice("month:".length)), 1);
+    if (action.startsWith("year:")) {
+        const year = Number(action.slice("year:".length));
 
-        if (isWithinBounds(offer, periodKey(month, 7))) {
-            state.view = month;
+        if (Number.isInteger(year) && year >= MinCalendarYear && year <= MaxCalendarYear && isWithinBounds(offer, yearKey(year))) {
+            const preferredMonth = (state.focusedMonth ?? state.view).getMonth();
+            const target = clampMonth(offer, localDate(year, preferredMonth, 1));
+
+            state.view = target;
+            state.topMonth = localDate(year, 0, 1);
+            state.focusedMonth = target;
+            state.focusedYear = year;
+            state.pane = "months";
+        }
+
+        return true;
+    }
+
+    if (action.startsWith("month:")) {
+        const raw = action.slice("month:".length);
+        const month = raw.includes("-")
+            ? parseCanonical(`${raw}-01`, "date")
+            : localDate(state.view.getFullYear(), Number(raw), 1);
+
+        if (month !== null && isWithinBounds(offer, periodKey(month, 7))) {
+            const start = startOfMonth(month);
+
+            state.view = start;
+            state.topWeek = startOfGrid(start, readFirstDay(root));
+            state.focusedMonth = start;
+            state.focusedYear = start.getFullYear();
             state.pane = "days";
             // The days open on the day the keyboard was on, in the month chosen: not the first day on offer.
-            state.focusedDay = clampDay(offer, sameDayIn(month, state.focusedDay ?? readValue(root) ?? clampToRange(root, new Date())));
+            state.focusedDay = clampDay(readCalendarOffer(root, state), sameDayIn(start, state.focusedDay ?? readValue(root) ?? clampToRange(root, new Date())));
         }
 
         return true;
@@ -296,25 +659,82 @@ export function navigateCalendar(root: HTMLElement, state: CalendarState, action
 
     switch (action) {
         case "previous":
-            state.view = turnedView(offer, state, -1) ?? state.view;
+        case "next": {
+            const target = turnedView(offer, state, action === "next" ? 1 : -1);
+
+            if (target !== null) {
+                state.view = target;
+
+                if (state.pane === "days") {
+                    state.topWeek = startOfGrid(target, readFirstDay(root));
+                } else if (state.pane === "months") {
+                    state.topMonth = localDate(target.getFullYear(), 0, 1);
+                    state.focusedMonth = target;
+                } else {
+                    state.topYear = yearRowStart(decadeStartOf(target.getFullYear()));
+                    state.focusedYear = target.getFullYear();
+                }
+            }
+
             return true;
-        case "next":
-            state.view = turnedView(offer, state, 1) ?? state.view;
-            return true;
+        }
         case "pane":
-            state.pane = state.pane === "days" ? "months" : "days";
-            return true;
-        case "end:start":
+            if (state.pane === "days") {
+                state.pane = "months";
+                state.topMonth = localDate(state.view.getFullYear(), 0, 1);
+                state.focusedMonth = startOfMonth(state.view);
+                return true;
+            }
+
+            if (state.pane === "months") {
+                state.pane = "years";
+                state.topYear = yearRowStart(decadeStartOf(state.view.getFullYear()));
+                state.focusedYear = state.view.getFullYear();
+                return true;
+            }
+
+            return false;
+        case "end:start": {
             state.activeEnd = "start";
             state.choosingEnd = false;
+
+            const start = readValueOf(root, false);
+
+            if (start !== null) {
+                state.focusedDay = start;
+
+                if (!isDayInVisibleWindow(start, state.topWeek))
+                    anchorCalendarToMonth(root, state, start);
+            }
+
             return true;
-        case "end:end":
+        }
+        case "end:end": {
+            const start = readValueOf(root, false);
+            const end = readValueOf(root, true);
+            const target = end ?? start;
+
             state.activeEnd = "end";
-            state.choosingEnd = false;
+            state.choosingEnd = start !== null;
+
+            if (target !== null) {
+                state.focusedDay = target;
+
+                if (!isDayInVisibleWindow(target, state.topWeek))
+                    anchorCalendarToMonth(root, state, target);
+            }
+
             return true;
+        }
         default:
             return false;
     }
+}
+
+function isDayInVisibleWindow(day: Date, topWeek: Date): boolean {
+    const target = startOfDay(day).getTime();
+
+    return target >= startOfDay(topWeek).getTime() && target <= startOfDay(addDays(topWeek, VisibleDayCount - 1)).getTime();
 }
 
 /**
@@ -328,28 +748,49 @@ export function chooseCalendarDay(root: HTMLElement, state: CalendarState, day: 
     }
 
     const next = clampToRange(root, withTime(day, readValue(root) ?? defaultMoment(root)));
+    const sameActiveMonth = next.getFullYear() === state.view.getFullYear() && next.getMonth() === state.view.getMonth();
 
     state.focusedDay = next;
+
     // A day picked from the fringe of the grid belongs to the month beside it, and the grid turns to that month.
-    state.view = startOfMonth(next);
+    if (!sameActiveMonth || !isDayInVisibleWindow(next, state.topWeek))
+        anchorCalendarToMonth(root, state, next);
+
     writeValueOf(root, next, false);
 }
 
 /**
- * One calendar for both ends: the first click is the start, the second the end, and the clock edits whichever was set last; a least
- * distance drops an end too near a new start and holds a new end that far past the start.
+ * One calendar for both ends: the first click sets the start and clears any previous end, the second sets the end, and the clock edits
+ * whichever was set last; a least distance holds a new end that far past the start.
  */
 function choosePeriodEnd(root: HTMLElement, state: CalendarState, day: Date): void {
+    const existingEnd = readValueOf(root, true);
+
+    if (existingEnd !== null)
+        state.endTime = existingEnd;
+
     const apart = readPeriodDistance(root);
     const active: PeriodEnd = state.choosingEnd ? "end" : "start";
-    const choice = choosePeriodDay({ start: readValueOf(root, false), end: readValueOf(root, true) }, active, withTime(day, defaultMoment(root)), apart);
-    const held = holdInBounds(root, choice, apart);
+    const choice = choosePeriodDay({ start: readValueOf(root, false), end: existingEnd ?? state.endTime }, active, withTime(day, defaultMoment(root)), apart);
+    const held = holdInBounds(root, choice);
+    const target = (choice.complete ? (held.end ?? held.start) : held.start) ?? day;
+
+    if (choice.complete && held.end !== null)
+        state.endTime = held.end;
 
     state.focusedDay = choice.complete ? (held.end ?? held.start) : held.start;
-    state.view = startOfMonth(day);
     state.activeEnd = choice.complete ? "end" : "start";
     state.choosingEnd = !choice.complete;
     state.hoverDay = null;
+
+    // Keep the scrolled cross-month window put while every chosen end stands inside it; otherwise turn to the chosen day's month.
+    const startFits = held.start === null || isDayInVisibleWindow(held.start, state.topWeek);
+    const endFits = held.end === null || isDayInVisibleWindow(held.end, state.topWeek);
+
+    if (startFits && endFits && isDayInVisibleWindow(target, state.topWeek))
+        state.view = clampMonth(readDayOffer(root), dominantMonthInWindow(state.topWeek));
+    else
+        anchorCalendarToMonth(root, state, target);
 
     // The end first: writing a start past the old end would show an inverted period for a change set.
     writeValueOf(root, held.end, true);
@@ -357,16 +798,14 @@ function choosePeriodEnd(root: HTMLElement, state: CalendarState, day: Date): vo
 }
 
 /**
- * A press's period held inside Min and Max, as the clock's choices are: only the end the press set moves, and an end kept from before that
- * the held start now stands too near is dropped, as a new start drops one.
+ * A press's period held inside Min and Max, as the clock's choices are: only the end the press set moves, while a start choice leaves
+ * the end empty until the second press completes the span.
  */
-function holdInBounds(root: HTMLElement, choice: PeriodChoice, apart: PeriodDistance | null): Period {
+function holdInBounds(root: HTMLElement, choice: PeriodChoice): Period {
     if (choice.complete)
         return { start: choice.start, end: choice.end === null ? null : clampToRange(root, choice.end, true) };
 
-    const start = choice.start === null ? null : clampToRange(root, choice.start);
-
-    return { start, end: start === null || choice.end === null || isHeldApart(start, choice.end, apart) ? choice.end : null };
+    return { start: choice.start === null ? null : clampToRange(root, choice.start), end: null };
 }
 
 /**
@@ -388,6 +827,9 @@ export function moveByKey(root: HTMLElement, state: CalendarState, day: Date, ke
     let candidate = moved;
 
     for (let walked = 0; walked < OfferSearchSteps; walked++) {
+        if (candidate.getFullYear() < MinCalendarYear || candidate.getFullYear() > MaxCalendarYear)
+            break;
+
         if (isDayOffered(offer, toCanonical(candidate, "date")))
             return candidate;
 
@@ -395,6 +837,179 @@ export function moveByKey(root: HTMLElement, state: CalendarState, day: Date, ke
     }
 
     return day;
+}
+
+/** Scrolls or pages `days` so `focused` stands inside the visible 6-row window after a keyboard move. */
+export function revealFocusedDay(root: HTMLElement, state: CalendarState, focused: Date, paged: boolean): void {
+    const firstDay = readFirstDay(root);
+    const offer = readDayOffer(root);
+    const bounds = dayWeekBounds(offer, firstDay);
+
+    state.focusedDay = focused;
+
+    if (paged) {
+        state.view = startOfMonth(focused);
+        state.topWeek = clampDate(startOfGrid(state.view, firstDay), bounds.min, bounds.max);
+        return;
+    }
+
+    let topWeek = state.topWeek;
+
+    while (startOfDay(focused).getTime() < startOfDay(topWeek).getTime())
+        topWeek = addDays(topWeek, -DayColumns);
+
+    while (startOfDay(focused).getTime() > startOfDay(addDays(topWeek, VisibleDayCount - 1)).getTime())
+        topWeek = addDays(topWeek, DayColumns);
+
+    topWeek = clampDate(topWeek, bounds.min, bounds.max);
+    state.topWeek = topWeek;
+    state.view = focused.getFullYear() === state.view.getFullYear() && focused.getMonth() === state.view.getMonth()
+        ? state.view
+        : clampMonth(offer, dominantMonthInWindow(topWeek));
+}
+
+/** Keyboard roving inside the 4-column `months` tape; scrolls `topMonth` when focus steps out of the 4×4 window. */
+export function moveMonthKey(root: HTMLElement, state: CalendarState, cell: HTMLElement, key: string, shift = false): boolean {
+    const raw = (cell.getAttribute(TemporalNavAttribute) ?? "").slice("month:".length);
+    const current = parseCanonical(`${raw}-01`, "date");
+
+    if (current === null)
+        return false;
+
+    const offer = readDayOffer(root);
+    const column = current.getMonth() % GridColumns;
+    const move = gridKeyStep(key, column, 12, shift ? 120 : 12);
+
+    if (move === null)
+        return false;
+
+    let target: Date | null = null;
+
+    if (move.paged) {
+        target = clampMonth(offer, addMonths(current, move.offset));
+    } else {
+        for (let step = 0, candidate = addMonths(current, move.offset); step < 24; step++, candidate = addMonths(candidate, move.step)) {
+            if (candidate.getFullYear() < MinCalendarYear || candidate.getFullYear() > MaxCalendarYear)
+                break;
+
+            if (!isWithinBounds(offer, periodKey(candidate, 7))) {
+                if ((move.step < 0 && offer.min !== null && periodKey(candidate, 7) < offer.min.slice(0, 7))
+                    || (move.step > 0 && offer.max !== null && periodKey(candidate, 7) > offer.max.slice(0, 7)))
+                    break;
+
+                continue;
+            }
+
+            if ((key === "Home" || key === "End") && Math.floor(candidate.getMonth() / GridColumns) !== Math.floor(current.getMonth() / GridColumns))
+                break;
+
+            target = startOfMonth(candidate);
+            break;
+        }
+    }
+
+    if (target === null || monthDiff(current, target) === 0)
+        return true;
+
+    const bounds = monthRowBounds(offer);
+    let topMonth = monthRowStart(state.topMonth);
+
+    if (move.paged) {
+        topMonth = localDate(target.getFullYear(), 0, 1);
+    } else {
+        while (monthDiff(topMonth, target) < 0)
+            topMonth = addMonths(topMonth, -GridColumns);
+
+        while (monthDiff(addMonths(topMonth, VisibleGridCount - 1), target) > 0)
+            topMonth = addMonths(topMonth, GridColumns);
+    }
+
+    state.topMonth = clampDate(topMonth, bounds.min, bounds.max);
+    state.focusedMonth = target;
+    state.view = clampMonth(offer, localDate(dominantYearInMonths(state.topMonth), state.view.getMonth(), 1));
+
+    return true;
+}
+
+/** Keyboard roving inside the 4-column `years` tape; scrolls `topYear` when focus steps out of the 4×4 window. */
+export function moveYearKey(root: HTMLElement, state: CalendarState, cell: HTMLElement, key: string, shift = false): boolean {
+    const current = Number((cell.getAttribute(TemporalNavAttribute) ?? "").slice("year:".length));
+
+    if (!Number.isInteger(current))
+        return false;
+
+    const offer = readDayOffer(root);
+    const column = current - yearRowStart(current);
+    const move = gridKeyStep(key, column, 10, shift ? 100 : 10);
+
+    if (move === null)
+        return false;
+
+    let target: number | null = null;
+
+    if (move.paged) {
+        target = clampYear(offer, current + move.offset);
+    } else {
+        for (let step = 0, candidate = current + move.offset; step < 40; step++, candidate += move.step) {
+            if (candidate < MinCalendarYear || candidate > MaxCalendarYear)
+                break;
+
+            const keyText = yearKey(candidate);
+
+            if (!isWithinBounds(offer, keyText)) {
+                if ((move.step < 0 && offer.min !== null && keyText < offer.min.slice(0, 4))
+                    || (move.step > 0 && offer.max !== null && keyText > offer.max.slice(0, 4)))
+                    break;
+
+                continue;
+            }
+
+            if ((key === "Home" || key === "End") && yearRowStart(candidate) !== yearRowStart(current))
+                break;
+
+            target = candidate;
+            break;
+        }
+    }
+
+    if (target === null || target === current)
+        return true;
+
+    const bounds = yearRowBounds(offer);
+    let topYear = yearRowStart(state.topYear);
+
+    if (move.paged) {
+        topYear = yearRowStart(decadeStartOf(target));
+    } else {
+        while (target < topYear)
+            topYear -= GridColumns;
+
+        while (target > topYear + VisibleGridCount - 1)
+            topYear += GridColumns;
+    }
+
+    state.topYear = Math.min(bounds.max, Math.max(bounds.min, topYear));
+    state.focusedYear = target;
+
+    const decade = dominantDecadeInYears(state.topYear);
+    const viewYear = Math.min(MaxCalendarYear, Math.max(MinCalendarYear, decade + (state.view.getFullYear() % 10)));
+    state.view = clampMonth(offer, localDate(viewYear, state.view.getMonth(), 1));
+
+    return true;
+}
+
+function gridKeyStep(key: string, column: number, page: number, shiftPage: number): { readonly offset: number; readonly step: number; readonly paged: boolean } | null {
+    switch (key) {
+        case "ArrowLeft": return { offset: -1, step: -1, paged: false };
+        case "ArrowRight": return { offset: 1, step: 1, paged: false };
+        case "ArrowUp": return { offset: -GridColumns, step: -GridColumns, paged: false };
+        case "ArrowDown": return { offset: GridColumns, step: GridColumns, paged: false };
+        case "Home": return { offset: -column, step: 1, paged: false };
+        case "End": return { offset: GridColumns - 1 - column, step: -1, paged: false };
+        case "PageUp": return { offset: -shiftPage, step: -page, paged: true };
+        case "PageDown": return { offset: shiftPage, step: page, paged: true };
+        default: return null;
+    }
 }
 
 /** The day of the month `day` stands on, in `month` — the month's last where it is shorter — at the time of day it had. */
@@ -406,11 +1021,20 @@ function sameDayIn(month: Date, day: Date): Date {
 
 /** A day held inside Min/Max, at the time of day it had. */
 function clampDay(offer: DayOffer, day: Date): Date {
-    const canonical = toCanonical(day, "date");
+    const clampedYear = Math.min(MaxCalendarYear, Math.max(MinCalendarYear, day.getFullYear()));
+    const safeDay = clampedYear === day.getFullYear() ? day : localDate(clampedYear, day.getMonth(), day.getDate(), day.getHours(), day.getMinutes(), day.getSeconds());
+    const canonical = toCanonical(safeDay, "date");
     const bound = offer.min !== null && canonical < offer.min ? offer.min : offer.max !== null && canonical > offer.max ? offer.max : null;
     const held = bound === null ? null : parseCanonical(bound, "date");
 
-    return held === null ? day : withTime(held, day);
+    return held === null ? safeDay : withTime(held, safeDay);
+}
+
+function clampYear(offer: DayOffer, year: number): number {
+    const min = offer.min === null ? MinCalendarYear : Math.max(MinCalendarYear, Number(offer.min.slice(0, 4)));
+    const max = offer.max === null ? MaxCalendarYear : Math.min(MaxCalendarYear, Number(offer.max.slice(0, 4)));
+
+    return Math.min(max, Math.max(min, year));
 }
 
 function arrowStep(key: string): number {
@@ -451,35 +1075,83 @@ function readFirstDay(root: HTMLElement): number {
     return Number.isInteger(firstDay) && firstDay >= 0 && firstDay <= 6 ? firstDay : 1;
 }
 
-/** Puts the grid's one tab stop on the keyboard's day, or on the first day on offer, and the focus there when asked. */
-export function applyRovingDay(surface: HTMLElement, state: CalendarState, value: Date | null, moveFocus: boolean): void {
-    const cells = [...surface.querySelectorAll<HTMLButtonElement>(`.${TemporalInputDayClass}`)];
+/** Puts the active calendar pane's one tab stop inside the visible window, and moves focus there when asked. */
+export function applyRovingCalendarFocus(surface: HTMLElement, state: CalendarState, value: Date | null, moveFocus: boolean): void {
+    if (state.pane === "days") {
+        const allCells = [...surface.querySelectorAll<HTMLButtonElement>(`.${TemporalInputDayClass}`)];
+        const visibleCells = allCells.filter(cell => !cell.hasAttribute(TemporalBufferAttribute));
 
-    if (cells.length === 0)
+        if (allCells.length === 0)
+            return;
+
+        const target = state.focusedDay ?? value ?? new Date();
+        const canonical = toCanonical(startOfDay(target), "date");
+        const focused = visibleCells.find(cell => cell.getAttribute(TemporalDayAttribute) === canonical && !isCalendarDisabled(cell))
+            ?? visibleCells.find(cell => !isCalendarDisabled(cell))
+            ?? allCells.find(cell => !isCalendarDisabled(cell));
+
+        if (focused === undefined)
+            return;
+
+        applyRovingTabIndex(allCells, focused);
+
+        // A day the pointer chose is focused again as the pointer's, so the grid shows no keyboard mark for it.
+        if (moveFocus)
+            focusAsLastInput(focused);
+
+        return;
+    }
+
+    if (state.pane === "months") {
+        const allCells = [...surface.querySelectorAll<HTMLButtonElement>(`.${TemporalInputMonthClass}`)];
+        const visibleCells = allCells.filter(cell => !cell.hasAttribute(TemporalBufferAttribute));
+
+        if (allCells.length === 0)
+            return;
+
+        const targetMonth = state.focusedMonth ?? state.view;
+        const action = `month:${yearKey(targetMonth.getFullYear())}-${pad(targetMonth.getMonth() + 1)}`;
+        const focused = visibleCells.find(cell => cell.getAttribute(TemporalNavAttribute) === action && !isCalendarDisabled(cell))
+            ?? visibleCells.find(cell => cell.getAttribute("aria-current") === "true" && !isCalendarDisabled(cell))
+            ?? visibleCells.find(cell => !isCalendarDisabled(cell))
+            ?? allCells.find(cell => !isCalendarDisabled(cell));
+
+        if (focused === undefined)
+            return;
+
+        applyRovingTabIndex(allCells, focused);
+
+        if (moveFocus)
+            focusAsLastInput(focused);
+
+        return;
+    }
+
+    const allCells = [...surface.querySelectorAll<HTMLButtonElement>(`.${TemporalInputYearClass}`)];
+    const visibleCells = allCells.filter(cell => !cell.hasAttribute(TemporalBufferAttribute));
+
+    if (allCells.length === 0)
         return;
 
-    const target = state.focusedDay ?? value ?? new Date();
-    const canonical = toCanonical(startOfDay(target), "date");
-    const focused = cells.find(cell => cell.getAttribute(TemporalDayAttribute) === canonical && !isCalendarDisabled(cell))
-        ?? cells.find(cell => !isCalendarDisabled(cell));
+    const action = `year:${state.focusedYear ?? state.view.getFullYear()}`;
+    const focused = visibleCells.find(cell => cell.getAttribute(TemporalNavAttribute) === action && !isCalendarDisabled(cell))
+        ?? visibleCells.find(cell => cell.getAttribute("aria-current") === "true" && !isCalendarDisabled(cell))
+        ?? visibleCells.find(cell => !isCalendarDisabled(cell))
+        ?? allCells.find(cell => !isCalendarDisabled(cell));
 
     if (focused === undefined)
         return;
 
-    applyRovingTabIndex(cells, focused);
+    applyRovingTabIndex(allCells, focused);
 
-    // A day the pointer chose is focused again as the pointer's, so the grid shows no keyboard mark for it.
     if (moveFocus)
         focusAsLastInput(focused);
 }
 
-/** Tints the days a click on the hovered day would take into the period: from the start up to the pointer, ahead of the click. */
+/** Tints the days a click on the hovered day would take into an unfinished period: from the start up to the pointer, ahead of the click. */
 export function applyPeriodPreview(root: HTMLElement, state: CalendarState): void {
-    // Only while the end is being chosen: once a period is whole, the next press starts a new one and no band runs ahead of it.
-    const start = isRange(root) && state.choosingEnd && state.hoverDay !== null ? readValueOf(root, false) : null;
+    const start = isRange(root) && state.choosingEnd && state.hoverDay !== null && readValueOf(root, true) === null ? readValueOf(root, false) : null;
     const hover = state.hoverDay;
-    // The band runs from the start to the pointer's day only past the start, and to a day a click can choose; before the start, a click
-    // starts the period over.
     const previews = start !== null && hover !== null && startOfDay(hover).getTime() > startOfDay(start).getTime() && isDayOffered(readCalendarOffer(root, state), toCanonical(hover, "date"));
 
     for (const cell of root.querySelectorAll<HTMLElement>(`.${TemporalInputDayClass}`)) {
@@ -491,8 +1163,21 @@ export function applyPeriodPreview(root: HTMLElement, state: CalendarState): voi
     }
 }
 
+/** Which header or footer button holds focus, read before a rebuild throws it away. */
+export function activeNavAction(surface: HTMLElement): string | null {
+    const active = document.activeElement;
+
+    if (!(active instanceof HTMLElement) || !surface.contains(active))
+        return null;
+
+    if (active.classList.contains(TemporalInputMonthClass) || active.classList.contains(TemporalInputYearClass))
+        return null;
+
+    return active.getAttribute(TemporalNavAttribute);
+}
+
 /** A glyph button says its name through `ariaLabel`; a word button is its own name. */
-function navButton(action: string, label: string, ariaLabel?: string): HTMLButtonElement {
+export function navButton(action: string, label: string, ariaLabel?: string): HTMLButtonElement {
     const button = element("button", `${TemporalInputClass}__nav`);
 
     button.type = "button";
@@ -512,7 +1197,18 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
     return created;
 }
 
-export function startOfMonth(value: Date): Date {
+export function isCalendarDisabled(element: Element): boolean {
+    return element.getAttribute("aria-disabled") === "true";
+}
+
+export function setCalendarDisabled(element: Element, disabled: boolean): void {
+    if (disabled)
+        element.setAttribute("aria-disabled", "true");
+    else
+        element.removeAttribute("aria-disabled");
+}
+
+function startOfMonth(value: Date): Date {
     return localDate(value.getFullYear(), value.getMonth(), 1);
 }
 
@@ -522,12 +1218,69 @@ function startOfGrid(view: Date, firstDay: number): Date {
     return addDays(first, -(((first.getDay() - firstDay) + 7) % 7));
 }
 
+function monthRowStart(month: Date): Date {
+    return localDate(month.getFullYear(), Math.floor(month.getMonth() / GridColumns) * GridColumns, 1);
+}
+
+function decadeStartOf(year: number): number {
+    return Math.floor(year / 10) * 10;
+}
+
+/** Fixed 4-column timeline parity (`y ≡ 2 mod 4`), so `2020–2029` opens on `2018..2033` and `2030–2039` on `2030..2045`. */
+function yearRowStart(year: number): number {
+    const remainder = ((year - 2) % GridColumns + GridColumns) % GridColumns;
+
+    return year - remainder;
+}
+
+function dayWeekBounds(offer: DayOffer, firstDay: number): { readonly min: Date; readonly max: Date } {
+    const minDay = (offer.min === null ? null : parseCanonical(offer.min, "date")) ?? localDate(MinCalendarYear, 0, 1);
+    const maxDay = (offer.max === null ? null : parseCanonical(offer.max, "date")) ?? localDate(MaxCalendarYear, 11, 1);
+    const min = startOfGrid(startOfMonth(minDay), firstDay);
+    const max = startOfGrid(startOfMonth(maxDay), firstDay);
+
+    return startOfDay(max).getTime() < startOfDay(min).getTime() ? { min, max: min } : { min, max };
+}
+
+function monthRowBounds(offer: DayOffer): { readonly min: Date; readonly max: Date } {
+    const minYear = offer.min === null ? MinCalendarYear : Math.max(MinCalendarYear, Number(offer.min.slice(0, 4)));
+    const maxYear = offer.max === null ? MaxCalendarYear : Math.min(MaxCalendarYear, Number(offer.max.slice(0, 4)));
+    const min = localDate(minYear, 0, 1);
+    const max = localDate(Math.max(minYear, maxYear), 0, 1);
+
+    return { min, max };
+}
+
+function yearRowBounds(offer: DayOffer): { readonly min: number; readonly max: number } {
+    const minYear = offer.min === null ? MinCalendarYear : Math.max(MinCalendarYear, Number(offer.min.slice(0, 4)));
+    const maxYear = offer.max === null ? MaxCalendarYear : Math.min(MaxCalendarYear, Number(offer.max.slice(0, 4)));
+    const min = yearRowStart(decadeStartOf(minYear));
+    const max = Math.max(min, yearRowStart(decadeStartOf(maxYear)));
+
+    return { min, max };
+}
+
+function clampDate(value: Date, min: Date, max: Date): Date {
+    const time = startOfDay(value).getTime();
+
+    if (time < startOfDay(min).getTime())
+        return min;
+
+    if (time > startOfDay(max).getTime())
+        return max;
+
+    return value;
+}
+
+function monthDiff(from: Date, to: Date): number {
+    return ((to.getFullYear() - from.getFullYear()) * 12) + (to.getMonth() - from.getMonth());
+}
+
 function addDays(value: Date, days: number): Date {
     return localDate(value.getFullYear(), value.getMonth(), value.getDate() + days, value.getHours(), value.getMinutes(), value.getSeconds());
 }
 
 function addMonths(value: Date, months: number): Date {
-    // Clamped to the target month's length: Date would roll 31 January + 1 month over into March.
     const target = localDate(value.getFullYear(), value.getMonth() + months, 1);
     const lastDay = localDate(target.getFullYear(), target.getMonth() + 1, 0).getDate();
 
@@ -536,266 +1289,4 @@ function addMonths(value: Date, months: number): Date {
 
 function isSameDay(left: Date, right: Date): boolean {
     return left.getFullYear() === right.getFullYear() && left.getMonth() === right.getMonth() && left.getDate() === right.getDate();
-}
-
-/** Every unit at once, one scrolling column each, scrolled to what is chosen; `end` where the clock sets a period's end. */
-export function renderTimePane(picker: HTMLElement, value: Date | null, end: boolean): HTMLElement {
-    const step = readStep(picker);
-    const pane = element("div", `${TemporalInputClass}__time`);
-    const columns = element("div", `${TemporalInputClass}__time-columns`);
-
-    for (const unit of timeUnits(step))
-        columns.append(renderTimeColumn(picker, unit, stepFor(step, unit), value, end));
-
-    pane.append(columns);
-
-    return pane;
-}
-
-function timeUnits(step: TimeStep): TimeUnit[] {
-    if (step.unit === "second")
-        return ["hour", "minute", "second"];
-
-    return step.unit === "hour" ? ["hour"] : ["hour", "minute"];
-}
-
-function renderTimeColumn(picker: HTMLElement, unit: TimeUnit, increment: number, value: Date | null, end: boolean): HTMLElement {
-    const column = element("div", TemporalInputTimeColumnClass);
-
-    column.setAttribute(TemporalUnitAttribute, unit);
-    column.setAttribute("role", "listbox");
-    column.setAttribute("aria-label", clientStrings.text(unit === "hour" ? "ui.picker.hours" : unit === "minute" ? "ui.picker.minutes" : "ui.picker.seconds"));
-
-    const count = unit === "hour" ? 24 : 60;
-    const current = value === null ? null : unitValue(value, unit);
-    // The hours are counted as the field's format counts them; a cell's value stays the hour of the day.
-    const twelveHour = unit === "hour" && isTwelveHour(readFormat(picker));
-    const culture = readCulturePack(picker);
-    let roving: HTMLButtonElement | null = null;
-
-    for (let candidate = 0; candidate < count; candidate += increment) {
-        const cell = element("button", TemporalInputTimeCellClass);
-
-        cell.type = "button";
-        cell.tabIndex = -1;
-        cell.textContent = unit === "hour" ? hourLabel(candidate, twelveHour, culture) : pad(candidate);
-        cell.setAttribute(TemporalCellAttribute, String(candidate));
-        // A column is a list of readings with one chosen, the keyboard moving between them: its entries are options, each saying
-        // whether it is the chosen one, as a button with `aria-selected` could not.
-        cell.setAttribute("role", "option");
-        cell.setAttribute("aria-selected", candidate === current ? "true" : "false");
-
-        if (candidate === current)
-            cell.classList.add(`${TemporalInputTimeCellClass}--selected`);
-
-        if (isTimeCellDisabled(picker, unit, candidate, value, end))
-            setCalendarDisabled(cell, true);
-        else if (roving === null || candidate === current)
-            roving = cell;
-
-        column.append(cell);
-    }
-
-    // One tab stop per column, on what that column has chosen.
-    if (roving !== null)
-        roving.tabIndex = 0;
-
-    return column;
-}
-
-/** Runs the clock to the calendar's measured height when side by side; stacked on a phone sheet, the sheet's dial rows size it. */
-export function fitTimeColumns(popup: HTMLElement): void {
-    const calendar = popup.querySelector<HTMLElement>(`.${TemporalInputClass}__calendar`);
-    const columns = popup.querySelector<HTMLElement>(`.${TemporalInputClass}__time-columns`);
-
-    if (columns === null)
-        return;
-
-    if (isSheet(popup) || calendar === null)
-        columns.style.removeProperty("max-height");
-    else
-        columns.style.maxHeight = `${calendar.clientHeight}px`;
-}
-
-/** Pads each column so any reading can reach the middle, then scrolls the chosen one there. */
-export function centreTimeColumns(root: ParentNode): void {
-    for (const column of root.querySelectorAll<HTMLElement>(`.${TemporalInputTimeColumnClass}`)) {
-        const selected = column.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}--selected`) ?? column.firstElementChild;
-
-        if (!(selected instanceof HTMLElement))
-            continue;
-
-        const padding = Math.max(0, (column.clientHeight - selected.getBoundingClientRect().height) / 2);
-
-        column.style.paddingTop = `${padding}px`;
-        column.style.paddingBottom = `${padding}px`;
-
-        centreCell(column, selected);
-        column.setAttribute(TemporalCentredAttribute, String(column.scrollTop));
-    }
-}
-
-/** One cell brought to the middle of its column, measured against the column's own box rather than offsetTop. */
-function centreCell(column: HTMLElement, cell: HTMLElement): void {
-    const box = cell.getBoundingClientRect();
-
-    column.scrollTop += box.top - column.getBoundingClientRect().top - ((column.clientHeight - box.height) / 2);
-}
-
-/** The reading a column has brought to its middle. */
-export function centredTimeCell(column: HTMLElement): HTMLElement | null {
-    const middle = column.getBoundingClientRect().top + (column.clientHeight / 2);
-    let closest: HTMLElement | null = null;
-    let distance = Number.POSITIVE_INFINITY;
-
-    for (const cell of column.querySelectorAll<HTMLElement>(`.${TemporalInputTimeCellClass}`)) {
-        const box = cell.getBoundingClientRect();
-        const offset = Math.abs(box.top + (box.height / 2) - middle);
-
-        if (offset < distance) {
-            distance = offset;
-            closest = cell;
-        }
-    }
-
-    return closest;
-}
-
-/** Which clock column holds focus, read before a rebuild throws its cells away. */
-export function activeTimeUnit(surface: HTMLElement): string | null {
-    const active = document.activeElement;
-
-    if (!(active instanceof HTMLElement) || !surface.contains(active) || !active.classList.contains(TemporalInputTimeCellClass))
-        return null;
-
-    return active.closest<HTMLElement>(`.${TemporalInputTimeColumnClass}`)?.getAttribute(TemporalUnitAttribute) ?? null;
-}
-
-/** Which header or footer button holds focus, read before a rebuild throws it away. */
-export function activeNavAction(surface: HTMLElement): string | null {
-    const active = document.activeElement;
-
-    return active instanceof HTMLElement && surface.contains(active) ? active.getAttribute(TemporalNavAttribute) : null;
-}
-
-export function restoreTimeFocus(popup: HTMLElement, unit: string | null): void {
-    if (unit === null)
-        return;
-
-    const column = popup.querySelector<HTMLElement>(`.${TemporalInputTimeColumnClass}[${TemporalUnitAttribute}="${unit}"]`);
-
-    const cell = column?.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}--selected`) ?? null;
-
-    if (cell !== null)
-        focusAsLastInput(cell);
-}
-
-export function renderFooter(root: HTMLElement, state: CalendarState): HTMLElement {
-    const mode = readMode(root);
-    const footer = element("div", `${TemporalInputClass}__popup-footer`);
-    const now = navButton("now", clientStrings.text(mode === "date" ? "ui.picker.today" : "ui.picker.now"));
-
-    setCalendarDisabled(now, !isNowOffered(root, state));
-    footer.append(now);
-    footer.append(navButton("clear", clientStrings.text("ui.picker.clear")));
-
-    // No choice closes the popup, so every picker has a way to say it is finished.
-    footer.append(navButton("done", clientStrings.text("ui.picker.done")));
-
-    return footer;
-}
-
-export function isNowOffered(root: HTMLElement, state: CalendarState): boolean {
-    return readMode(root) === "date"
-        ? isDayOffered(readCalendarOffer(root, state), toCanonical(new Date(), "date"))
-        : isMomentNowOffered(root, state.choosingEnd || (readMode(root) === "time" && state.activeEnd === "end"));
-}
-
-/** The dial's cell under the pointer takes the keyboard's while a dial cell holds the focus, as a day does in the grid. */
-export function followPointerInDial(cell: HTMLElement): void {
-    const active = document.activeElement;
-
-    if (active instanceof HTMLElement && active.classList.contains(TemporalInputTimeCellClass))
-        focusByPointer(cell);
-}
-
-/** The month pane's arrows: the keyboard's month moves, choosing nothing until Enter or Space presses it. */
-export function moveMonthFocus(domEvent: KeyboardEvent, cell: HTMLElement): void {
-    if (!isRovingKey(domEvent.key, "both"))
-        return;
-
-    // Taken at the grid's edge too, where it stops: the popup must not scroll instead.
-    domEvent.preventDefault();
-
-    const next = moveMonthByKey(cell, domEvent.key);
-
-    moveRovingFocus([...next?.parentElement?.children ?? []] as HTMLElement[], next);
-}
-
-/** Roving focus inside the clock: up and down move within a column, a page key a column's height, left and right move between them. */
-export function applyTimeColumnKey(domEvent: KeyboardEvent): void {
-    const cell = domEvent.target as HTMLElement;
-    const column = cell.closest<HTMLElement>(`.${TemporalInputTimeColumnClass}`);
-
-    if (column === null)
-        return;
-
-    const next = domEvent.key === "ArrowLeft" || domEvent.key === "ArrowRight"
-        ? siblingColumnCell(column, domEvent.key === "ArrowRight" ? 1 : -1)
-        : columnCell(column, cell, domEvent.key);
-
-    if (next === null)
-        return;
-
-    domEvent.preventDefault();
-
-    // Focused without scrolling, then brought into its own column by hand, so the page cannot move.
-    next.focus({ preventScroll: true });
-    scrollCellIntoColumn(next);
-}
-
-// No wrap: a column of hours has a top and a bottom.
-function columnCell(column: HTMLElement, cell: HTMLElement, key: string): HTMLElement | null {
-    const cells = [...column.querySelectorAll<HTMLElement>(`.${TemporalInputTimeCellClass}`)];
-
-    // Page Down and Page Up step a list's page (`resolveRowTarget`), the cells out of bounds not counted; held at the column's ends,
-    // where the cursor stays on its cell, the key still spent, so the popup does not scroll instead.
-    if (key === "PageUp" || key === "PageDown")
-        return resolveRowTarget(key, cells.filter(isRovingCandidate), cell, "vertical") ?? cell;
-
-    return resolveRovingTarget({ key, items: cells, current: cell, axis: "vertical", loop: false });
-}
-
-function siblingColumnCell(column: HTMLElement, offset: number): HTMLElement | null {
-    const columns = [...column.parentElement?.querySelectorAll<HTMLElement>(`.${TemporalInputTimeColumnClass}`) ?? []];
-    const target = columns[columns.indexOf(column) + offset];
-
-    if (target === undefined)
-        return null;
-
-    return target.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}--selected`)
-        ?? target.querySelector<HTMLElement>(`.${TemporalInputTimeCellClass}:not([aria-disabled="true"])`);
-}
-
-export function isCalendarDisabled(element: Element): boolean {
-    return element.getAttribute("aria-disabled") === "true";
-}
-
-function setCalendarDisabled(element: Element, disabled: boolean): void {
-    if (disabled)
-        element.setAttribute("aria-disabled", "true");
-    else
-        element.removeAttribute("aria-disabled");
-}
-
-// Brought to the middle rather than merely into view: the middle is where the column reads. Parked there as the engine's own centring
-// is, so the scroll's settle chooses nothing: the arrows move the keyboard, as in the day grid, and Enter or Space presses the reading.
-function scrollCellIntoColumn(cell: HTMLElement): void {
-    const column = cell.closest<HTMLElement>(`.${TemporalInputTimeColumnClass}`);
-
-    if (column === null)
-        return;
-
-    centreCell(column, cell);
-    column.setAttribute(TemporalCentredAttribute, String(column.scrollTop));
 }

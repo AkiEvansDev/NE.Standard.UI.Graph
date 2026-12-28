@@ -133,6 +133,9 @@ public sealed partial class GraphStrings : IUIStringsSource
     public const string DefaultColor = UIGraphWords.DefaultColor;
     public const string AddReroute = UIGraphWords.AddReroute;
     public const string ResetNodeState = UIGraphWords.ResetNodeState;
+    public const string CopySelection = UIGraphWords.CopySelection;
+    public const string Copy = UIGraphWords.Copy;
+    public const string Paste = UIGraphWords.Paste;
     public const string DuplicateSelection = UIGraphWords.DuplicateSelection;
     public const string Duplicate = UIGraphWords.Duplicate;
     public const string DisconnectAll = UIGraphWords.DisconnectAll;
@@ -283,6 +286,9 @@ public sealed partial class GraphStrings : IUIStringsSource
         [DefaultColor] = "Default",
         [AddReroute] = "Add reroute",
         [ResetNodeState] = "Reset",
+        [CopySelection] = "Copy selection",
+        [Copy] = "Copy",
+        [Paste] = "Paste",
         [DuplicateSelection] = "Duplicate selection",
         [Duplicate] = "Duplicate",
         [DisconnectAll] = "Disconnect all",

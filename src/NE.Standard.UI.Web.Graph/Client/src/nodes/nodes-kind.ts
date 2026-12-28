@@ -427,9 +427,12 @@ export class NodesKind implements CanvasKind {
             return wires;
 
         const boxes = this.document.nodes.flatMap(node => {
+            if (this.services.isMovingNode?.(node.id) === true)
+                return [];
+
             const rect = this.services.nodeRect(node.id);
 
-            return rect === null ? [] : [{ alongStart: rect.x, alongEnd: rect.x + rect.width, acrossStart: rect.y, acrossEnd: rect.y + rect.height }];
+            return rect === null ? [] : [{ id: node.id, alongStart: rect.x, alongEnd: rect.x + rect.width, acrossStart: rect.y, acrossEnd: rect.y + rect.height }];
         });
         const lanes = assignLanes(this.document.edges.flatMap(wire => {
             const ends = wires.get(wire.id);
@@ -439,7 +442,10 @@ export class NodesKind implements CanvasKind {
                 from: { along: ends.from.x, across: ends.from.y },
                 to: { along: ends.to.x, across: ends.to.y },
                 source: `${wire.fromNode}:${wire.fromPin}`,
-                target: `${wire.toNode}:${wire.toPin}`
+                target: `${wire.toNode}:${wire.toPin}`,
+                sourceBox: wire.fromNode,
+                targetBox: wire.toNode,
+                moving: this.services.isMovingNode?.(wire.fromNode) === true || this.services.isMovingNode?.(wire.toNode) === true
             }];
         }), { boxes });
 
@@ -721,8 +727,16 @@ export class NodesKind implements CanvasKind {
         this.menus.copy(ids);
     }
 
-    public paste(): readonly string[] | null {
-        return this.menus.paste();
+    public canCopy(id: string): boolean {
+        return this.menus.canCopy(id);
+    }
+
+    public paste(at?: Point): readonly string[] | null {
+        return this.menus.paste(at);
+    }
+
+    public canPaste(): boolean {
+        return this.menus.canPaste();
     }
 
     public duplicate(itemIds: ReadonlySet<string>): readonly string[] | null {
@@ -774,6 +788,70 @@ export class NodesKind implements CanvasKind {
         }
 
         return tops;
+    }
+
+    public levelRuns(moving: ReadonlySet<string>): readonly (readonly string[])[] {
+        const order = new Map<string, number>();
+        const roots = new Map<string, string>();
+
+        for (const node of this.document.nodes) {
+            if (moving.has(node.id)) {
+                order.set(node.id, order.size);
+                roots.set(node.id, node.id);
+            }
+        }
+
+        const find = (id: string): string => {
+            const parent = roots.get(id)!;
+
+            if (parent === id)
+                return id;
+
+            const root = find(parent);
+
+            roots.set(id, root);
+
+            return root;
+        };
+
+        for (const edge of this.document.edges) {
+            if (edge.fromNode === edge.toNode || !roots.has(edge.fromNode) || !roots.has(edge.toNode))
+                continue;
+
+            const fromNode = this.nodeById(edge.fromNode);
+            const toNode = this.nodeById(edge.toNode);
+            const out = this.pinOffset(edge.fromNode, edge.fromPin, "out");
+            const into = this.pinOffset(edge.toNode, edge.toPin, "in");
+
+            if (fromNode === undefined || toNode === undefined || out === null || into === null)
+                continue;
+
+            if (Math.abs(fromNode.y + out - (toNode.y + into)) >= 0.5)
+                continue;
+
+            const left = find(edge.fromNode);
+            const right = find(edge.toNode);
+
+            if (left !== right) {
+                const [first, second] = order.get(left)! < order.get(right)! ? [left, right] : [right, left];
+
+                roots.set(second, first);
+            }
+        }
+
+        const groups = new Map<string, string[]>();
+
+        for (const id of roots.keys()) {
+            const root = find(id);
+            const list = groups.get(root);
+
+            if (list === undefined)
+                groups.set(root, [id]);
+            else
+                list.push(id);
+        }
+
+        return [...groups.values()];
     }
 
     /** How far below its node's top a pin's middle stands, in canvas units, off the page as the node is drawn now — folded, its pins sit on its head. */

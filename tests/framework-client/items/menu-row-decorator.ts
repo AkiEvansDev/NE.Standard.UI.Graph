@@ -1,7 +1,7 @@
 // The client's half of MenuComponentRenderer.RenderSubmenu: a client-built row gets its kind's mark and its sub-entries in the same
 // wrapper under the entry; the two must stay one shape, since the group engine and the stylesheet both read it.
 
-import { EventBoundaryAttribute, eventSuppressAttribute, HrefAttribute, MenuEntryActingAttribute, MenuGroupAttribute, MenuHoldsCurrentAttribute, MenuItemClass, MenuOpenAttribute, MenuPassiveRowAttribute, MenuSelectAttribute, MenuSubmenuClass, NestedMenuClass } from "../addressing/dom-attributes.ts";
+import { ContextMenuButtonAttribute, ContextMenuTriggerAttribute, EventBoundaryAttribute, eventSuppressAttribute, HrefAttribute, MenuEntryActingAttribute, MenuGroupAttribute, MenuHoldsCurrentAttribute, MenuItemClass, MenuItemMoreClass, MenuItemWithMoreClass, MenuOpenAttribute, MenuPassiveRowAttribute, MenuSelectAttribute, MenuSubmenuClass, NestedMenuClass } from "../addressing/dom-attributes.ts";
 import { getRealItemElements } from "../addressing/items-empty-renderer.ts";
 import { logWarn } from "../metadata/logger.ts";
 import { tryReadItemProperty } from "./binding-template-evaluator.ts";
@@ -10,6 +10,7 @@ import { applyItemParameterAttributes } from "./items-template-renderer.ts";
 import type { ItemsTemplateRenderer } from "./items-template-renderer.ts";
 import type { ItemsTemplateRegistry } from "./items-template-registry.ts";
 import type { RowDecoratorContext, RowDecoratorRegistration } from "./row-decorators.ts";
+import { createContextMenuTriggerButton } from "./row-more.ts";
 
 export const SubmenuVariantKey = "Submenu";
 const SelectKind = "Select";
@@ -29,6 +30,17 @@ function decorateMenuRow(context: RowDecoratorContext): void {
 
     if (acting !== null && !acting.hasAttribute(HrefAttribute) && !acting.hasAttribute("href"))
         acting.setAttribute("role", "button");
+
+    const menuButtonTarget = context.row.querySelector(`:scope > [${ContextMenuButtonAttribute}]`);
+
+    if (menuButtonTarget !== null && context.row.querySelector(`:scope > [${ContextMenuTriggerAttribute}]`) === null) {
+        context.row.classList.add(MenuItemWithMoreClass);
+
+        const more = createContextMenuTriggerButton(MenuItemMoreClass);
+        const existingSubmenu = context.row.querySelector(`:scope > .${MenuSubmenuClass}`);
+
+        context.row.insertBefore(more, existingSubmenu);
+    }
 
     if (!hasChildren(context.item))
         return;

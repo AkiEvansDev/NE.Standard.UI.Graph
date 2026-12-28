@@ -11,6 +11,7 @@ installFakeDom({ CSS: { escape: (value: string) => value }, getComputedStyle: ()
 
 const { CanvasMenus } = await import("../src/canvas/canvas-menus.ts");
 const { CanvasSettings, EdgeShapeAttribute, SnapAttribute } = await import("../src/canvas/canvas-settings.ts");
+const { NodesMenus, clearNodesClipboard } = await import("../src/nodes/nodes-menus.ts");
 
 const names = real<DomNames>({
     componentId: "data-ui-id",
@@ -220,4 +221,78 @@ test("corner menu settings override edgeShape and snapping in ClientStore, respe
     assert.equal(at.settings.snapping, false);
     assert.equal(at.stored.has("edge-shape"), false);
     assert.equal(at.stored.has("snap"), false);
+});
+
+test("copy and paste work across node canvases, anchor sheet-menu paste to the pointer, and cascade node-menu / shortcut pastes", () => {
+    clearNodesClipboard();
+
+    const firstDoc = {
+        nodes: [
+            { id: "n1", type: "Number", x: 64, y: 128, values: { Value: 7 } },
+            { id: "n2", type: "Add", x: 352, y: 104, values: {} },
+            { id: "n3", type: "Result", x: 640, y: 128, values: {} }
+        ],
+        edges: [
+            { id: "e1", fromNode: "n1", fromPin: "Result", toNode: "n2", toPin: "Left", points: [] },
+            { id: "e2", fromNode: "n2", fromPin: "Result", toNode: "n3", toPin: "Value", points: [] }
+        ],
+        groups: [],
+        key: null,
+        parameters: []
+    };
+    const secondDoc = { nodes: [] as typeof firstDoc.nodes, edges: [] as typeof firstDoc.edges, groups: [], key: null, parameters: [] };
+    const snap32 = (_id: string, at: { x: number; y: number }) => ({ x: Math.round(at.x / 32) * 32, y: Math.round(at.y / 32) * 32 });
+    const makeSheetMenus = (doc: typeof firstDoc, readOnly: boolean) =>
+        new NodesMenus({
+            services: real({
+                root: FakeElement.of("ui-graph"),
+                context: { names, states: { isInert: () => false, setDisabled: () => undefined } },
+                settings: { readOnly, gridSize: 32 },
+                documentState: { document: doc, edited: () => undefined },
+                selection: { selectOnly: () => undefined },
+                pointerScene: () => ({ x: 515, y: 318 }),
+                snapPlace: snap32
+            }),
+            types: new Map(),
+            log: real({}),
+            pickerBinding: real({}),
+            parameters: real({ allows: () => false, has: () => false, forget: () => undefined, toggle: () => undefined })
+        });
+
+    const sourceSheet = makeSheetMenus(firstDoc, true);
+    const targetSheet = makeSheetMenus(secondDoc, false);
+
+    assert.equal(targetSheet.canPaste(), false);
+    assert.equal(sourceSheet.canCopy("n1"), true);
+
+    // Copying from a read-only source canvas populates the shared clipboard for an editable target canvas.
+    sourceSheet.copy(new Set(["n1", "n2"]));
+    assert.equal(targetSheet.canPaste(), true);
+
+    // Pasting at pointer coordinates (from CanvasMenu) snaps the anchor while keeping internal pin-aligned Y offset (-24 px) intact.
+    const firstIds = targetSheet.paste({ x: 515, y: 318 });
+    assert.ok(firstIds !== null);
+    assert.equal(firstIds.length, 2);
+    assert.equal(secondDoc.edges.length, 1);
+
+    const pasted1 = secondDoc.nodes.find(node => node.id === firstIds[0])!;
+    const pasted2 = secondDoc.nodes.find(node => node.id === firstIds[1])!;
+
+    assert.equal(pasted1.x, 512);
+    assert.equal(pasted2.x, 512 + (352 - 64));
+    assert.equal(pasted2.y - pasted1.y, 104 - 128);
+    assert.equal(pasted2.y, 320);
+
+    // Pasting without pointer coordinates (Ctrl+V or NodeMenu Paste) steps +64, +64 from the previous paste.
+    const secondIds = targetSheet.paste();
+    assert.ok(secondIds !== null);
+    const cascaded1 = secondDoc.nodes.find(node => node.id === secondIds[0])!;
+    const cascaded2 = secondDoc.nodes.find(node => node.id === secondIds[1])!;
+
+    assert.equal(cascaded1.x, pasted1.x + 64);
+    assert.equal(cascaded1.y, pasted1.y + 64);
+    assert.equal(cascaded2.x, pasted2.x + 64);
+    assert.equal(cascaded2.y, pasted2.y + 64);
+
+    clearNodesClipboard();
 });

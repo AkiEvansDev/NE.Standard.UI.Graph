@@ -152,15 +152,20 @@ export class LayeredKind extends DraftedLayeredKind<GraphDocument, GraphNode, Gr
         if (!this.editable)
             return null;
 
-        const taken = new Set([...this.collection.items, ...this.services.documentState.document.draft.nodes].flatMap(node => node.links.map(link => link.id)));
-        const copies = this.collection.duplicate(itemIds, this.services.settings.gridSize * 2, (entry, keys) => {
-            entry.links = copiedLinks(entry, keys, taken);
-        });
+        const copies = this.collection.duplicate(itemIds, this.services.settings.gridSize * 2, this.prepareCopy());
 
         return copies.length === 0 ? null : copies;
     }
 
-    public canDuplicate(id: string): boolean {
+    protected override prepareCopy(): (entry: GraphNodeDraft, keys: ReadonlyMap<string, string>) => void {
+        const taken = new Set([...this.collection.items, ...this.services.documentState.document.draft.nodes].flatMap(node => node.links.map(link => link.id)));
+
+        return (entry, keys) => {
+            entry.links = copiedLinks(entry, keys, taken);
+        };
+    }
+
+    public override canDuplicate(id: string): boolean {
         return this.editable && this.collection.item(id) !== undefined;
     }
 

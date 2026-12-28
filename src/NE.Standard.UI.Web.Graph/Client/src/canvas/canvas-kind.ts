@@ -70,6 +70,8 @@ export type CanvasServices<TDocument extends CanvasDocument> = {
     nodeExtent(id: string): Rect | null;
     /** The middle of an element, in canvas units: where an edge that reaches it ends. */
     centerOf(element: Element): Point;
+    /** Whether an item is currently moving or resizing under an active pointer gesture. */
+    isMovingNode?(id: string): boolean;
     /** The canvas point the pointer last stood at — where an added item lands. */
     pointerScene(): Point;
     /** Where the grid puts an item at a point — by corner or middle, per the kind — or the point itself when the grid is off. */
@@ -125,8 +127,12 @@ export type CanvasKind = {
     backgroundDoubleClick(): void;
     escape(): void;
     copy(ids: ReadonlySet<string>): void;
-    /** What the last copy became once pasted, by the new items' ids; nothing when there was nothing to paste. */
-    paste(): readonly string[] | null;
+    /** Whether Copy takes the item. */
+    canCopy?(id: string): boolean;
+    /** What the last copy became once pasted (at `at` from the sheet's menu, or stepped when omitted), by the new items' ids; nothing when there was nothing to paste. */
+    paste(at?: Point): readonly string[] | null;
+    /** Whether the clipboard holds something this canvas can paste. */
+    canPaste?(): boolean;
     /**
      * Copies of the items a step off their originals, an edge between two of them copied with them and one to an item left behind
      * not, by the copies' ids; nothing where the kind copies none of them. The clipboard stays as it was.
@@ -160,6 +166,8 @@ export type CanvasKind = {
      * the grid's line, so a place set level by hand or by Arrange can be reached again. Unset, the grid alone.
      */
     levelTops?(id: string, moving: ReadonlySet<string>): readonly number[];
+    /** Connected subsets of `moving` already joined by level wires, snapped vertically by one shared shift so straight internal wires stay straight. */
+    levelRuns?(moving: ReadonlySet<string>): readonly (readonly string[])[];
     /** Whether a right press on an edge opens the canvas's edge menu. */
     hasEdgeMenu(): boolean;
     /** The kind's own menu entries as the canvas stands now, with what the menu about to show was opened on. */

@@ -258,20 +258,86 @@ export class CanvasDrag {
         const gridSize = this.settings.gridSize;
         const items = this.itemsById();
         const moving = new Set(ids);
+        const runs = moving.size > 1 ? this.host.kind().levelRuns?.(moving) : undefined;
+
+        if (runs === undefined) {
+            for (const id of moving)
+                this.snapSingleNode(id, items.get(id), moving, gridSize);
+
+            return;
+        }
+
+        const handled = new Set<string>();
+
+        for (const run of runs) {
+            if (run.length <= 1) {
+                for (const id of run) {
+                    handled.add(id);
+                    this.snapSingleNode(id, items.get(id), moving, gridSize);
+                }
+
+                continue;
+            }
+
+            let bestShift: number | null = null;
+
+            for (const id of run) {
+                const node = items.get(id);
+
+                if (node === undefined)
+                    continue;
+
+                const target = this.levelTop(id, node.y, moving, gridSize);
+
+                if (target !== null && (bestShift === null || Math.abs(target - node.y) < Math.abs(bestShift)))
+                    bestShift = target - node.y;
+            }
+
+            if (bestShift === null) {
+                const anchorId = run.find(id => items.has(id));
+
+                if (anchorId !== undefined) {
+                    const anchor = items.get(anchorId)!;
+
+                    bestShift = this.snapPlace(anchorId, anchor, gridSize).y - anchor.y;
+                }
+            }
+
+            const dy = bestShift ?? 0;
+
+            for (const id of run) {
+                handled.add(id);
+
+                const node = items.get(id);
+
+                if (node === undefined)
+                    continue;
+
+                const nextY = node.y + dy;
+
+                node.x = this.snapPlace(id, node, gridSize).x;
+                node.y = Math.abs(nextY - Math.round(nextY)) < 1e-6 ? Math.round(nextY) : nextY;
+
+                this.placeNode(id, node, true);
+            }
+        }
 
         for (const id of moving) {
-            const node = items.get(id);
-
-            if (node === undefined)
-                continue;
-
-            const place = this.snapPlace(id, node, gridSize);
-
-            node.y = this.levelTop(id, node.y, moving, gridSize) ?? place.y;
-            node.x = place.x;
-
-            this.placeNode(id, node, true);
+            if (!handled.has(id))
+                this.snapSingleNode(id, items.get(id), moving, gridSize);
         }
+    }
+
+    private snapSingleNode(id: string, node: CanvasItem | undefined, moving: ReadonlySet<string>, gridSize: number): void {
+        if (node === undefined)
+            return;
+
+        const place = this.snapPlace(id, node, gridSize);
+
+        node.y = this.levelTop(id, node.y, moving, gridSize) ?? place.y;
+        node.x = place.x;
+
+        this.placeNode(id, node, true);
     }
 
     /**

@@ -62,6 +62,10 @@ export const ContextMenuLaterAttribute = "data-ui-context-menu-later";
 export const ContextMenuTemplateAttribute = "data-ui-context-menu-template";
 /** On a part of a context menu's owner: the name of the owner's menu a right press there opens. */
 export const ContextMenuUseAttribute = "data-ui-context-menu-use";
+/** On a menu entry opting into an inline trailing `⋮` button (`IContextMenuButtonComponent.ShowContextMenuButton`). */
+export const ContextMenuButtonAttribute = "data-ui-context-menu-button";
+/** On the inline trailing `⋮` button that opens its row's or entry's context menu on click. */
+export const ContextMenuTriggerAttribute = "data-ui-context-menu-trigger";
 /**
  * On a context menu's owner, or a part of it naming one of its menus (a node a package draws): its action bar's alignment over
  * it — `end`, `start` or `center`.
@@ -100,6 +104,8 @@ export const CellFocusAttribute = "data-ui-cell-focus";
 export const CellKeyEventName = "ui-cell-key";
 /** The words of a component's tooltip, where it shows them, and a mark inside a control the tooltip belongs to instead. */
 export const TooltipAttribute = "data-ui-tooltip";
+export const TooltipTitleAttribute = "data-ui-tooltip-title";
+export const TooltipImageAttribute = "data-ui-tooltip-image";
 export const TooltipPlacementAttribute = "data-ui-tooltip-placement";
 /** On an element whose tooltip is shown as written (`TooltipPlain`): its words, written and pushed, are text, never inline markup. */
 export const TooltipPlainAttribute = "data-ui-tooltip-plain";
@@ -227,6 +233,8 @@ export const TemporalUnitAttribute = "data-ui-temporal-unit";
 export const TemporalCellAttribute = "data-ui-temporal-cell";
 /** Client-only: on a clock column, where the engine parked its chosen reading; a column standing elsewhere was moved by hand. */
 export const TemporalCentredAttribute = "data-ui-temporal-centred";
+/** Client-only: on a calendar cell rendered in the scroll buffer above or below the visible window. */
+export const TemporalBufferAttribute = "data-ui-temporal-buffer";
 /** Client-only: on a time input's segment, the unit it edits. */
 export const TemporalSegmentAttribute = "data-ui-temporal-segment";
 /** Client-only: on a time input's segments, the format they were built from, so a live DisplayFormat patch rebuilds them. */
@@ -385,6 +393,7 @@ export const RegionAttribute = "data-ui-region";
 export const MenuItemKindAttribute = "data-ui-menu-item-kind";
 /** A menu's root, its entry, its passive section caption and rule, a check entry turned on, and the entry of the current page. */
 export const MenuRootClass = "ui-menu";
+export const MenuDividerClass = "ui-menu--divider";
 export const MenuItemClass = "ui-menu-item";
 const MenuHeaderClass = "ui-menu-header";
 const MenuSeparatorClass = "ui-menu-separator";
@@ -920,8 +929,11 @@ export const LongPressHoldEventName = "ui-long-press-hold";
 /** Client-only: raised where a shown hold ended: the menu it asked for opened, or the finger let go, moved on or became a scroll. */
 export const LongPressHoldEndEventName = "ui-long-press-hold-end";
 
+export const MenuFooterClass = "ui-menu__footer";
 export const MenuHostClass = "ui-menu__host";
 export const MenuItemWrapperClass = "ui-menu__item";
+export const MenuItemWithMoreClass = "ui-menu__item--more";
+export const MenuItemMoreClass = "ui-menu__item-more";
 export const TextClass = "ui-text";
 export const TextBodyClass = "ui-text__body";
 export const TextHeaderClass = "ui-text__header";
@@ -1226,9 +1238,11 @@ export const TabsViewOverflowingClass = "ui-tabs-view--overflowing";
 export const TabIdPrefix = "ui-tab";
 export const TabPanelIdPrefix = "ui-tab-panel";
 
-/** Client-only: a date picker's day and month cells, as the calendar engine draws them. */
+/** Client-only: a date picker's day, month and year cells and their scrolling viewport, as the calendar engine draws them. */
 export const TemporalInputDayClass = "ui-temporal-input__day";
 export const TemporalInputMonthClass = "ui-temporal-input__month";
+export const TemporalInputYearClass = "ui-temporal-input__year";
+export const TemporalInputCalendarScrollClass = "ui-temporal-input__calendar-scroll";
 
 export const TemporalInputClass = "ui-temporal-input";
 export const TemporalInputValueInputClass = "ui-temporal-input__value-input";
@@ -1269,6 +1283,12 @@ export const TooltipTextAttribute = "data-ui-tooltip-text";
 export const TooltipClass = "ui-tooltip";
 // Client-only: words carrying a link, which the pointer may press: any other tooltip lets a press through to the control under it.
 export const TooltipLinkedClass = "ui-tooltip--linked";
+// Client-only: card tooltip layout and its parts (`TooltipTitle`, `TooltipImage`).
+export const TooltipCardClass = "ui-tooltip--card";
+export const TooltipImageClass = "ui-tooltip__image";
+export const TooltipContentClass = "ui-tooltip__content";
+export const TooltipTitleClass = "ui-tooltip__title";
+export const TooltipBodyClass = "ui-tooltip__body";
 
 export const TreeRowFoldedClass = "ui-tree__row--folded";
 export const TreeNodeTextClass = "ui-tree-node__text";
@@ -1582,6 +1602,12 @@ export const TableCellClass = "ui-table__cell";
 
 export const TableCellPinnedClass = "ui-table__cell--pinned";
 
+export const RowMoreClass = "ui-row__more";
+
+export const TooltipImagePlacementAttribute = "data-ui-tooltip-image-placement";
+
+export const TooltipCardTopClass = "ui-tooltip--card-top";
+
 /** The names above a package reads too, handed to it as `names` so a rename here reaches it. */
 export const pluginDomNames = {
     componentId: ComponentIdAttribute,
@@ -1658,7 +1684,10 @@ export const pluginDomNames = {
     badgeWarningClass: BadgeWarningClass,
     badgeSurfaceClass: BadgeSurfaceClass,
     itemsVersion: ItemsVersionAttribute,
-    fileMaxSize: FileMaxSizeAttribute
+    fileMaxSize: FileMaxSizeAttribute,
+    tooltipTitle: TooltipTitleAttribute,
+    tooltipImage: TooltipImageAttribute,
+    tooltipImagePlacement: TooltipImagePlacementAttribute
 } as const;
 
 /** A value as the inside of a quoted attribute selector: a quote, a backslash and a control character escaped. */

@@ -77,6 +77,12 @@ export class CollapsibleEngine {
 
         const before = measureFold(component, parts);
         const axis = foldAxis(component);
+        const across = acrossOf(axis);
+        const beforeExtra = parts.extraContents.map(extra => {
+            const rect = extra.getBoundingClientRect();
+
+            return { along: rect[axis], across: rect[across] };
+        });
         const animates = canPlayFold(component);
         const heldRegion = collapsed && animates && axis === "width" ? inFlowSideRegionOf(component) : null;
         const heldRegionWidth = heldRegion === null ? 0 : heldRegion.getBoundingClientRect().width;
@@ -95,7 +101,7 @@ export class CollapsibleEngine {
 
         try {
             this.apply(component, collapsed);
-            this.playFold(component, parts, before, collapsed, () => {
+            this.playFold(component, parts, before, beforeExtra, collapsed, () => {
                 if (holdsVisibility) {
                     holdsVisibility = false;
                     component.style.removeProperty("--ui-visibility-motion");
@@ -129,8 +135,11 @@ export class CollapsibleEngine {
     }
 
     private partsOf(component: HTMLElement, toggle: HTMLElement): FoldParts {
+        const contents = [...component.querySelectorAll<HTMLElement>(`:scope > .${CollapsibleContentClass}`)];
+
         return {
-            content: component.querySelector<HTMLElement>(`:scope > .${CollapsibleContentClass}`),
+            content: contents[0] ?? null,
+            extraContents: contents.slice(1),
             bar: component.querySelector<HTMLElement>(`:scope > .${CollapsibleBarClass} > .${CollapsibleBarContentClass}`),
             toggle
         };
@@ -142,11 +151,19 @@ export class CollapsibleEngine {
     }
 
     // Measured and slid, not transitioned: an auto size is not a length CSS can interpolate.
-    private playFold(component: HTMLElement, parts: FoldParts, before: FoldSize, collapsed: boolean, beforeReflow?: () => void): void {
+    private playFold(component: HTMLElement, parts: FoldParts, before: FoldSize, beforeExtra: readonly { readonly along: number; readonly across: number }[], collapsed: boolean, beforeReflow?: () => void): void {
         if (!canPlayFold(component))
             return;
 
-        const frames = foldKeyframes(foldAxis(component), before, measureFold(component, parts), collapsed);
+        const axis = foldAxis(component);
+        const across = acrossOf(axis);
+        const after = measureFold(component, parts);
+        const afterExtra = parts.extraContents.map(extra => {
+            const rect = extra.getBoundingClientRect();
+
+            return { along: rect[axis], across: rect[across] };
+        });
+        const frames = foldKeyframes(axis, before, after, collapsed);
 
         if (frames === null)
             return;
@@ -166,6 +183,21 @@ export class CollapsibleEngine {
 
         if (parts.content !== null)
             animations.push(parts.content.animate(frames.content, options));
+
+        const acrossMoves = Math.abs(before.componentAcross - after.componentAcross) >= 0.5;
+
+        for (let i = 0; i < parts.extraContents.length; i++) {
+            const openExtra = collapsed ? beforeExtra[i] : afterExtra[i];
+            const fades = (collapsed ? afterExtra[i].along : beforeExtra[i].along) === 0;
+            const held: Keyframe = acrossMoves
+                ? { [axis]: `${openExtra.along}px`, [across]: `${openExtra.across}px`, visibility: "visible" }
+                : { [axis]: `${openExtra.along}px`, visibility: "visible" };
+
+            animations.push(parts.extraContents[i].animate([
+                { ...held, opacity: fades && !collapsed ? 0 : 1 },
+                { ...held, opacity: fades && collapsed ? 0 : 1 }
+            ], options));
+        }
 
         if (parts.bar !== null)
             animations.push(parts.bar.animate(frames.bar, options));
@@ -202,6 +234,7 @@ type FoldAxis = "width" | "height";
 /** What moves in a fold besides the component: its content, what shares the switch's row, and the switch. */
 type FoldParts = {
     readonly content: HTMLElement | null;
+    readonly extraContents: readonly HTMLElement[];
     readonly bar: HTMLElement | null;
     readonly toggle: HTMLElement;
 };

@@ -319,7 +319,7 @@ export class LayeredSheet {
     }
 
     /** Runs the layered layout, snapped to the grid; a long edge's via-points move with the end it runs level with and stand at the layer's edge facing the bend — remembered positions tell laid-out nodes from hand-placed ones. */
-    private layout(sizes: readonly { id: string; width: number; height: number }[]): ReturnType<typeof layered> {
+    private layout(sizes: readonly { id: string; width: number; height: number }[], subset?: { readonly only: ReadonlySet<string>; readonly originX: number; readonly originY: number }): ReturnType<typeof layered> {
         let widest = 0;
 
         // A loop rather than a spread: thousands of nodes pass more arguments than a call may take. Only nodes whose extent exceeds
@@ -337,14 +337,17 @@ export class LayeredSheet {
         const turned = this.direction === "left" || this.direction === "up";
         const step = this.services.settings?.snapping === true ? this.services.settings.gridSize : 0;
         const boxes = sizes.map(size => ({ id: size.id, ...this.box(size.id, size.width, size.height, widest) }));
-        const links = this.host.links();
+        const allLinks = this.host.links();
+        const links = subset === undefined ? allLinks : allLinks.filter(link => subset.only.has(link.from) && subset.only.has(link.to));
         const result = layered(boxes, links, {
             direction: this.direction,
             nodeGap: this.options.nodeGap,
             layerGap: this.options.layerGap,
             layerGaps: (layers, baseGap) => gapsAfterLinks(links, this.backEdges, layers, baseGap),
             lineStep: step,
-            layerStep: step
+            layerStep: step,
+            originX: subset?.originX,
+            originY: subset?.originY
         });
         const unsnappedLine = new Map<string, number>();
         const moved = new Map<string, Point>();
@@ -381,7 +384,7 @@ export class LayeredSheet {
             }
         }
 
-        for (const link of this.host.links()) {
+        for (const link of links) {
             const route = result.routes.get(link.id);
             const fromMove = moved.get(link.from);
             const toMove = moved.get(link.to);
@@ -442,22 +445,52 @@ export class LayeredSheet {
         return { x: turned ? width : 0, y: height / 2 };
     }
 
-    /** Where Arrange puts each moving node: the whole layout, remembered as the one edges keep their routes by. */
+    /** Where Arrange puts each moving node: the whole layout from the origin, or a selection anchored at its own box's top-left. */
     public arrange(sizes: ReadonlyMap<string, { width: number; height: number }>, only: ReadonlySet<string> | undefined): Map<string, Point> {
-        const layout = this.layout(this.host.nodeIds().map(id => ({ id, width: sizes.get(id)?.width ?? 0, height: sizes.get(id)?.height ?? 0 })));
-        const positions = layout.positions;
+        if (only === undefined) {
+            const layout = this.layout(this.host.nodeIds().map(id => ({ id, width: sizes.get(id)?.width ?? 0, height: sizes.get(id)?.height ?? 0 })));
 
-        this.laidAt = new Map(layout.positions);
-        this.routes = layout.routes;
+            this.laidAt = new Map(layout.positions);
+            this.routes = layout.routes;
 
-        if (only !== undefined) {
-            for (const id of [...positions.keys()]) {
-                if (!only.has(id))
-                    positions.delete(id);
+            return layout.positions;
+        }
+
+        const movingIds = this.host.nodeIds().filter(id => only.has(id) && this.placementOf(id)?.pinned !== true);
+
+        if (movingIds.length === 0)
+            return new Map();
+
+        let originX = Number.POSITIVE_INFINITY;
+        let originY = Number.POSITIVE_INFINITY;
+
+        for (const id of movingIds) {
+            const current = this.placementOf(id) ?? this.services.nodeRect(id);
+
+            if (current !== null && current !== undefined) {
+                originX = Math.min(originX, current.x);
+                originY = Math.min(originY, current.y);
             }
         }
 
-        return positions;
+        const movingSet = new Set(movingIds);
+        const layout = this.layout(
+            movingIds.map(id => ({ id, width: sizes.get(id)?.width ?? 0, height: sizes.get(id)?.height ?? 0 })),
+            { only: movingSet, originX: Number.isFinite(originX) ? originX : 0, originY: Number.isFinite(originY) ? originY : 0 }
+        );
+
+        for (const [id, point] of layout.positions)
+            this.laidAt.set(id, point);
+
+        for (const link of this.host.links()) {
+            if (movingSet.has(link.from) || movingSet.has(link.to))
+                this.routes.delete(link.id);
+        }
+
+        for (const [id, route] of layout.routes)
+            this.routes.set(id, route);
+
+        return layout.positions;
     }
 
     /** Where a link's edge leaves and enters: a forward edge from the side facing the next layer to the one facing the last; a backward edge arcs clear of the layers it runs back over. */
@@ -487,6 +520,7 @@ export class LayeredSheet {
 
             const turn = (point: Point): LanePoint => (ends.axis === "vertical" ? { along: point.y * sign, across: point.x } : { along: point.x * sign, across: point.y });
             const stops = [ends.from, ...ends.via ?? [], ends.to];
+            const moving = this.services.isMovingNode?.(link.from) === true || this.services.isMovingNode?.(link.to) === true;
 
             for (let leg = 0; leg + 1 < stops.length; leg++) {
                 legs.push({
@@ -494,7 +528,10 @@ export class LayeredSheet {
                     from: turn(stops[leg]),
                     to: turn(stops[leg + 1]),
                     source: leg === 0 ? link.from : `${link.id}#${leg}`,
-                    target: leg + 2 === stops.length ? link.to : `${link.id}#${leg + 1}`
+                    target: leg + 2 === stops.length ? link.to : `${link.id}#${leg + 1}`,
+                    sourceBox: leg === 0 ? link.from : undefined,
+                    targetBox: leg + 2 === stops.length ? link.to : undefined,
+                    moving
                 });
             }
         }
@@ -502,6 +539,9 @@ export class LayeredSheet {
         const boxes: LaneBox[] = [];
 
         for (const id of this.host.nodeIds()) {
+            if (this.services.isMovingNode?.(id) === true)
+                continue;
+
             const rect = this.services.nodeRect(id);
 
             if (rect === null)
@@ -512,10 +552,12 @@ export class LayeredSheet {
             const alongSecond = ((down ? rect.y + height : rect.x + rect.width)) * sign;
 
             boxes.push({
+                id,
                 alongStart: Math.min(alongFirst, alongSecond),
                 alongEnd: Math.max(alongFirst, alongSecond),
                 acrossStart: down ? rect.x : rect.y,
-                acrossEnd: down ? rect.x + rect.width : rect.y + height
+                acrossEnd: down ? rect.x + rect.width : rect.y + height,
+                centered: this.box(id, rect.width, rect.height, 0).anchor !== undefined
             });
         }
 

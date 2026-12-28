@@ -368,13 +368,17 @@ export class ProductionKind extends DraftedLayeredKind<ProductionDocument, Produ
     /** Copies of the resources as the viewer's own; a recipe is its edges, so a copy of one without them would be nothing. */
     public duplicate(itemIds: ReadonlySet<string>): readonly string[] | null {
         const resources = [...itemIds].filter(id => this.canDuplicate(id));
-        // A resource carries no edge of its own — its links are its recipes' amounts — so a copy has nothing to shape.
-        const copies = resources.length === 0 ? [] : this.collection.duplicate(resources, this.services.settings.gridSize * 2, () => {});
+        const copies = resources.length === 0 ? [] : this.collection.duplicate(resources, this.services.settings.gridSize * 2, this.prepareCopy());
 
         return copies.length === 0 ? null : copies;
     }
 
-    public canDuplicate(id: string): boolean {
+    protected override prepareCopy(): () => void {
+        // A resource carries no edge of its own — its links are its recipes' amounts — so a copy has nothing to shape.
+        return () => {};
+    }
+
+    public override canDuplicate(id: string): boolean {
         return this.editable && this.resource(id) !== undefined;
     }
 
