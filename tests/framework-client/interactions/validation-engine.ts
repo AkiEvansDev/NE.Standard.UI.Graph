@@ -5,14 +5,14 @@
 import { CollapsedAttribute, ComponentSelector, cssAttributeValue, FocusHolderAttribute, FormIdAttribute, HiddenClass, InvalidClass as ErrorClass, PopupRoleSelector, TemporalEndAttribute, ValidationMessageAttribute as MessageAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
 import type { ComponentResolveResult, DomRegistry } from "../addressing/dom-registry.ts";
 import { findOwningComponentAddress, readComponentId } from "../addressing/dom-registry.ts";
-import { matchesDynamicParameters } from "../addressing/dynamic-parameters.ts";
+import { collectEnclosingItemHosts, collectEnclosingParameters, matchesDynamicParameters, readParameterCount, sharesItemHosts } from "../addressing/dynamic-parameters.ts";
 import type { ValueReaderRegistry } from "../extensions/value-readers.ts";
 import { resolveValueHolder } from "../extensions/value-readers.ts";
 import { getIdValue, getPropertyKeyName, getValidationTrigger, rowKeysText } from "../metadata/metadata-index.ts";
 import type { MetadataIndex, ServerValidationUIUpdate, WebRenderPropertyReferenceMetadata, WebRenderValidationMetadata } from "../metadata/metadata-index.ts";
 import { prefersReducedMotion } from "../rendering/motion.ts";
 import { clientStrings, readTextWords } from "../rendering/client-strings.ts";
-import { listen } from "../runtime/cleanup-scope.ts";
+import { listen, trackObserver } from "../runtime/cleanup-scope.ts";
 import { isPhrase } from "../rendering/words.ts";
 import type { PropertyPatchTarget, PropertyValueChange } from "../state/property-state-store.ts";
 import { observeComponents } from "./dom-mutations.ts";
@@ -84,6 +84,7 @@ type Refusal = ValidationDisplay & { readonly property: string };
 /** The lines another component's property holds for the fields that name it, and that property. */
 type MessageLines = {
     readonly target: WebRenderPropertyReferenceMetadata;
+    readonly dynamicParameters: readonly unknown[];
     readonly lines: Map<Element, ValidationDisplay>;
 };
 
@@ -134,6 +135,7 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
         // A field reads its own message alone: a row put into a list is that row's fields, not every field the list already showed.
         this.applyRenderedMessages(this.root.querySelectorAll<HTMLElement>(RenderedSelector));
         observeComponents(this.root, RenderedSelector, { childList: true, addedOnly: true }, components => this.applyRenderedMessages(components));
+        this.observeDisconnectedMessageSources();
 
         // The lines were written again by their marks; a mark's tooltip and the lines another property holds are this engine's.
         clientStrings.onChange(() => {
@@ -697,12 +699,14 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
         if (target === undefined)
             return;
 
-        const key = `${getIdValue(target.message.componentId)}:${target.message.propertyId}`;
+        const targetId = getIdValue(target.message.componentId);
+        const targetParameters = this.resolveTargetParameters(targetId, element);
+        const key = `${targetId}:${target.message.propertyId}:${rowKeysText(targetParameters)}`;
         let held = this.messageLines.get(key);
 
         if (display !== undefined) {
             if (held === undefined) {
-                held = { target: target.message, lines: new Map<Element, ValidationDisplay>() };
+                held = { target: target.message, dynamicParameters: targetParameters, lines: new Map<Element, ValidationDisplay>() };
                 this.messageLines.set(key, held);
             }
 
@@ -711,28 +715,77 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
         else {
             if (held === undefined || !held.lines.delete(element))
                 return;
-
-            if (held.lines.size === 0)
-                this.messageLines.delete(key);
         }
 
-        this.writeLines(held);
+        this.writeLines(key, held);
+    }
+
+    private resolveTargetParameters(targetId: number, source: Element): readonly unknown[] {
+        const sourceParameters = collectEnclosingParameters(source);
+
+        if (sourceParameters.length === 0 || targetId <= 0)
+            return [];
+
+        const sourceHosts = collectEnclosingItemHosts(source);
+        const maxDepth = Math.min(sourceParameters.length, sourceHosts.length);
+
+        if (typeof this.options.dom.findComponent === "function") {
+            for (let depth = maxDepth; depth >= 0; depth--) {
+                const scope = sourceParameters.slice(0, depth);
+                const found = this.options.dom.findComponent(targetId, scope);
+
+                if (found !== null && matchesDynamicParameters(found, scope) && sharesItemHosts(found, sourceHosts, depth))
+                    return scope;
+            }
+        }
+
+        const sample = this.options.dom.findAllComponents(targetId, [])[0] ?? null;
+
+        if (sample === null)
+            return [];
+
+        const expected = readParameterCount(sample);
+        return expected > 0 && sharesItemHosts(sample, sourceHosts, Math.min(expected, maxDepth))
+            ? sourceParameters.slice(0, Math.min(expected, maxDepth))
+            : [];
     }
 
     /** Writes a property's lines in the page's language; a field taken out of the page without putting itself right first leaves none. */
-    private writeLines(held: MessageLines): void {
+    private writeLines(key: string, held: MessageLines): void {
         for (const field of [...held.lines.keys()]) {
             if (!field.isConnected)
                 held.lines.delete(field);
         }
 
+        if (held.lines.size === 0)
+            this.messageLines.delete(key);
+
         // The lines are the page's words already: the target shows them as written rather than looking them up a second time.
-        this.options.propertyPatchEngine.applyPropertyValue({ ...held.target, content: true }, [],[...held.lines.values()].map(messageWords).join("\n"), true);
+        this.options.propertyPatchEngine.applyPropertyValue({ ...held.target, content: true }, held.dynamicParameters, [...held.lines.values()].map(messageWords).join("\n"), true);
     }
 
     private rewriteMessageLines(): void {
-        for (const held of this.messageLines.values())
-            this.writeLines(held);
+        for (const [key, held] of [...this.messageLines.entries()])
+            this.writeLines(key, held);
+    }
+
+    private observeDisconnectedMessageSources(): void {
+        if (typeof MutationObserver !== "function")
+            return;
+
+        trackObserver(new MutationObserver(records => {
+            if (this.messageLines.size === 0 || !records.some(record => record.removedNodes.length > 0))
+                return;
+
+            for (const [key, held] of [...this.messageLines.entries()]) {
+                for (const field of held.lines.keys()) {
+                    if (!field.isConnected) {
+                        this.writeLines(key, held);
+                        break;
+                    }
+                }
+            }
+        })).observe(this.root, { childList: true, subtree: true });
     }
 
     private resolveDisplay(componentId: number, element: Element): ValidationDisplay | undefined {
@@ -889,7 +942,7 @@ export class ValidationEngine implements FieldValidation, EntryValidation, Shown
         for (const [key, held] of [...this.messageLines]) {
             held.lines.clear();
             this.messageLines.delete(key);
-            this.writeLines(held);
+            this.writeLines(key, held);
         }
 
         const components = this.root instanceof Element && this.root.matches(ComponentSelector)

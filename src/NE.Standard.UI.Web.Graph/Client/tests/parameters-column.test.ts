@@ -61,7 +61,7 @@ function stage(...page: FakeElement[]): Stage {
         },
         context: {
             root: fakeDocument.body,
-            names: { componentId: "data-ui-id", tooltip: "data-ui-tooltip" },
+            names: { componentId: "data-ui-id", tooltip: "data-ui-tooltip", key: "data-ui-key", itemsHost: "data-ui-items-host" },
             strings: { write: () => undefined },
             focus: { first: () => null },
             states: { isInert: (element: FakeElement) => inert.has(element) },
@@ -209,4 +209,93 @@ test("an inert canvas or inert column refuses parameter edits and removal, and d
     page.inert.clear();
     page.parameters.dispose();
     assert.equal(panel.listenerCount("click"), 0);
+});
+
+test("templated canvases in sibling rows bind strictly to the parameters column in their own dynamicParameters scope", () => {
+    const panelA = column("7");
+    const panelB = column("7");
+    const canvasA = FakeElement.of("ui-graph", { "data-ui-id": "7" });
+    const canvasB = FakeElement.of("ui-graph", { "data-ui-id": "7" });
+    const rowA = FakeElement.of("ui-row", { "data-ui-key": "row-a" }).append(canvasA, panelA);
+    const rowB = FakeElement.of("ui-row", { "data-ui-key": "row-b" }).append(canvasB, panelB);
+    const host = FakeElement.of("ui-items-host", { "data-ui-items-host": "" }).append(rowA, rowB);
+    fakeDocument.body.replaceChildren(host);
+
+    const makeParameters = (canvas: FakeElement, amount: number): NodesParameters => {
+        const doc: GraphDocument = {
+            nodes: [{ id: "b", type: "Fields", x: 0, y: 0, title: "Rate", color: null, pinned: false, values: { Amount: amount } }],
+            edges: [],
+            groups: [],
+            key: null,
+            parameters: [{ node: "b", pin: "Amount" }]
+        };
+        const services = {
+            root: canvas,
+            settings: { readOnly: false },
+            documentState: { document: doc, edited: () => undefined },
+            context: {
+                root: fakeDocument.body,
+                names: { componentId: "data-ui-id", tooltip: "data-ui-tooltip", key: "data-ui-key", itemsHost: "data-ui-items-host" },
+                strings: { write: () => undefined },
+                focus: { first: () => null },
+                states: { isInert: () => false },
+                values: { isRefused: () => false },
+                properties: {
+                    set: (element: FakeElement, name: string, value: unknown) => {
+                        if (name === "Value")
+                            element.setAttribute("data-written", String(value));
+                    }
+                }
+            }
+        };
+
+        return new NodesParameters(real<CanvasServices<GraphDocument>>(services), {
+            types: new Map([[fieldsType.key, fieldsType]]),
+            setValue: () => undefined,
+            readValue: () => amount,
+            show: () => undefined,
+            cloneEditor: () => real(new FakeElement())
+        });
+    };
+
+    const paramsB = makeParameters(canvasB, 99);
+    paramsB.draw();
+
+    // Row B's canvas writes only into panelB and leaves panelA untouched.
+    assert.equal(rows(panelA).length, 0);
+    assert.equal(rows(panelB).length, 1);
+    assert.equal(rows(panelB)[0].children[1].getAttribute("data-written"), "99");
+
+    const paramsA = makeParameters(canvasA, 11);
+    paramsA.draw();
+
+    assert.equal(rows(panelA).length, 1);
+    assert.equal(rows(panelA)[0].children[1].getAttribute("data-written"), "11");
+    assert.equal(rows(panelB)[0].children[1].getAttribute("data-written"), "99");
+});
+
+test("canvas inert transitions mirror onto sibling parameter editors and remove controls, and detached panels are pruned", () => {
+    const firstPanel = column("7");
+    const page = stage(firstPanel);
+
+    page.inert.add(page.canvas);
+    page.parameters.draw();
+
+    const [firstField, firstRemove] = [rows(firstPanel)[0].children[1], rows(firstPanel)[0].children[2]];
+    assert.equal(page.values.get(firstField)?.Enabled, false);
+    assert.equal(page.values.get(firstRemove)?.Enabled, false);
+
+    page.inert.delete(page.canvas);
+    page.parameters.syncInert();
+    assert.equal(page.values.get(firstField)?.Enabled, true);
+    assert.equal(page.values.get(firstRemove)?.Enabled, true);
+
+    firstPanel.remove();
+    const secondPanel = column("7");
+    fakeDocument.body.append(secondPanel);
+    page.parameters.draw();
+
+    // Clicking remove on the detached firstPanel no longer fires after listen(secondPanel) pruned it.
+    firstRemove.dispatchEvent(new FakeEvent("click"));
+    assert.deepEqual(page.document.parameters, [{ node: "b", pin: "Amount" }]);
 });

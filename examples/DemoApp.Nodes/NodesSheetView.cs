@@ -113,11 +113,12 @@ internal abstract class NodesSheetView : NodesDemoView
             .SetCanvasHeight(CanvasHeight)
             .SetHeight(UILayoutLength.Fill())
             .SetShowMinimap(true)
-            // Run, Run all and Stop in the canvas's top corner; the save command hands a run's save to the package's UINodeRuns.
+            // Run, Run all and Stop in the canvas's top corner.
             .SetShowRunPanel(true)
             // A node's frequent entries as icons in a bar above the node pressed: the node menu's own, a press on one its entry's
             // press; a long press on a phone opens the menu with them atop it.
             .SetNodeActionBar()
+            .OnRun(nameof(NodesSheetController.RunAsync), UIGraphArguments.Reason("reason"))
             .OnStop(nameof(NodesSheetController.Stop))
             // Held in the browser until a save sends it: the sheet is the viewer's until then.
             .SetFormId(NodesSheetController.CanvasForm)

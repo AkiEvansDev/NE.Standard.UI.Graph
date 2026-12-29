@@ -67,6 +67,7 @@ export class ItemsVirtualizationEngine {
 
     // Rows kept as drawn through a change of their item for the focus they hold, drawn anew from it once the focus has left them.
     private readonly keptAsDrawn = new WeakSet<Element>();
+    private readonly rowsMountedHandlers: ((host: Element) => void)[] = [];
     private disposed = false;
 
     public constructor(options: ItemsVirtualizationEngineOptions) {
@@ -1234,6 +1235,11 @@ export class ItemsVirtualizationEngine {
             state.first = first;
             state.last = last;
             this.options.dom.invalidate(host);
+
+            if (changed) {
+                for (const handler of this.rowsMountedHandlers)
+                    handler(host);
+            }
         }
 
         state.laidOut = rows;
@@ -1261,6 +1267,11 @@ export class ItemsVirtualizationEngine {
                 this.layout(host, state, true);
             }
         }
+    }
+
+    /** Notifies listeners whenever newly rendered row DOM elements are mounted into a virtualized host. */
+    public addRowsMountedHandler(handler: (host: Element) => void): void {
+        this.rowsMountedHandlers.push(handler);
     }
 
     private renderRow(state: VirtualHostState, entry: VirtualEntry, ancestors: readonly ItemStackEntry[]): Element | null {

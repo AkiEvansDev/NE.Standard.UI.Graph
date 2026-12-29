@@ -352,6 +352,21 @@ export class ItemDragEngine {
     /** Drops what was taken on the component at the element, as a plain drag for a cut and a copy gesture for a copy would. */
     private paste(domEvent: KeyboardEvent, element: Element): void {
         const clipboard = this.clipboard;
+
+        if (clipboard !== null) {
+            const { items, cut } = clipboard;
+            const sourceStillOpen = (!items.root.isConnected
+                || (!isInert(items.root)
+                    && items.root.getAttribute(DragKindAttribute) === items.kind
+                    && offeredItems(items.root, items.host, items.rows)?.effects.has(cut ? "move" : "copy") === true))
+                && items.rows.every(row => !row.isConnected || (items.root.contains(row) && isLiftable(row)));
+
+            if (!sourceStillOpen) {
+                this.letGo();
+                return;
+            }
+        }
+
         const target = clipboard === null ? null : this.targetOf(clipboard.items, element);
         const effect = clipboard === null || target === null ? null : effectOf(clipboard.items, target, !clipboard.cut);
 

@@ -12,8 +12,9 @@ import type { CanvasSettings } from "./canvas-settings.ts";
 const AutoSaveReason = "auto";
 /** Idle delay before an automatic save sends its snapshot, coalescing rapid edits and drags without blocking explicit saves. */
 export const AutoSaveDelayMs = 400;
-// `GraphEvents.Save` on the server: the package's own name, since another package's plain `save` would take its registration.
+// `GraphEvents.Save` and `GraphEvents.Run` on the server: the package's own names, since another package's plain `save` would take its registration.
 const SaveEventName = "graph-save";
+export const RunEventName = "graph-run";
 
 const liveDocumentValues = new WeakMap<Element, unknown>();
 
@@ -42,6 +43,7 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
     private readonly settings: CanvasSettings;
     private readonly callbacks: DocumentStateCallbacks;
     private readonly values: ValueReading;
+    private readonly isInert: () => boolean;
 
     private documentValue: TDocument;
     /** Counts every change of the document, edit and replacement alike: a reader compares it rather than the document's text. */
@@ -49,20 +51,30 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
     private readonly history: DocumentHistory<TDocument>;
     // The document a save put on the wire, held until the command answers: the canvas is clean only when the server has it.
     private sent: string | null = null;
-    // A save asked for while one was on its way, by its reason: it goes when the first has answered, rather than being dropped.
-    private queuedSave: string | null = null;
+    // A save asked for while one was on its way, by its reason and event: it goes when the first has answered, rather than being dropped.
+    private queuedSave: { readonly reason: string; readonly eventName: string } | null = null;
     // Every save is numbered, so an answer is matched to the save it answers: one settled early — a run began on it — answers late.
     private saves = 0;
     private sentId = 0;
     private holdingValue = false;
     private autoSaveTimer: ReturnType<typeof setTimeout> | undefined;
+    private deferredAutoSave = false;
 
-    public constructor(root: HTMLElement, valueElement: HTMLElement, settings: CanvasSettings, read: (value: unknown) => TDocument, callbacks: DocumentStateCallbacks, values: ValueReading) {
+    public constructor(
+        root: HTMLElement,
+        valueElement: HTMLElement,
+        settings: CanvasSettings,
+        read: (value: unknown) => TDocument,
+        callbacks: DocumentStateCallbacks,
+        values: ValueReading,
+        isInert: () => boolean = () => false
+    ) {
         this.root = root;
         this.valueElement = valueElement;
         this.settings = settings;
         this.callbacks = callbacks;
         this.values = values;
+        this.isInert = isInert;
         this.documentValue = read(readLiveDocumentValue(this.valueElement));
         this.history = new DocumentHistory(this.documentValue, read);
     }
@@ -73,6 +85,7 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
 
     /** Replaces the document with one from the server and restarts undo history; the framework never delivers one while dirty. */
     public load(document: TDocument): void {
+        this.deferredAutoSave = false;
         this.cancelAutoSave();
 
         // The server echoes the saved document straight back; resetting history for it would end the history at every save.
@@ -134,14 +147,32 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
 
     /** Sends any pending automatic save immediately so leaving the canvas or hiding the page never drops a recent edit. */
     public flushAutoSave(): void {
-        if (this.autoSaveTimer === undefined)
+        if (this.autoSaveTimer === undefined && !this.deferredAutoSave)
             return;
 
         this.cancelAutoSave();
         this.save(AutoSaveReason);
     }
 
+    /** Pauses pending automatic saves while the canvas is inert and flushes deferred edits once it turns active again. */
+    public inertChanged(): void {
+        if (this.isInert()) {
+            if (this.autoSaveTimer !== undefined && this.history.dirty) {
+                this.cancelAutoSave();
+                this.deferredAutoSave = true;
+            }
+
+            return;
+        }
+
+        if (this.deferredAutoSave && this.history.dirty && !this.settings.readOnly) {
+            this.deferredAutoSave = false;
+            this.save(AutoSaveReason);
+        }
+    }
+
     private refuseEdit(): void {
+        this.deferredAutoSave = false;
         this.cancelAutoSave();
 
         const present = this.history.revert(this.documentValue);
@@ -180,17 +211,27 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
     }
 
     /** The one moment the value travels: the document goes onto the value element and `change` carries it to the server. */
-    public save(reason = ""): void {
+    public save(reason = "", eventName = SaveEventName): void {
         if (this.settings.readOnly)
             return;
 
+        if (this.isInert()) {
+            if (reason === AutoSaveReason && this.history.dirty) {
+                this.cancelAutoSave();
+                this.deferredAutoSave = true;
+            }
+
+            return;
+        }
+
+        this.deferredAutoSave = false;
         this.cancelAutoSave();
 
         // One save in flight at a time: a second is queued, so its answer can't clear the first's bookkeeping early. A save with a
         // reason of its own (a run) is not replaced by a plain or automatic one, which it saves as well.
         if (this.sent !== null) {
-            if (this.queuedSave === null || !hasOwnReason(this.queuedSave) || hasOwnReason(reason))
-                this.queuedSave = reason;
+            if (this.queuedSave === null || !hasOwnReason(this.queuedSave.reason) || hasOwnReason(reason))
+                this.queuedSave = { reason, eventName };
 
             return;
         }
@@ -209,15 +250,15 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
         this.root.classList.add("ui-graph--saving");
         this.showDirty();
 
-        if (!this.raiseSave(reason, id))
+        if (!this.raiseCommitEvent(eventName, reason, id))
             this.settleFromValue(id, reason);
     }
 
-    /** The event a command waits on; its one key says what the save was for, so a handler can tell Ctrl+S from a run. */
-    private raiseSave(reason: string, id: number): boolean {
+    /** The event a command waits on; its one key says what the save or run was for. */
+    private raiseCommitEvent(eventName: string, reason: string, id: number): boolean {
         const detail = { reason, id, handled: false };
 
-        this.valueElement.dispatchEvent(new CustomEvent(SaveEventName, { bubbles: true, detail }));
+        this.valueElement.dispatchEvent(new CustomEvent(eventName, { bubbles: true, detail }));
 
         return detail.handled;
     }
@@ -248,11 +289,24 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
 
     /** Saves at the server's request, for a command that needs the sheet as shown rather than the last committed one (`SaveDocumentEffect`). */
     public requestSave(reason: string): void {
-        // Read-only: nothing on the canvas can differ from what the server holds, so the event goes with no value behind it.
-        if (this.settings.readOnly)
-            this.raiseSave(reason, ++this.saves);
-        else
-            this.save(reason);
+        if (this.isInert() || this.settings.readOnly)
+            return;
+
+        this.save(reason);
+    }
+
+    /** Runs the sheet from the run panel: commits an editable canvas's own document first, or raises `graph-run` directly when read-only. */
+    public requestRun(reason: string): void {
+        if (this.isInert())
+            return;
+
+        if (this.settings.readOnly) {
+            if (!this.raiseCommitEvent(RunEventName, reason, ++this.saves))
+                this.callbacks.saveSettled?.(false, reason);
+        }
+        else {
+            this.save(reason, RunEventName);
+        }
     }
 
     /** The save command has answered: what it took is clean, and anything edited since it went is not. */
@@ -289,7 +343,7 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
 
         if (queued !== null) {
             this.queuedSave = null;
-            this.save(queued);
+            this.save(queued.reason, queued.eventName);
         }
     }
 
@@ -310,6 +364,7 @@ export class CanvasDocumentState<TDocument extends CanvasDocument> {
     }
 
     private markClean(): void {
+        this.deferredAutoSave = false;
         this.sent = null;
         this.root.classList.remove("ui-graph--dirty", "ui-graph--saving");
 

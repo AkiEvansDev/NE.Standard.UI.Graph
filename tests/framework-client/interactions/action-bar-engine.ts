@@ -16,7 +16,8 @@ import { escapeIsClaimed } from "./field-escape.ts";
 import { isInert } from "./interactive-state.ts";
 import { isPlainKey } from "./keyboard-shortcut.ts";
 import { isBehindModal, OpenDialogSelector } from "./open-dialogs.ts";
-import { registerEscapeLayer } from "./popup-dismissal.ts";
+import { registerEscapeLayer, unwatchPopupOwners, watchPopupOwner } from "./popup-dismissal.ts";
+import type { WatchedPopups } from "./popup-dismissal.ts";
 import { ownControlOf } from "./own-control.ts";
 import { onlyPressWaves } from "./press-wave.ts";
 import { isPointerLast, isTouchLast, liveFocusReturn } from "./popup-focus.ts";
@@ -68,6 +69,20 @@ export class ActionBarEngine {
     private readonly root: ParentNode;
     private readonly components: ComponentIndex | null;
     private readonly shown = new Map<HTMLElement, ShownBar>();
+    private readonly watchedHosts: WatchedPopups = {
+        holding: element => {
+            for (const [host, shown] of this.shown) {
+                if (shown.bar.contains(element))
+                    return { owner: host, popup: shown.bar };
+            }
+
+            return null;
+        },
+        owners: () => this.shown.keys(),
+        closeStranded: () => this.pruneBlockedShown(),
+        closeReformed: () => this.pruneBlockedShown(),
+        closeOutOfSight: () => this.pruneBlockedShown()
+    };
 
     // The host the reader chose, and what it stands for; the host is null while its row is not on the page (a window scrolled past).
     private chosen: HTMLElement | null = null;
@@ -119,6 +134,8 @@ export class ActionBarEngine {
 
         for (const [host, shown] of [...this.shown])
             this.hide(host, shown);
+
+        unwatchPopupOwners(this.watchedHosts);
     }
 
     /**
@@ -344,17 +361,19 @@ export class ActionBarEngine {
 
     /** Chooses a host, or none: its bar shows and every other goes. The one chosen already is left as it stands. */
     private choose(host: HTMLElement | null): void {
+        const next = host !== null && (!host.isConnected || !isInSight(host) || isInert(host)) ? null : host;
+
         // None chosen is also a host waiting for its row to come back (a window scrolled past it), which a choice of none forgets.
-        if (host === null ? this.chosen === null && this.identity === null : host === this.chosen)
+        if (next === null ? this.chosen === null && this.identity === null : next === this.chosen)
             return;
 
-        this.chosen = host;
-        this.identity = host === null ? null : identityOf(host);
+        this.chosen = next;
+        this.identity = next === null ? null : identityOf(next);
         this.watchScope();
         this.sync();
 
-        if (host !== null)
-            this.makeRoomAbove(host);
+        if (next !== null)
+            this.makeRoomAbove(next);
     }
 
     /**
@@ -449,24 +468,34 @@ export class ActionBarEngine {
      * pulled from the host's pin is let go), and a bar shown after it opened stood in the top layer over it.
      */
     private sync(): void {
-        if (this.chosen !== null && isBehindModal(this.chosen)) {
+        if (this.chosen !== null && (isBehindModal(this.chosen) || isInert(this.chosen) || !isInSight(this.chosen))) {
             this.chosen = null;
             this.identity = null;
             this.watchScope();
         }
 
-        for (const [host, shown] of this.shown) {
-            if ((host !== this.chosen && host !== this.menuHost) || !host.isConnected)
+        for (const [host, shown] of [...this.shown]) {
+            if ((host !== this.chosen && host !== this.menuHost) || !host.isConnected || !isInSight(host) || isInert(host))
                 this.hide(host, shown);
         }
 
         for (const host of [this.chosen, this.menuHost]) {
-            if (host !== null && host.isConnected && !this.shown.has(host))
+            if (host !== null && host.isConnected && isInSight(host) && !isInert(host) && !this.shown.has(host))
                 this.show(host);
         }
     }
 
+    private pruneBlockedShown(): void {
+        if (this.menuHost !== null && (!this.menuHost.isConnected || !isInSight(this.menuHost) || isInert(this.menuHost)))
+            this.menuHost = null;
+
+        this.sync();
+    }
+
     private show(host: HTMLElement): void {
+        if (!host.isConnected || !isInSight(host) || isInert(host))
+            return;
+
         // Asked as an opening would ask it, so an engine that sets its entries for what the menu is opened on sets them for this host.
         const menu = actionBarMenuOf(host, true);
 
@@ -504,6 +533,7 @@ export class ActionBarEngine {
         row?.setAttribute(RowBarAttribute, "");
         this.shown.set(host, { bar, menu, observer, row });
         shownAt.set(bar, Date.now());
+        watchPopupOwner(this.watchedHosts, host);
     }
 
     /** Draws a shown bar again, the keyboard kept on the button of the entry it was on. */
@@ -591,9 +621,13 @@ export class ActionBarEngine {
         shown.bar.remove();
         this.shown.delete(host);
 
-        if (this.shown.size === 0 && this.markOutFrame !== null && typeof cancelAnimationFrame === "function") {
-            cancelAnimationFrame(this.markOutFrame);
-            this.markOutFrame = null;
+        if (this.shown.size === 0) {
+            unwatchPopupOwners(this.watchedHosts);
+
+            if (this.markOutFrame !== null && typeof cancelAnimationFrame === "function") {
+                cancelAnimationFrame(this.markOutFrame);
+                this.markOutFrame = null;
+            }
         }
 
         // Another bar over the same row (the one "more" opened beside the chosen) keeps it marked.

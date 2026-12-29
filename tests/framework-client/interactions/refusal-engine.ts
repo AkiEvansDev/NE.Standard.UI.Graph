@@ -2,7 +2,7 @@
 // tooltip, the keyboard, a screen reader) with its children inert; a read-only input's own change is refused here rather than by
 // `disabled`, which takes the focus with it; a disabled link has no `href`, so not even the browser's menu opens it.
 
-import { ComponentIdAttribute, DisabledClass, HrefAttribute, LoadingClass, MenuEntryActingAttribute, ReadOnlyClass } from "../addressing/dom-attributes.ts";
+import { ComponentIdAttribute, ContextMenuTriggerAttribute, DisabledClass, HrefAttribute, LoadingClass, MenuEntryActingAttribute, MenuItemClass, MenuItemWrapperClass, ReadOnlyClass } from "../addressing/dom-attributes.ts";
 import { isSafeLink } from "../rendering/url-safety.ts";
 import { listen, trackObserver } from "../runtime/cleanup-scope.ts";
 import { isInert, isReadOnly } from "./interactive-state.ts";
@@ -38,6 +38,7 @@ export function startRefusals(root: ParentNode = document): void {
     listen(target, "mousedown", refuseDrag, true);
 
     blockAll(root.querySelectorAll(BlockedSelector));
+    syncMenuTriggers(root.querySelectorAll(`.${MenuItemClass}`));
     syncLinks(root.querySelectorAll(`[${HrefAttribute}]`));
     syncRangeTouches(root.querySelectorAll(RangeSelector));
 
@@ -62,6 +63,7 @@ function applyRecord(record: MutationRecord): void {
 
         if (was !== is) {
             setChildrenInert(element, is);
+            syncMenuTrigger(element);
             syncLink(element);
         }
 
@@ -85,6 +87,8 @@ function applyRecord(record: MutationRecord): void {
             setChildrenInert(node, true);
 
         blockAll(node.querySelectorAll(BlockedSelector));
+        syncMenuTrigger(node);
+        syncMenuTriggers(node.querySelectorAll(`.${MenuItemClass}`));
         syncLink(node);
         syncLinks(node.querySelectorAll(`[${HrefAttribute}]`));
         syncRangeTouches([node, ...node.querySelectorAll(RangeSelector)]);
@@ -116,6 +120,44 @@ function syncRangeTouches(elements: Iterable<Element>): void {
 function syncLinks(elements: Iterable<Element>): void {
     for (const element of elements)
         syncLink(element);
+}
+
+function syncMenuTriggers(elements: Iterable<Element>): void {
+    for (const element of elements)
+        syncMenuTrigger(element);
+}
+
+/** Mirrors a menu item's disabled/loading state onto its sibling inline `⋮` trigger button inside `.ui-menu__item`. */
+function syncMenuTrigger(element: Element): void {
+    if (!element.matches(`.${MenuItemClass}`))
+        return;
+
+    const wrapper = element.parentElement;
+
+    if (wrapper === null || wrapper === undefined || !wrapper.matches(`.${MenuItemWrapperClass}`))
+        return;
+
+    const blocked = element.matches(BlockedSelector);
+
+    for (const child of wrapper.children) {
+        if (!child.hasAttribute(ContextMenuTriggerAttribute))
+            continue;
+
+        if (blocked) {
+            makeInert(child);
+            if (child instanceof HTMLButtonElement)
+                child.disabled = true;
+        }
+        else {
+            if (madeInert.has(child)) {
+                madeInert.delete(child);
+                child.removeAttribute("inert");
+            }
+
+            if (child instanceof HTMLButtonElement)
+                child.disabled = false;
+        }
+    }
 }
 
 /**

@@ -55,7 +55,10 @@ public sealed class ResizeImageNode : IGraphNodeAsync
 
     /// <inheritdoc/>
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
-        => Result = await ImageWork.TransformAsync(context, Image, Resize, Share, null, ImageWork.DefaultQuality, cancellationToken).ConfigureAwait(false);
+    {
+        var maxPixels = UINodeImageLimits.Of(context).MaxPixels;
+        Result = await ImageWork.TransformAsync(context, Image, source => Resize(source, maxPixels), Share, null, ImageWork.DefaultQuality, cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>How much of a picture of that size the resize draws from.</summary>
     /// <remarks>
@@ -70,7 +73,7 @@ public sealed class ResizeImageNode : IGraphNodeAsync
         return Mode == ImageResizeMode.Contain ? Math.Min(across, down) : Math.Max(across, down);
     }
 
-    private SKBitmap Resize(SKBitmap source)
+    private SKBitmap Resize(SKBitmap source, long maxPixels)
     {
         var width = Math.Clamp(Width, 1, MaxSide);
         var height = Math.Clamp(Height, 1, MaxSide);
@@ -95,6 +98,6 @@ public sealed class ResizeImageNode : IGraphNodeAsync
 
         using SKImage image = SKImage.FromBitmap(source);
 
-        return ImageWork.Draw(width, height, canvas => canvas.DrawImage(image, from, new SKRect(0, 0, width, height), new SKSamplingOptions(SKCubicResampler.Mitchell)));
+        return ImageWork.Draw(width, height, canvas => canvas.DrawImage(image, from, new SKRect(0, 0, width, height), new SKSamplingOptions(SKCubicResampler.Mitchell)), maxPixels);
     }
 }

@@ -1,13 +1,15 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import { ClearAttribute, ClearTargetAttribute, ComponentSelector, cssAttributeValue, DraftDroppedEventName, FormIdAttribute, SecretFieldAttribute, TemporalEndAttribute, ValueBindingAttribute, ValueKindAttribute } from "../addressing/dom-attributes.ts";
-import { isBufferedMode, isPopoverToggle, isWritableMode, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
+import { findOwningComponentId, isBufferedMode, isPopoverToggle, isWritableMode, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
 import type { ComponentResolveResult, DomRegistry, FormValues, PressedForm } from "../addressing/dom-registry.ts";
+import { collectEnclosingItemHosts, matchesDynamicParameterPrefix } from "../addressing/dynamic-parameters.ts";
 import { clearElementValue } from "../extensions/value-readers.ts";
 import type { ValueReaderRegistry } from "../extensions/value-readers.ts";
 import { isDeferredSurfaceTemplate } from "../addressing/deferred-surface.ts";
 import { isCaretField } from "../interactions/caret-fields.ts";
 import { isInert, isReadOnly } from "../interactions/interactive-state.ts";
 import { focusAsLastInput } from "../interactions/popup-focus.ts";
+import { getIdValue, rowKeysText } from "../metadata/metadata-index.ts";
 import type { MetadataIndex, WebRenderPropertyReferenceMetadata } from "../metadata/metadata-index.ts";
 import { logError, logWarn } from "../metadata/logger.ts";
 import { areValuesEqual } from "../state/value-equality.ts";
@@ -35,6 +37,8 @@ export type ValueBindingEngineOptions = {
     readonly markConflict?: (component: Element, conflicting: boolean) => void;
     /** Says to the person a value that failed to go, which the field still holds and the server lacks (`FailureNotice`). */
     readonly failed?: (error: unknown) => void;
+    /** Writes a bound value back into a newly re-rendered row field (`PropertyPatchEngine.writeBoundValue`). */
+    readonly writeValue?: (element: Element, bindingId: number, value: unknown) => boolean;
 };
 
 /** A field's value the server has not taken, by its binding and row, as a reload carries it over (`unsaved-stash.ts`). */
@@ -90,6 +94,12 @@ export class ValueBindingEngine {
     // Reload-carried values whose fields still live inside an unmounted closed `<template data-ui-dialog-template>`.
     private waitingDialogUnsaved: { readonly unsaved: UnsavedValue; readonly write: (element: Element, bindingId: number, value: unknown) => boolean }[] = [];
 
+    // Logical-address mirrors (`bindingId:rowKeys` / `componentId:rowKeys`) so buffered `OnSubmit` drafts and `ValueConflict` locks survive row DOM redraws (`CollectionChange` Replace/Refill/virtualization).
+    private readonly heldDraftsByAddress = new Map<string, LogicalDraftEntry>();
+    private readonly conflictsByAddress = new Map<string, LogicalConflictEntry>();
+    private readonly droppedSendAddresses = new Set<string>();
+    private virtualConflictSentinel: Element | null = null;
+
     public constructor(options: ValueBindingEngineOptions) {
         this.options = options;
         this.root = options.root ?? document;
@@ -135,8 +145,12 @@ export class ValueBindingEngine {
             this.typed.add(target);
         }
 
-        if (!this.bufferedElements.has(target) && resolveWritableBinding(target, this.options.metadata)?.buffered === true)
-            this.bufferValue(target);
+        if ( resolveWritableBinding(target, this.options.metadata)?.buffered === true) {
+            if (!this.bufferedElements.has(target))
+                this.bufferValue(target);
+
+            this.recordLogicalDraft(target, false);
+        }
     }
 
     /** A draft let go of is held no longer: the fields inside it take the server's values again. */
@@ -146,11 +160,14 @@ export class ValueBindingEngine {
 
         for (const element of [...this.bufferedElements]) {
             if (domEvent.target.contains(element) || !element.isConnected) {
+                if (domEvent.target.contains(element))
+                    this.deleteLogicalDraft(element);
+
                 this.bufferedElements.delete(element);
                 this.packageHeld.delete(element);
                 this.committedBuffered.delete(element);
                 this.refusedElements.delete(element);
-                this.endConflict(element);
+                this.endConflict(element, domEvent.target.contains(element));
             }
         }
 
@@ -172,13 +189,31 @@ export class ValueBindingEngine {
         this.typed.delete(element);
         this.refusedElements.delete(element);
 
-        if (!this.committedBuffered.has(element) && !this.packageHeld.has(element) && !this.conflicted.has(element))
+        if (!this.committedBuffered.has(element) && !this.packageHeld.has(element) && !this.conflicted.has(element)) {
             this.bufferedElements.delete(element);
+            this.deleteLogicalDraft(element);
+        }
+        else if (this.committedBuffered.has(element)) {
+            this.restoreCommittedLogicalDraft(element);
+        }
     }
 
     /** Lets go of every edit a form holds, and answers the fields that held one, for the caller to put the server's values back into. */
     public releaseForm(formId: string): Element[] {
+        this.rehydrateHeldFields();
         const released: Element[] = [];
+
+        for (const [key, entry] of [...this.heldDraftsByAddress]) {
+            if (entry.formId === formId)
+                this.heldDraftsByAddress.delete(key);
+        }
+
+        for (const [key, entry] of [...this.conflictsByAddress]) {
+            if (entry.formId === formId) {
+                this.conflictsByAddress.delete(key);
+                this.droppedSendAddresses.delete(componentAddressKey(entry.componentId, entry.dynamicParameters));
+            }
+        }
 
         for (const element of [...this.bufferedElements]) {
             // A field its row took off the page is let go of here too, rather than held for a submit that can never reach it.
@@ -187,7 +222,7 @@ export class ValueBindingEngine {
                 this.packageHeld.delete(element);
                 this.committedBuffered.delete(element);
                 this.refusedElements.delete(element);
-                this.endConflict(element);
+                this.endConflict(element, false);
                 continue;
             }
 
@@ -198,7 +233,7 @@ export class ValueBindingEngine {
             this.packageHeld.delete(element);
             this.committedBuffered.delete(element);
             this.refusedElements.delete(element);
-            this.endConflict(element);
+            this.endConflict(element, true);
             released.push(element);
         }
 
@@ -257,6 +292,9 @@ export class ValueBindingEngine {
         }
 
         this.waitingDialogUnsaved.length = 0;
+        this.heldDraftsByAddress.clear();
+        this.conflictsByAddress.clear();
+        this.droppedSendAddresses.clear();
 
         return [...released];
     }
@@ -271,6 +309,7 @@ export class ValueBindingEngine {
     /** Lets a held element go; true when it was held, for the caller to put the server's value back into it. */
     public release(element: Element): boolean {
         this.refusedElements.delete(element);
+        this.deleteLogicalDraft(element);
         this.endConflict(element);
         this.packageHeld.delete(element);
         this.committedBuffered.delete(element);
@@ -406,8 +445,10 @@ export class ValueBindingEngine {
 
         if (writable.buffered) {
             this.endConflict(target);
-            if (this.bufferValue(target))
+            if (this.bufferValue(target)) {
                 this.committedBuffered.add(target);
+                this.recordLogicalDraft(target, true);
+            }
             return;
         }
 
@@ -421,7 +462,7 @@ export class ValueBindingEngine {
 
         const trigger = domEvent.target.closest(`[${ClearAttribute}]`);
 
-        if (trigger === null)
+        if (trigger === null || isInert(trigger))
             return;
 
         const componentRoot = trigger.closest(ComponentSelector);
@@ -431,7 +472,7 @@ export class ValueBindingEngine {
             ?? componentRoot?.querySelector(`[${ValueBindingAttribute}]`)
             ?? componentRoot?.querySelector("input, textarea, select");
 
-        if (target === null || target === undefined || isUneditable(target))
+        if (target === null || target === undefined || isInert(target) || isReadOnly(target) || isUneditable(target))
             return;
 
         clearElementValue(target);
@@ -472,13 +513,16 @@ export class ValueBindingEngine {
         if (writable.buffered) {
             // The reader's next edit: held for the next submit as any edit is, the conflict over.
             this.endConflict(target);
-            if (this.bufferValue(target))
+            if (this.bufferValue(target)) {
                 this.committedBuffered.add(target);
+                this.recordLogicalDraft(target, true);
+            }
             return;
         }
 
         // A value sent is held no longer: a package held it only while it was unsent.
         this.bufferedElements.delete(target);
+        this.deleteLogicalDraft(target);
         this.packageHeld.delete(target);
         this.committedBuffered.delete(target);
         await this.syncValueAsync(target, writable.bindingId);
@@ -525,9 +569,11 @@ export class ValueBindingEngine {
             }
         }
 
-        for (const element of this.conflicted.keys()) {
-            if (!element.isConnected)
+        for (const [element, marked] of [...this.conflicted.entries()]) {
+            if (!element.isConnected) {
                 this.conflicted.delete(element);
+                this.options.markConflict?.(marked, false);
+            }
         }
 
         for (const element of this.refusedElements) {
@@ -541,13 +587,20 @@ export class ValueBindingEngine {
      * text fields' words, which a push until `close` is laid under rather than over (`holdsPush`).
      */
     public pressForm(formId: string): PressedForm {
+        this.rehydrateHeldFields();
         const values = new Map<Element, unknown>();
+        const logicalValues = new Map<string, unknown>();
         const press = {};
         const fields: Element[] = [];
 
         for (const element of this.bufferedElements) {
             if (element.isConnected && this.formIdOf(element) === formId && !this.conflicted.has(element))
                 values.set(element, this.options.valueReaders.readBound(element));
+        }
+
+        for (const [key, entry] of this.heldDraftsByAddress) {
+            if (entry.formId === formId && !this.hasConnectedBufferedKey(key) && !this.conflictsByAddress.has(key))
+                logicalValues.set(key, entry.value);
         }
 
         for (const scope of this.root.querySelectorAll(`[${FormIdAttribute}="${cssAttributeValue(formId)}"]`)) {
@@ -570,6 +623,7 @@ export class ValueBindingEngine {
 
         return {
             values,
+            logicalValues,
             close: () => {
                 // A later press of the same form keeps its own words.
                 for (const field of fields) {
@@ -582,6 +636,7 @@ export class ValueBindingEngine {
 
     /** A self-submitting component without `FormId` as it stands at its save's press. */
     public pressComponent(component: Element): PressedForm {
+        this.rehydrateHeldFields();
         const values = new Map<Element, unknown>();
         const press = {};
         const fields: Element[] = [];
@@ -627,11 +682,11 @@ export class ValueBindingEngine {
      * Queues every buffered value of `formId` in one change-set batch without awaiting the hub's answer, returning the in-flight
      * component elements and addresses of `formId` so `EventPipeline` can pipeline the submit command in the same round trip.
      */
-    public queueFormSubmit(formId: string, pressed?: FormValues, readsNow?: (element: Element) => boolean): {
+    public queueFormSubmit(formId: string, pressed?: FormValues, readsNow?: (element: Element) => boolean, pressedLogical?: ReadonlyMap<string, unknown>): {
         readonly components: readonly Element[];
         readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
     } {
-        return this.queueScopedSubmit(element => this.formIdOf(element) === formId, pressed, readsNow);
+        return this.queueScopedSubmit(element => this.formIdOf(element) === formId, pressed, readsNow, formId, pressedLogical);
     }
 
     /** Queues every buffered value of a self-submitting `component` without `FormId` ahead of its save command. */
@@ -642,11 +697,17 @@ export class ValueBindingEngine {
         return this.queueScopedSubmit(element => this.formIdOf(element) === null && this.ownsElement(component, element), pressed);
     }
 
-    private queueScopedSubmit(matches: (element: Element) => boolean, pressed?: FormValues, readsNow?: (element: Element) => boolean): {
+    private queueScopedSubmit(
+        matches: (element: Element) => boolean,
+        pressed?: FormValues,
+        readsNow?: (element: Element) => boolean,
+        formId?: string,
+        pressedLogical?: ReadonlyMap<string, unknown>
+    ): {
         readonly components: readonly Element[];
         readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
     } {
-        const flushed = this.flushBufferedValues(matches, pressed, readsNow);
+        const flushed = this.flushBufferedValues(matches, pressed, readsNow, formId, pressedLogical);
 
         for (const sync of flushed.pending)
             sync.catch(error => this.fail(error));
@@ -669,17 +730,26 @@ export class ValueBindingEngine {
         return { components: flushed.components, addresses: flushed.addresses };
     }
 
-    private flushBufferedValues(matches: (element: Element) => boolean, pressed?: FormValues, readsNow?: (element: Element) => boolean): {
+    private flushBufferedValues(
+        matches: (element: Element) => boolean,
+        pressed?: FormValues,
+        readsNow?: (element: Element) => boolean,
+        formId?: string,
+        pressedLogical?: ReadonlyMap<string, unknown>
+    ): {
         readonly pending: readonly Promise<void>[];
         readonly components: Element[];
         readonly addresses: { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
         readonly seenComponents: Set<Element>;
     } {
+        this.rehydrateHeldFields();
+
         return this.batch(() => {
             const pending: Promise<void>[] = [];
             const components: Element[] = [];
             const addresses: { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[] = [];
             const seenComponents = new Set<Element>();
+            const seenAddresses = new Set<string>();
 
             for (const element of [...this.bufferedElements]) {
                 // Held over another writer's value, it goes only with the reader's next edit of it; the submit is refused (`conflictedField`).
@@ -696,6 +766,7 @@ export class ValueBindingEngine {
 
                 // An edit made while the submit waited stays the reader's, held for the next submit: the press's value goes.
                 if (current || !element.isConnected || areValuesEqual(value, this.options.valueReaders.readBound(element))) {
+                    this.deleteLogicalDraft(element);
                     this.bufferedElements.delete(element);
                     this.packageHeld.delete(element);
                     this.committedBuffered.delete(element);
@@ -713,6 +784,7 @@ export class ValueBindingEngine {
 
                 if (resolved !== null && !seenComponents.has(resolved.element)) {
                     seenComponents.add(resolved.element);
+                    seenAddresses.add(componentAddressKey(resolved.componentId, resolved.dynamicParameters));
                     components.push(resolved.element);
                     addresses.push(resolved.dynamicParameters.length > 0
                         ? { id: resolved.componentId, dynamicParameters: resolved.dynamicParameters }
@@ -722,8 +794,76 @@ export class ValueBindingEngine {
                 pending.push(this.syncValueAsync(element, writable.bindingId, value));
             }
 
+            if (formId !== undefined) {
+                for (const [key, entry] of [...this.heldDraftsByAddress]) {
+                    if (entry.formId !== formId || this.hasConnectedBufferedKey(key) || this.conflictsByAddress.has(key))
+                        continue;
+
+                    if (pressedLogical !== undefined && !pressedLogical.has(key))
+                        continue;
+
+                    const value = pressedLogical !== undefined ? pressedLogical.get(key) : entry.value;
+
+                    if (pressedLogical === undefined || areValuesEqual(value, entry.value))
+                        this.heldDraftsByAddress.delete(key);
+
+                    const addrKey = componentAddressKey(entry.componentId, entry.dynamicParameters);
+
+                    if (!seenAddresses.has(addrKey)) {
+                        seenAddresses.add(addrKey);
+                        addresses.push(entry.dynamicParameters.length > 0
+                            ? { id: entry.componentId, dynamicParameters: entry.dynamicParameters }
+                            : { id: entry.componentId });
+                    }
+
+                    pending.push(this.syncLogicalDraftAsync(key, entry, value));
+                }
+            }
+
             return { pending, components, addresses, seenComponents };
         });
+    }
+
+    private async syncLogicalDraftAsync(key: string, entry: LogicalDraftEntry, value: unknown): Promise<void> {
+        const binding = this.options.metadata.getBindingById(Number(entry.bindingId));
+        const propertyName = binding === undefined
+            ? undefined
+            : this.options.metadata.getPropertyDefinition(binding.propertyId)?.propertyName;
+
+        if (binding === undefined || propertyName === undefined) {
+            logWarn("value binding engine: binding metadata not found.", { bindingIdText: entry.bindingId });
+            return;
+        }
+
+        const addrKey = componentAddressKey(entry.componentId, entry.dynamicParameters);
+        this.droppedSendAddresses.delete(addrKey);
+
+        try {
+            await this.options.dispatcher.dispatchAsync({
+                componentId: entry.componentId,
+                propertyName,
+                dynamicParameters: entry.dynamicParameters,
+                value
+            }, () => {
+                this.options.recordSent(binding, entry.dynamicParameters, value);
+            }, this.unchangedSince(binding, entry.dynamicParameters));
+        }
+        catch (error) {
+            this.droppedSendAddresses.add(addrKey);
+
+            if (!(error instanceof ValueConflict))
+                throw error;
+
+            this.conflictsByAddress.set(key, {
+                bindingId: entry.bindingId,
+                componentId: entry.componentId,
+                dynamicParameters: entry.dynamicParameters,
+                hostComponentIds: entry.hostComponentIds,
+                formId: entry.formId,
+                value
+            });
+            this.rehydrateHeldFields();
+        }
     }
 
     private async syncValueAsync(element: Element, bindingIdText: string, value: unknown = this.options.valueReaders.readBound(element)): Promise<void> {
@@ -747,6 +887,7 @@ export class ValueBindingEngine {
         // Sent now by the reader's next edit, over another writer's value deliberately: the conflict is said no longer.
         this.endConflict(element);
         this.droppedSendComponents.delete(resolved.element);
+        this.droppedSendAddresses.delete(componentAddressKey(resolved.componentId, resolved.dynamicParameters));
 
         // Published before it is awaited, so a command raised by the same edit can wait on it.
         const sync = this.dispatchAndApplyAsync(element, propertyName, resolved, binding, value);
@@ -780,6 +921,7 @@ export class ValueBindingEngine {
         }
         catch (error) {
             this.droppedSendComponents.add(resolved.element);
+            this.droppedSendAddresses.add(componentAddressKey(resolved.componentId, resolved.dynamicParameters));
 
             if (!(error instanceof ValueConflict))
                 throw error;
@@ -798,25 +940,65 @@ export class ValueBindingEngine {
     private holdConflicted(element: Element, component: Element): void {
         this.bufferedElements.add(element);
         this.conflicted.set(element, component);
+        this.droppedSendComponents.add(component);
         this.options.markConflict?.(component, true);
+
+        const identity = this.resolveLogicalIdentity(element);
+
+        if (identity !== null) {
+            this.droppedSendAddresses.add(componentAddressKey(identity.componentId, identity.dynamicParameters));
+            this.conflictsByAddress.set(bindingAddressKey(identity.bindingId, identity.dynamicParameters), {
+                bindingId: identity.bindingId,
+                componentId: identity.componentId,
+                dynamicParameters: identity.dynamicParameters,
+                hostComponentIds: identity.hostComponentIds,
+                formId: identity.formId,
+                value: this.options.valueReaders.readBound(element)
+            });
+        }
     }
 
     /** Takes a field out of its conflict, and its mark off: the reader edited it, or its edit was let go of. */
-    private endConflict(element: Element): void {
+    private endConflict(element: Element, clearLogical = true): void {
         const marked = this.conflicted.get(element);
+
+        if (clearLogical) {
+            const identity = this.resolveLogicalIdentity(element);
+
+            if (identity !== null) {
+                this.conflictsByAddress.delete(bindingAddressKey(identity.bindingId, identity.dynamicParameters));
+                this.droppedSendAddresses.delete(componentAddressKey(identity.componentId, identity.dynamicParameters));
+            }
+        }
 
         if (marked === undefined)
             return;
 
         this.conflicted.delete(element);
+
+        if (clearLogical)
+            this.droppedSendComponents.delete(marked);
+
         this.options.markConflict?.(marked, false);
     }
 
     /** The component of a field of the form held over another writer's value, which refuses the form's submit; null where none is. */
     public conflictedField(formId: string): Element | null {
+        this.rehydrateHeldFields();
+
         for (const [element, component] of this.conflicted) {
             if (element.isConnected && this.formIdOf(element) === formId)
                 return component;
+        }
+
+        for (const entry of this.conflictsByAddress.values()) {
+            if (entry.formId === formId) {
+                const live = typeof this.options.dom.findComponent === "function"
+                    ? this.options.dom.findComponent(entry.componentId, entry.dynamicParameters)
+                    : null;
+
+                return live ?? this.ensureVirtualConflictSentinel();
+            }
         }
 
         return null;
@@ -824,9 +1006,20 @@ export class ValueBindingEngine {
 
     /** The self-submitting component without `FormId` held over another writer's value, which refuses its save; null where none is. */
     public conflictedInComponent(component: Element): Element | null {
+        this.rehydrateHeldFields();
+
         for (const [element, marked] of this.conflicted) {
             if (element.isConnected && this.formIdOf(element) === null && this.ownsElement(component, element))
                 return marked;
+        }
+
+        const resolved = this.options.dom.resolveNearestComponent(component, () => true);
+
+        if (resolved !== null) {
+            for (const entry of this.conflictsByAddress.values()) {
+                if (entry.formId === null && entry.componentId === resolved.componentId && areValuesEqual(entry.dynamicParameters, resolved.dynamicParameters))
+                    return component;
+            }
         }
 
         return null;
@@ -892,7 +1085,204 @@ export class ValueBindingEngine {
 
     /** Whether `component`'s latest value commit failed to reach the hub (staging failure or reconnect conflict). */
     public isSendDropped(component: Element): boolean {
-        return this.droppedSendComponents.has(component);
+        if (this.droppedSendComponents.has(component))
+            return true;
+
+        if (this.droppedSendAddresses.size === 0)
+            return false;
+
+        const resolved = this.options.dom.resolveNearestComponent(component, () => true);
+
+        return resolved !== null && this.droppedSendAddresses.has(componentAddressKey(resolved.componentId, resolved.dynamicParameters));
+    }
+
+    /** Forgets logical `OnSubmit` drafts and `ValueConflict` records belonging to row keys removed from a collection host. */
+    public forgetRows(hostParameters: readonly unknown[], removedKeys: readonly string[] | null, hostComponentId = 0): void {
+        const depth = hostParameters.length;
+        const matchesRemoved = (parameters: readonly unknown[]): boolean =>
+            parameters.length > depth
+            && matchesDynamicParameterPrefix(parameters, hostParameters)
+            && (removedKeys === null || removedKeys.includes(String(parameters[depth])));
+        const belongsToHost = (entry: { readonly bindingId: string; readonly hostComponentIds: readonly number[] }): boolean => {
+            if (hostComponentId <= 0)
+                return true;
+
+            const ownerAtDepth = entry.hostComponentIds[depth]
+                || getIdValue(this.options.metadata.getBindingById(Number(entry.bindingId))?.dynamicParameterComponentIds?.[depth]);
+
+            return ownerAtDepth <= 0 || ownerAtDepth === hostComponentId;
+        };
+
+        for (const [key, entry] of [...this.heldDraftsByAddress]) {
+            if (belongsToHost(entry) && matchesRemoved(entry.dynamicParameters) && this.findField({ bindingId: entry.bindingId, dynamicParameters: entry.dynamicParameters, value: entry.value }) === null)
+                this.heldDraftsByAddress.delete(key);
+        }
+
+        for (const [key, entry] of [...this.conflictsByAddress]) {
+            if (belongsToHost(entry) && matchesRemoved(entry.dynamicParameters) && this.findField({ bindingId: entry.bindingId, dynamicParameters: entry.dynamicParameters, value: entry.value }) === null) {
+                this.conflictsByAddress.delete(key);
+                this.droppedSendAddresses.delete(componentAddressKey(entry.componentId, entry.dynamicParameters));
+            }
+        }
+
+        this.pruneDetached();
+    }
+
+    /** Re-applies buffered `OnSubmit` drafts and `ValueConflict` locks onto newly rendered row DOM nodes matching their logical address. */
+    public rehydrateHeldFields(scope: ParentNode = this.root): void {
+        if (this.heldDraftsByAddress.size === 0 && this.conflictsByAddress.size === 0)
+            return;
+
+        this.pruneDetached();
+
+        for (const [key, entry] of this.heldDraftsByAddress) {
+            if (this.hasConnectedBufferedKey(key))
+                continue;
+
+            const found = this.findField({ bindingId: entry.bindingId, dynamicParameters: entry.dynamicParameters, value: entry.value }, scope);
+
+            if (found === null)
+                continue;
+
+            this.writeFieldValue(found.element, Number(entry.bindingId), entry.value);
+            this.bufferedElements.add(found.element);
+
+            if (entry.committed)
+                this.committedBuffered.add(found.element);
+        }
+
+        for (const [key, entry] of this.conflictsByAddress) {
+            if (this.hasConnectedConflictedKey(key))
+                continue;
+
+            const found = this.findField({ bindingId: entry.bindingId, dynamicParameters: entry.dynamicParameters, value: entry.value }, scope);
+
+            if (found === null)
+                continue;
+
+            this.writeFieldValue(found.element, Number(entry.bindingId), entry.value);
+            this.bufferedElements.add(found.element);
+            this.conflicted.set(found.element, found.component);
+            this.droppedSendComponents.add(found.component);
+            this.options.markConflict?.(found.component, true);
+        }
+    }
+
+    private resolveLogicalIdentity(element: Element): {
+        readonly bindingId: string;
+        readonly componentId: number;
+        readonly dynamicParameters: readonly unknown[];
+        readonly hostComponentIds: readonly number[];
+        readonly formId: string | null;
+        readonly sensitive: boolean;
+    } | null {
+        const writable = resolveWritableBinding(element, this.options.metadata);
+        const resolved = writable === null ? null : this.options.dom.resolveNearestComponent(element, () => true);
+
+        if (writable === null || resolved === null)
+            return null;
+
+        return {
+            bindingId: writable.bindingId,
+            componentId: resolved.componentId,
+            dynamicParameters: resolved.dynamicParameters,
+            hostComponentIds: collectEnclosingItemHosts(element).map(host => findOwningComponentId(host) ?? 0),
+            formId: this.formIdOf(element),
+            sensitive: isSensitive(element)
+        };
+    }
+
+    private recordLogicalDraft(element: Element, committed: boolean): void {
+        const identity = this.resolveLogicalIdentity(element);
+
+        if (identity === null)
+            return;
+
+        const key = bindingAddressKey(identity.bindingId, identity.dynamicParameters);
+        const previous = this.heldDraftsByAddress.get(key);
+        const value = this.options.valueReaders.readBound(element);
+
+        this.heldDraftsByAddress.set(key, {
+            bindingId: identity.bindingId,
+            componentId: identity.componentId,
+            dynamicParameters: identity.dynamicParameters,
+            hostComponentIds: identity.hostComponentIds,
+            formId: identity.formId,
+            value,
+            committed: committed || previous?.committed === true,
+            committedValue: committed ? value : previous?.committedValue,
+            sensitive: identity.sensitive || previous?.sensitive === true
+        });
+    }
+
+    private deleteLogicalDraft(element: Element): void {
+        const identity = this.resolveLogicalIdentity(element);
+
+        if (identity !== null)
+            this.heldDraftsByAddress.delete(bindingAddressKey(identity.bindingId, identity.dynamicParameters));
+    }
+
+    private restoreCommittedLogicalDraft(element: Element): void {
+        const identity = this.resolveLogicalIdentity(element);
+
+        if (identity === null)
+            return;
+
+        const key = bindingAddressKey(identity.bindingId, identity.dynamicParameters);
+        const previous = this.heldDraftsByAddress.get(key);
+
+        if (previous !== undefined && previous.committed) {
+            this.heldDraftsByAddress.set(key, {
+                ...previous,
+                value: previous.committedValue
+            });
+        }
+    }
+
+    private hasConnectedBufferedKey(key: string): boolean {
+        for (const element of this.bufferedElements) {
+            if (!element.isConnected)
+                continue;
+
+            const identity = this.resolveLogicalIdentity(element);
+
+            if (identity !== null && bindingAddressKey(identity.bindingId, identity.dynamicParameters) === key)
+                return true;
+        }
+
+        return false;
+    }
+
+    private hasConnectedConflictedKey(key: string): boolean {
+        for (const element of this.conflicted.keys()) {
+            if (!element.isConnected)
+                continue;
+
+            const identity = this.resolveLogicalIdentity(element);
+
+            if (identity !== null && bindingAddressKey(identity.bindingId, identity.dynamicParameters) === key)
+                return true;
+        }
+
+        return false;
+    }
+
+    private writeFieldValue(element: Element, bindingId: number, value: unknown): void {
+        if (this.options.writeValue !== undefined && this.options.writeValue(element, bindingId, value))
+            return;
+
+        if (element instanceof HTMLInputElement && (element.type === "checkbox" || element.type === "radio")) {
+            element.checked = Boolean(value);
+            return;
+        }
+
+        if ("value" in element)
+            (element as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value = value === null || value === undefined ? "" : String(value);
+    }
+
+    private ensureVirtualConflictSentinel(): Element {
+        this.virtualConflictSentinel ??= document.createElement("span");
+        return this.virtualConflictSentinel;
     }
 
     /**
@@ -900,6 +1290,7 @@ export class ValueBindingEngine {
      * committed yet — for a reload to carry over. A password and a value that is not plain JSON (a picker's uploads) are left out.
      */
     public unsavedValues(): UnsavedValue[] {
+        this.rehydrateHeldFields();
         const values: UnsavedValue[] = [];
         const fields = new Set<Element>([...this.bufferedElements, ...this.unanswered.keys(), ...this.typed]);
 
@@ -930,6 +1321,37 @@ export class ValueBindingEngine {
                 value,
                 ...(start !== undefined && isPlainValue(start) ? { start } : {}),
                 ...(this.conflicted.has(element) ? { conflicted: true } : {})
+            });
+        }
+
+        for (const [key, entry] of this.heldDraftsByAddress) {
+            if (entry.sensitive || this.hasConnectedBufferedKey(key) || this.conflictsByAddress.has(key) || !isPlainValue(entry.value))
+                continue;
+
+            const binding = this.options.metadata.getBindingById(Number(entry.bindingId));
+            const start = binding === undefined ? undefined : this.options.readRecorded?.(binding, entry.dynamicParameters);
+
+            values.push({
+                bindingId: entry.bindingId,
+                dynamicParameters: entry.dynamicParameters,
+                value: entry.value,
+                ...(start !== undefined && isPlainValue(start) ? { start } : {})
+            });
+        }
+
+        for (const [key, entry] of this.conflictsByAddress) {
+            if (this.hasConnectedConflictedKey(key) || !isPlainValue(entry.value))
+                continue;
+
+            const binding = this.options.metadata.getBindingById(Number(entry.bindingId));
+            const start = binding === undefined ? undefined : this.options.readRecorded?.(binding, entry.dynamicParameters);
+
+            values.push({
+                bindingId: entry.bindingId,
+                dynamicParameters: entry.dynamicParameters,
+                value: entry.value,
+                ...(start !== undefined && isPlainValue(start) ? { start } : {}),
+                conflicted: true
             });
         }
 
@@ -1164,4 +1586,33 @@ function hasBrowserRestoredDomValue(element: Element): boolean {
 /** A field the reader may not change: its clear affordance must not change it either. */
 function isUneditable(element: Element): boolean {
     return element.matches(":disabled") || ((element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement) && element.readOnly);
+}
+
+type LogicalDraftEntry = {
+    readonly bindingId: string;
+    readonly componentId: number;
+    readonly dynamicParameters: readonly unknown[];
+    readonly hostComponentIds: readonly number[];
+    readonly formId: string | null;
+    readonly value: unknown;
+    readonly committed: boolean;
+    readonly committedValue: unknown;
+    readonly sensitive: boolean;
+};
+
+type LogicalConflictEntry = {
+    readonly bindingId: string;
+    readonly componentId: number;
+    readonly dynamicParameters: readonly unknown[];
+    readonly hostComponentIds: readonly number[];
+    readonly formId: string | null;
+    readonly value: unknown;
+};
+
+function bindingAddressKey(bindingId: string, dynamicParameters: readonly unknown[]): string {
+    return `${bindingId}:${rowKeysText(dynamicParameters)}`;
+}
+
+function componentAddressKey(componentId: number, dynamicParameters: readonly unknown[]): string {
+    return `${componentId}:${rowKeysText(dynamicParameters)}`;
 }

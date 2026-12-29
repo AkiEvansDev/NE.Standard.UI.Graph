@@ -1,4 +1,8 @@
-import type { ServerChangeSet } from "../metadata/metadata-index";
+// `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
+import type { ItemsRuleWatcher } from "../items/items-rule-watcher.ts";
+import { logError } from "../metadata/logger.ts";
+import type { ServerChangeSet } from "../metadata/metadata-index.ts";
+import { fetchStagedValuesAsync, hasStagedValues } from "./value-staging.ts";
 
 /**
  * Where a change set the server sent is applied: at once, or in a promise that settles once it has been. `before` runs in the change
@@ -47,4 +51,94 @@ export async function afterAppliedAsync(apply: () => void | Promise<void>, next:
     finally {
         next();
     }
+}
+
+export function applyStagedOrImmediateChanges(
+    changes: ServerChangeSet | undefined,
+    before: (() => void) | undefined,
+    from: string | null | undefined,
+    currentInbound: Promise<void> | null,
+    setInbound: (next: Promise<void> | null, expected?: Promise<void>) => void,
+    instanceId: string | null,
+    holdsRuntime: (from: string | null | undefined) => boolean,
+    applyAnswered: (changes: ServerChangeSet | undefined | null) => void,
+    ruleWatcher: Pick<ItemsRuleWatcher, "followAnswered">,
+    attachAsync: () => Promise<void>,
+    isDisposed: () => boolean = () => false
+): void | Promise<void> {
+    if (isDisposed())
+        return;
+
+    if (currentInbound === null && !hasStagedValues(changes)) {
+        if (holdsRuntime(from)) {
+            before?.();
+            applyAnswered(changes);
+        }
+        else {
+            applyAnswered(null);
+        }
+
+        return;
+    }
+
+    const applied = (currentInbound ?? Promise.resolve())
+        .then(async () => {
+            if (isDisposed())
+                return;
+
+            if (!holdsRuntime(from)) {
+                applyAnswered(null);
+                return;
+            }
+
+            const resolved = await fetchStagedValuesAsync(changes, instanceId);
+
+            if (isDisposed())
+                return;
+
+            if (!holdsRuntime(from)) {
+                applyAnswered(null);
+                return;
+            }
+
+            before?.();
+            applyAnswered(resolved);
+        })
+        .catch(error => {
+            if (isDisposed())
+                return;
+
+            ruleWatcher.followAnswered(null);
+            logError("a staged value could not be fetched; the page attaches again.", error);
+            void attachAsync().catch(attachError => {
+                if (!isDisposed())
+                    logError("re-attaching after a lost staged value failed.", attachError);
+            });
+        });
+
+    setInbound(applied);
+    void applied.then(() => {
+        setInbound(null, applied);
+    });
+
+    return applied;
+}
+
+export function holdInboundQueue(
+    currentInbound: Promise<void> | null,
+    setInbound: (next: Promise<void> | null, expected?: Promise<void>) => void
+): { readonly previous: Promise<void>; readonly release: () => void } {
+    const previous = currentInbound ?? Promise.resolve();
+    let release: () => void = () => { };
+    const held = new Promise<void>(resolve => {
+        release = resolve;
+    });
+    const chained = previous.then(() => held);
+
+    setInbound(chained);
+    void chained.then(() => {
+        setInbound(null, chained);
+    });
+
+    return { previous, release };
 }

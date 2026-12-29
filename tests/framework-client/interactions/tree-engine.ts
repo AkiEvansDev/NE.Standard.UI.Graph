@@ -143,11 +143,7 @@ export class TreeEngine {
         options.effects?.registerItemRenamer(TreeRootClass, (tree, key) => {
             const row = this.rowsOf(tree).find(candidate => rowKey(candidate) === key) ?? null;
 
-            if (row === null)
-                return false;
-
-            this.startRename(row);
-            return true;
+            return row !== null && this.startRename(row);
         });
 
         this.layoutAll(this.root.querySelectorAll<HTMLElement>(`.${TreeRootClass}`));
@@ -504,8 +500,14 @@ export class TreeEngine {
         const snapshot = tree === null ? null : this.readDragSnapshot(tree);
         const host = tree === null ? null : this.hostOf(tree);
 
-        if (tree === null || snapshot === null || snapshot.dragging.length === 0 || host === null)
+        if (tree === null || isInert(tree) || snapshot === null || snapshot.dragging.length === 0 || host === null) {
+            if (tree !== null) {
+                this.markDrop(tree, null);
+                this.springOpen(tree, null);
+            }
+
             return;
+        }
 
         const over = domEvent.target.closest<HTMLElement>(`.${TreeRowClass}`);
         const target = over !== null && over.closest(`.${TreeRootClass}`) === tree ? over : null;
@@ -640,7 +642,14 @@ export class TreeEngine {
         const marked = tree?.querySelector<HTMLElement>(`[${DropAttribute}]`) ?? null;
         const place = this.dropPlace;
 
-        if (tree === null || snapshot === null || snapshot.dragging.length === 0 || marked === null || place === null)
+        if (tree !== null && isInert(tree)) {
+            this.markDrop(tree, null);
+            this.springOpen(tree, null);
+            clearDragMarks(tree, TreeRowDraggingClass);
+            return;
+        }
+
+        if (tree === null || snapshot === null || snapshot.dragging.length === 0 || marked === null || place === null || snapshot.dragging.some(row => isInert(row)))
             return;
 
         domEvent.preventDefault();
@@ -770,20 +779,20 @@ export class TreeEngine {
     }
 
     /** Lays the field over the node's title; on commit the node carries the new title back and the row raises `rename`. */
-    private startRename(row: HTMLElement): void {
+    private startRename(row: HTMLElement): boolean {
         const tree = row.closest<HTMLElement>(`.${TreeRootClass}`);
         const node = nodeOf(row);
         const title = node?.querySelector<HTMLElement>(TitleSelector) ?? null;
 
         // A node that refuses the rename refuses it from a menu's effect too; the tree's own switch gates only the viewer's keys.
-        if (tree === null || node === null || title === null || isItemRefused(row, UnrenamableAttribute))
-            return;
+        if (tree === null || node === null || title === null || isInert(tree) || isInert(row) || isInert(node) || isItemRefused(row, UnrenamableAttribute))
+            return false;
 
         const previousText = title.textContent ?? "";
 
         this.setFocus(tree, row, null);
 
-        openInlineRename({
+        return openInlineRename({
             container: node,
             title,
             className: TreeNodeRenameClass,

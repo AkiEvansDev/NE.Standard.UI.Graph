@@ -4,8 +4,9 @@
 import type { EffectContext, GlobalApi, PluginEngineContext } from "ne-standard-ui";
 import type { GraphEngine } from "../canvas/canvas.ts";
 import { findCanvas } from "../canvas/canvas.ts";
+import { RunEventName } from "../canvas/canvas-document.ts";
 import { NodesKind } from "./nodes-kind.ts";
-import { ParametersTargetAttribute } from "./nodes-parameters.ts";
+import { enclosingRowKeys, ParametersTargetAttribute } from "./nodes-parameters.ts";
 import { StopEventName } from "./nodes-run-panel.ts";
 import { UploadEventName } from "./nodes-upload.ts";
 
@@ -46,16 +47,32 @@ type NodeEffect = {
 export function registerNodesEvents(api: GlobalApi): void {
     // A click on a node: the command's key is the node's id, appended after any enclosing row keys.
     api.registerEvent<CustomEvent<{ nodeId: string }>>("node-click", {
+        ownTarget: true,
         dynamicParameters: context => [...context.dynamicParameters, context.domEvent.detail?.nodeId ?? ""]
     });
 
     // A file chosen on a picture pin, once it has reached the server: four keys, the node, the pin, the selection and the file.
     api.registerEvent<CustomEvent<{ keys: readonly string[] }>>(UploadEventName, {
+        ownTarget: true,
         dynamicParameters: context => [...context.dynamicParameters, ...(context.domEvent.detail?.keys ?? [])]
     });
 
+    // The run panel's Run and Run all: commits only an editable canvas's own document before running, and touches no form when read-only.
+    api.registerEvent<CustomEvent<{ reason: string; id?: number; handled?: boolean }>>(RunEventName, {
+        settlesValue: true,
+        ownTarget: true,
+        submitsComponent: true,
+        dynamicParameters: context => [...context.dynamicParameters, context.domEvent.detail?.reason ?? ""],
+        started: context => {
+            if (context.domEvent.detail !== null && typeof context.domEvent.detail === "object")
+                context.domEvent.detail.handled = true;
+        }
+    });
+
     // The run panel's Stop, while a run is on.
-    api.registerEvent<CustomEvent>(StopEventName, {});
+    api.registerEvent<CustomEvent>(StopEventName, {
+        ownTarget: true
+    });
 }
 
 export function registerNodesRuntime(context: PluginEngineContext, engine: GraphEngine): () => void {
@@ -127,7 +144,8 @@ export function registerNodesRuntime(context: PluginEngineContext, engine: Graph
     }, panels => {
         for (const panel of panels) {
             const id = Number(panel.getAttribute(ParametersTargetAttribute));
-            const canvas = Number.isInteger(id) && id > 0 ? context.dom.findComponent(id, []) : null;
+            const panelScope = enclosingRowKeys(panel, context.names.key, context.names.itemsHost);
+            const canvas = Number.isInteger(id) && id > 0 ? context.dom.findComponent(id, panelScope) : null;
 
             if (canvas !== null)
                 engine.kindOf(canvas, NodesKind)?.parametersArrived();

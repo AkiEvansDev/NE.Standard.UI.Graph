@@ -8,6 +8,7 @@ import type { GraphDocument } from "./model.ts";
 // `UIGraphArguments.RunReason` and `RunAllReason` on the server.
 const RunReason = "graph.run";
 const RunAllReason = "graph.run-all";
+const RunPanelAttribute = "data-ui-graph-run-panel";
 // `GraphEvents.RunStop` on the server.
 export const StopEventName = "run-stop";
 // On the root from the press until the run ends, for an application's own style; the panel's buttons hold meanwhile.
@@ -78,17 +79,17 @@ export class NodesRunPanel {
     }
 
     private start(reason: string): void {
-        // The buttons refuse the press while held (the framework's disabled mark); this holds for a caller that clicks them anyway.
-        if (this.asked || this.running || this.services.context.states.isInert(this.services.root))
+        // The buttons refuse the press while held (the framework's disabled mark) or when the panel switch is off.
+        if (this.asked || this.running || !this.services.root.hasAttribute(RunPanelAttribute) || this.services.context.states.isInert(this.services.root))
             return;
 
         this.asked = true;
         this.draw();
-        this.services.documentState.requestSave(reason);
+        this.services.documentState.requestRun(reason);
     }
 
     private stopRun(): void {
-        if (!this.running || this.services.context.states.isInert(this.services.root))
+        if (!this.running || !this.services.root.hasAttribute(RunPanelAttribute) || this.services.context.states.isInert(this.services.root))
             return;
 
         this.services.root.dispatchEvent(new CustomEvent(StopEventName, { bubbles: true }));

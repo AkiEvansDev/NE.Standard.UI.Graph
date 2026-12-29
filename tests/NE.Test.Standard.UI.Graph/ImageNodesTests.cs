@@ -392,6 +392,39 @@ public sealed class ImageNodesTests
         Assert.Null(await tinyStore.ReadAsync(hugeAddress, TestContext.Current.CancellationToken));
     }
 
+    [Fact]
+    public async Task ResizeImageNodeEnforcesMaxPixelsBeforeAllocatingOutputBitmap()
+    {
+        (UINodeImageMemoryStore store, var address) = await StoreWithPictureAsync(16, 16);
+        UINode resize = new("resize", ResizeImageNode.NodeKey, values: new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            [nameof(ResizeImageNode.Width)] = 1000,
+            [nameof(ResizeImageNode.Height)] = 1000,
+            [nameof(ResizeImageNode.Mode)] = ImageResizeMode.Stretch
+        });
+        UINodeImageLimits strictLimits = new() { MaxPixels = 100_000 };
+
+        UINodeRunResult result = await new UINodeRunner(Catalog, new Services(store, strictLimits))
+            .RunAsync(Sheet(address, resize, nameof(ResizeImageNode.Image)), TestContext.Current.CancellationToken);
+
+        Assert.False(result.Success);
+        _ = Assert.Single(result.Failures, static failure => failure.NodeId == "resize");
+        Assert.Equal(1, store.Count);
+    }
+
+    [Fact]
+    public async Task TransformImageNodesForwardConfiguredMaxPixelsAboveDefault()
+    {
+        (UINodeImageMemoryStore store, var address) = await StoreWithPictureAsync(4100, 4100);
+        UINode rotate = new("rotate", RotateImageNode.NodeKey);
+        UINodeImageLimits generousLimits = new() { MaxPixels = 20_000_000 };
+
+        UINodeRunResult result = await new UINodeRunner(Catalog, new Services(store, generousLimits))
+            .RunAsync(Sheet(address, rotate, nameof(RotateImageNode.Image)), TestContext.Current.CancellationToken);
+
+        Assert.True(result.Success);
+    }
+
     private static Task<UINodeRunResult> RunAsync(UINodeImageMemoryStore store, string address, UINode node, string pin)
         => new UINodeRunner(Catalog, new Services(store)).RunAsync(Sheet(address, node, pin), TestContext.Current.CancellationToken);
 

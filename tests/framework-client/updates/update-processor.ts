@@ -48,6 +48,8 @@ export type ServerValidationHandler = (update: ServerValidationUIUpdate) => void
 export type ServerFullResyncHandler = () => void;
 export type ServerPageHandler = (update: ServerPageUIUpdate) => void;
 export type WindowRefillHandler = (host: Element) => void;
+export type RowsRemovedHandler = (componentId: number, dynamicParameters: readonly unknown[], keys: readonly string[] | null) => void;
+export type RowsChangedHandler = (host: Element) => void;
 
 export class UpdateProcessor {
     // Fields rather than parameter properties, which a type-stripping loader cannot run.
@@ -63,6 +65,8 @@ export class UpdateProcessor {
     private readonly fullResyncHandlers: ServerFullResyncHandler[] = [];
     private readonly pageHandlers: ServerPageHandler[] = [];
     private readonly windowRefillHandlers: WindowRefillHandler[] = [];
+    private readonly rowsRemovedHandlers: RowsRemovedHandler[] = [];
+    private readonly rowsChangedHandlers: RowsChangedHandler[] = [];
 
     // Components waiting inside inert closed dialog templates until first open: collections and sinks are held until mounted.
     private readonly waitingDialogComponents = new Set<number>();
@@ -228,6 +232,21 @@ export class UpdateProcessor {
         this.windowRefillHandlers.push(handler);
     }
 
+    /** Notifies listeners when row keys permanently leave a collection host (`Remove`, `Reset`, `Refill` removals, or renamed `oldKey`). */
+    public addRowsRemovedHandler(handler: RowsRemovedHandler): void {
+        this.rowsRemovedHandlers.push(handler);
+    }
+
+    /** Notifies listeners after a collection host inserts, replaces or refills DOM rows so logical field state can reattach. */
+    public addRowsChangedHandler(handler: RowsChangedHandler): void {
+        this.rowsChangedHandlers.push(handler);
+    }
+
+    private notifyRowsRemoved(componentId: number, dynamicParameters: readonly unknown[], keys: readonly string[] | null): void {
+        for (const handler of this.rowsRemovedHandlers)
+            handler(componentId, dynamicParameters, keys);
+    }
+
     /** Applies a change set; returns what it changed — the hosts whose rows changed, the components a value landed on. */
     public applyChangeSet(changeSet: ServerChangeSet | null | undefined): Element[] {
         const updates = changeSet?.updates;
@@ -355,6 +374,7 @@ export class UpdateProcessor {
                 if (removed.length > 0) {
                     this.state.forgetRows(refill.componentId, refill.dynamicParameters, removed, true);
                     this.heldSurfaces.forgetHeldRows(refill.componentId, refill.dynamicParameters, removed);
+                    this.notifyRowsRemoved(refill.componentId, refill.dynamicParameters, removed);
                 }
             }
             else {
@@ -365,7 +385,10 @@ export class UpdateProcessor {
                     refill,
                     { metadata: this.metadata, templates: this.itemsTemplates, renderer: this.itemsRenderer },
                     this.state,
-                    (componentId, dynamicParameters, keys) => this.heldSurfaces.forgetHeldRows(componentId, dynamicParameters, keys),
+                    (componentId, dynamicParameters, keys) => {
+                        this.heldSurfaces.forgetHeldRows(componentId, dynamicParameters, keys);
+                        this.notifyRowsRemoved(componentId, dynamicParameters, keys);
+                    },
                     preserveSurvivingState
                 );
 
@@ -506,18 +529,34 @@ export class UpdateProcessor {
 
     /** The rows a change takes away take their recorded values with them; a replaced row is drawn afresh and starts afresh too. */
     private forgetRowState(componentId: number, dynamicParameters: readonly unknown[], update: ServerCollectionChangeUIUpdate): void {
-        switch (getCollectionUpdateAction(update.action)) {
+        const action = getCollectionUpdateAction(update.action);
+
+        switch (action) {
             case "Remove":
             case "Replace": {
                 const keys = (update.items ?? []).map(change => change.oldKey ?? change.key).filter((key): key is string => typeof key === "string");
 
                 this.state.forgetRows(componentId, dynamicParameters, keys);
                 this.heldSurfaces.forgetHeldRows(componentId, dynamicParameters, keys);
+
+                if (action === "Remove") {
+                    this.notifyRowsRemoved(componentId, dynamicParameters, keys);
+                }
+                else {
+                    const renamedOldKeys = (update.items ?? [])
+                        .filter(change => typeof change.oldKey === "string" && change.oldKey !== change.key)
+                        .map(change => change.oldKey as string);
+
+                    if (renamedOldKeys.length > 0)
+                        this.notifyRowsRemoved(componentId, dynamicParameters, renamedOldKeys);
+                }
+
                 break;
             }
             case "Reset":
                 this.state.forgetHost(componentId, dynamicParameters);
                 this.heldSurfaces.forgetHeldRows(componentId, dynamicParameters, null);
+                this.notifyRowsRemoved(componentId, dynamicParameters, null);
                 break;
             default:
                 break;
@@ -615,6 +654,11 @@ export class UpdateProcessor {
 
             if (this.itemsTemplates.hasDeferredSurfaceInRows?.() === true)
                 this.refreshWaitingSurfaces();
+        }
+
+        if (drawn) {
+            for (const handler of this.rowsChangedHandlers)
+                handler(host);
         }
     }
 

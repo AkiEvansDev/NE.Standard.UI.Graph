@@ -118,9 +118,9 @@ function readRequestedTabKey(parameters: Readonly<Record<string, unknown>> | nul
         return raw;
 
     if (Array.isArray(raw) && raw.length > 0) {
-        const last: unknown = raw[raw.length - 1];
+        const first: unknown = raw[0];
 
-        return typeof last === "string" ? last : "";
+        return typeof first === "string" ? first : "";
     }
 
     return "";

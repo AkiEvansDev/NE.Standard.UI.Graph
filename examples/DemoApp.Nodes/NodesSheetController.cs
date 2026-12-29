@@ -83,17 +83,25 @@ internal abstract partial class NodesSheetController : UIControllerBase
     public virtual IReadOnlyDictionary<string, IReadOnlyList<UIChoice>>? PinChoices => null;
 
     /// <summary>
-    /// Ctrl+S, the menu's Save, or a save this controller asked for: the whole document has already landed on <see cref="Sheet"/>
-    /// by the time this runs, and <paramref name="reason"/> says who asked — which is how Run gets the sheet the viewer is
-    /// looking at rather than the one last committed. A background command: a run may go on for a while, and the tab sends Stop
-    /// and every other command while it does — and the saves the viewer's edits make while a run goes on, so more than one at a time.
+    /// Ctrl+S, the menu's Save, or a save this controller asked for (<c>SaveDocumentEffect</c>): the whole document has already landed on
+    /// <see cref="Sheet"/> by the time this runs, and <paramref name="reason"/> says who asked.
     /// </summary>
     [UICommand(ConcurrencyMode = UICommandConcurrencyMode.Background, MaxConcurrent = 4)]
     public async Task<UICommandResult> SaveAsync(string reason, CancellationToken cancellationToken)
     {
         Status = UIPhrase.Of("nodes.status.saved", ("time", DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture)), ("nodes", Sheet.Nodes.Length), ("edges", Sheet.Edges.Length));
 
-        UINodeRunOutcome? outcome = await _runs.SavedAsync(Context.SendEffectsAsync, Context.Runtime.InvokeAsync, new PageServices(Context.Services, _files), reason, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrEmpty(reason))
+            return await RunAsync(reason, cancellationToken).ConfigureAwait(false);
+
+        return UICommandResult.Ok();
+    }
+
+    /// <summary>The run panel's Run or Run all: runs the current <see cref="Sheet"/> in the background so Stop and concurrent saves stay open.</summary>
+    [UICommand(ConcurrencyMode = UICommandConcurrencyMode.Background, MaxConcurrent = 4)]
+    public async Task<UICommandResult> RunAsync(string reason, CancellationToken cancellationToken)
+    {
+        UINodeRunOutcome? outcome = await _runs.RunAsync(Context.SendEffectsAsync, Context.Runtime.InvokeAsync, new PageServices(Context.Services, _files), reason, cancellationToken).ConfigureAwait(false);
 
         // In the runtime's turn: past its first wait the command runs beside the tab and its other commands.
         if (outcome is not null)
@@ -138,11 +146,18 @@ internal abstract partial class NodesSheetController : UIControllerBase
     /// entries never come here.
     /// </summary>
     [UICommand]
-    public UICommandResult MenuEntry(string key)
+    public async Task<UICommandResult> MenuEntry(string key, CancellationToken cancellationToken)
     {
-        // Not while a run is under way: the canvas would queue the save behind the run's, and it would run again once Stop ended it.
+        // Not while a run is under way: on an editable canvas SaveDocumentEffect commits unsaved edits first; when read-only, runs the held sheet directly.
         if (string.Equals(key, NodesSheetView.RunEntryKey, StringComparison.Ordinal))
-            return _runs.IsRunning ? UICommandResult.Ok() : UICommandResult.Ok([new SaveDocumentEffect(_canvasId, UIGraphArguments.RunReason)]);
+        {
+            if (_runs.IsRunning)
+                return UICommandResult.Ok();
+
+            return ReadOnly
+                ? await RunAsync(UIGraphArguments.RunReason, cancellationToken).ConfigureAwait(false)
+                : UICommandResult.Ok([new SaveDocumentEffect(_canvasId, UIGraphArguments.RunReason)]);
+        }
 
         if (string.Equals(key, NodesSheetView.StampLogEntryKey, StringComparison.Ordinal) && Sheet.Nodes.Length > 0)
         {

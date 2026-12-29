@@ -34,10 +34,10 @@ public sealed class FlipImageNode : IGraphNodeAsync
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
         => Result = await ImageWork.TransformAsync(context, Image, Flip, cancellationToken).ConfigureAwait(false);
 
-    private SKBitmap Flip(SKBitmap source)
+    private SKBitmap Flip(SKBitmap source, long maxPixels)
         => ImageWork.Draw(source.Width, source.Height, canvas =>
         {
             canvas.Scale(Horizontal ? -1 : 1, Vertical ? -1 : 1, source.Width / 2f, source.Height / 2f);
             canvas.DrawBitmap(source, 0, 0, ImageWork.PixelForPixel);
-        });
+        }, maxPixels);
 }

@@ -45,7 +45,7 @@ public sealed class RotateImageNode : IGraphNodeAsync
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
         => Result = await ImageWork.TransformAsync(context, Image, Rotate, cancellationToken).ConfigureAwait(false);
 
-    private SKBitmap Rotate(SKBitmap source)
+    private SKBitmap Rotate(SKBitmap source, long maxPixels)
     {
         var quarter = Turn != ImageRotation.Half;
         var width = quarter ? source.Height : source.Width;
@@ -63,6 +63,6 @@ public sealed class RotateImageNode : IGraphNodeAsync
             canvas.Translate(width / 2f, height / 2f);
             canvas.RotateDegrees(degrees);
             canvas.DrawBitmap(source, -source.Width / 2f, -source.Height / 2f, ImageWork.PixelForPixel);
-        });
+        }, maxPixels);
     }
 }

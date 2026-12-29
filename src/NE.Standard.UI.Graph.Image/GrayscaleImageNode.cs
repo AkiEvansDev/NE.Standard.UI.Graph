@@ -35,12 +35,12 @@ public sealed class GrayscaleImageNode : IGraphNodeAsync
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
         => Result = await ImageWork.TransformAsync(context, Image, Grey, cancellationToken).ConfigureAwait(false);
 
-    private static SKBitmap Grey(SKBitmap source)
+    private static SKBitmap Grey(SKBitmap source, long maxPixels)
         => ImageWork.Draw(source.Width, source.Height, canvas =>
         {
             using SKColorFilter filter = SKColorFilter.CreateColorMatrix(Luma);
             using SKPaint paint = new() { ColorFilter = filter };
 
             canvas.DrawBitmap(source, 0, 0, ImageWork.PixelForPixel, paint);
-        });
+        }, maxPixels);
 }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using NE.Standard.UI.Abstractions.Binding.Properties;
 using NE.Standard.UI.Abstractions.Items;
 using NE.Standard.UI.Abstractions.Styling;
 using NE.Standard.UI.Authoring.Components;
@@ -17,9 +18,11 @@ namespace NE.Standard.UI.Graph;
 /// document, committed by a save.
 /// </summary>
 [UIComponentPropertyBlock(typeof(IMaxFileSizeComponent))]
-public abstract partial class NodesComponent<T> : GraphCanvasComponentBase<T, UINodeDocument>, IMaxFileSizeComponent, IConfigurationValidatedComponent
+public abstract partial class NodesComponent<T> : GraphCanvasComponentBase<T, UINodeDocument>, IMaxFileSizeComponent, IEventGateComponent, IConfigurationValidatedComponent
     where T : NodesComponent<T>, IUIComponentDefinition
 {
+    private static readonly string[] ReadOnlyRunReasons = [UIGraphArguments.RunReason, UIGraphArguments.RunAllReason];
+
     protected NodesComponent(string? id = null) : base(id)
     {
         // A reroute is a shape of the sheet, not a kind to look for: its own entry, not a line of the picker. It closes the adding
@@ -108,8 +111,8 @@ public abstract partial class NodesComponent<T> : GraphCanvasComponentBase<T, UI
     /// Gets or sets whether the canvas carries Run, Run all and Stop in its top corner.
     /// </summary>
     /// <remarks>
-    /// Run and Run all save under a run's reason (<see cref="UIGraphArguments.RunReason"/>) for <see cref="UINodeRuns"/>; Stop
-    /// raises <see cref="GraphEvents.RunStop"/>.
+    /// Run and Run all raise <see cref="GraphEvents.Run"/> under a run's reason (<see cref="UIGraphArguments.RunReason"/>) for
+    /// <see cref="UINodeRuns"/>; Stop raises <see cref="GraphEvents.RunStop"/>.
     /// </remarks>
     [UIComponentProperty(DefaultValue = false)]
     public bool? ShowRunPanel { get; set; }
@@ -141,6 +144,32 @@ public abstract partial class NodesComponent<T> : GraphCanvasComponentBase<T, UI
         RemoveNonOptionalBinding(CatalogProperty);
         Catalog = catalog;
         return Self;
+    }
+
+    /// <inheritdoc/>
+    public override bool SubmitsComponent(string eventName)
+        => eventName == GraphEvents.Run;
+
+    /// <inheritdoc/>
+    public UIProperty? GetEventGateProperty(string eventName)
+        => eventName is GraphEvents.Run or GraphEvents.RunStop ? ShowRunPanelProperty : null;
+
+    /// <inheritdoc/>
+    public override bool AllowsWhenReadOnly(string eventName, out IReadOnlyList<string> allowedFirstEventValues)
+    {
+        if (eventName == GraphEvents.Run)
+        {
+            allowedFirstEventValues = ReadOnlyRunReasons;
+            return true;
+        }
+
+        if (eventName == GraphEvents.RunStop)
+        {
+            allowedFirstEventValues = [];
+            return true;
+        }
+
+        return base.AllowsWhenReadOnly(eventName, out allowedFirstEventValues);
     }
 
     /// <inheritdoc/>

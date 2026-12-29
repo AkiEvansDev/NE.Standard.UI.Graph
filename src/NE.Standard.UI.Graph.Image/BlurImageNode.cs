@@ -31,7 +31,7 @@ public sealed class BlurImageNode : IGraphNodeAsync
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
         => Result = await ImageWork.TransformAsync(context, Image, Blur, cancellationToken).ConfigureAwait(false);
 
-    private SKBitmap Blur(SKBitmap source)
+    private SKBitmap Blur(SKBitmap source, long maxPixels)
     {
         // A Gaussian's reach is about three of its sigmas: the radius is what the viewer sees, so it is the reach.
         var sigma = (float)(double.IsFinite(Radius) ? Math.Clamp(Radius, 0, 100) / 3 : 0);
@@ -43,6 +43,6 @@ public sealed class BlurImageNode : IGraphNodeAsync
             using SKPaint paint = new() { ImageFilter = filter };
 
             canvas.DrawBitmap(source, 0, 0, ImageWork.PixelForPixel, paint);
-        });
+        }, maxPixels);
     }
 }

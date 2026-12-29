@@ -112,11 +112,7 @@ export class TabsViewEngine {
             const item = this.ownItems(root).find(candidate => tabKey(candidate) === key);
             const label = item?.querySelector<HTMLElement>(`.${TabItemLabelClass}`) ?? null;
 
-            if (label === null)
-                return false;
-
-            this.startRename(label);
-            return true;
+            return label !== null && this.startRename(label);
         });
 
         listen(this.root, ContextMenuOpeningEventName, domEvent => this.prepareMenu(domEvent));
@@ -339,7 +335,7 @@ export class TabsViewEngine {
         const root = menu.parentElement;
         const item = (domEvent.detail as ContextMenuOpeningDetail).target.closest<HTMLElement>(`.${TabItemClass}`);
 
-        if (root === null || !root.classList.contains(TabsViewClass) || item === null || item.closest(`.${TabsViewClass}`) !== root) {
+        if (root === null || !root.classList.contains(TabsViewClass) || isInert(root) || item === null || item.closest(`.${TabsViewClass}`) !== root || isInert(item)) {
             domEvent.preventDefault();
             return;
         }
@@ -386,8 +382,8 @@ export class TabsViewEngine {
         const opened = this.menuTab;
         const item = opened === null || opened.root !== root ? undefined : this.ownItems(root).find(candidate => tabKey(candidate) === opened.key);
 
-        // A group's own entry opens its block, and a tab closed while the menu stood open has none.
-        if (key.length === 0 || entry.matches(MenuGroupEntrySelector) || item === undefined)
+        // A group's own entry opens its block, and a tab closed or disabled while the menu stood open has none.
+        if (key.length === 0 || entry.matches(MenuGroupEntrySelector) || item === undefined || isInert(root) || isInert(item))
             return true;
 
         if (!key.startsWith(TabMenuPrefix)) {
@@ -524,17 +520,18 @@ export class TabsViewEngine {
     }
 
     /** Lays the field over the caption; a tab that refuses the rename refuses it from a menu's effect too. */
-    private startRename(label: HTMLElement): void {
+    private startRename(label: HTMLElement): boolean {
         const caption = label.parentElement;
         const title = label.querySelector<HTMLElement>(TitleSelector) ?? label;
         const item = label.closest<HTMLElement>(`.${TabItemClass}`);
+        const root = item?.closest<HTMLElement>(`.${TabsViewClass}`) ?? null;
 
-        if (caption === null || item === null || isTabRefused(item, UnrenamableAttribute))
-            return;
+        if (caption === null || item === null || root === null || isInert(root) || isInert(item) || isInert(label) || isTabRefused(item, UnrenamableAttribute))
+            return false;
 
         const previousText = title.textContent ?? "";
 
-        openInlineRename({
+        return openInlineRename({
             container: caption,
             title,
             className: TabItemRenameClass,
@@ -737,7 +734,7 @@ export class TabsViewEngine {
 
         const root = domEvent.target.closest<HTMLElement>(`.${TabsViewClass}`);
 
-        if (root === null || root.querySelector(`.${TabItemDraggingClass}`) === null)
+        if (root === null || isInert(root) || root.querySelector(`.${TabItemDraggingClass}`) === null)
             return;
 
         domEvent.preventDefault();
@@ -757,9 +754,11 @@ export class TabsViewEngine {
         const start = this.dragStart;
 
         this.dragStart = null;
+        const root = item.closest<HTMLElement>(`.${TabsViewClass}`);
 
-        // A cancelled or invalid drop (dropped outside a target, or Escape) undoes the live reorder instead of committing it.
-        if (domEvent instanceof DragEvent && domEvent.dataTransfer?.dropEffect === "none" && start !== null) {
+        // A cancelled or invalid drop (dropped outside a target, Escape, or strip turned disabled/loading mid-drag) undoes the live reorder.
+        if ((domEvent instanceof DragEvent && domEvent.dataTransfer?.dropEffect === "none" && start !== null)
+            || (start !== null && (root === null || isInert(root) || isInert(item) || isTabRefused(item, UndraggableAttribute)))) {
             start.parent.insertBefore(rowOf(item), start.next);
             return;
         }
@@ -770,9 +769,7 @@ export class TabsViewEngine {
         if (start !== null && row.parentNode === start.parent && row.nextSibling === start.next)
             return;
 
-        const root = item.closest<HTMLElement>(`.${TabsViewClass}`);
-
-        if (root === null)
+        if (root === null || isInert(root) || isInert(item) || isTabRefused(item, UndraggableAttribute))
             return;
 
         // The place, not the orders: written by the page, an order is no move the server can tell from a forged one.

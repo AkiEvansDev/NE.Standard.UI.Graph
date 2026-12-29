@@ -8,6 +8,7 @@ import type { EventCatalog } from "../extensions/events.ts";
 import type { MetadataIndex, UICommandRequest } from "../metadata/metadata-index.ts";
 import type { CapturedDialogOpen } from "../interactions/dialog-engine.ts";
 import { beginSurfaceCommandLoading } from "../interactions/surface-loading.ts";
+import { isReadOnly } from "../interactions/interactive-state.ts";
 import { isBehindEventBoundary } from "./event-boundary.ts";
 import { CommandTurns } from "./command-turns.ts";
 import type { CommandTurn } from "./command-turns.ts";
@@ -44,7 +45,7 @@ type PipelineValueBinding = {
     batch<T>(work: () => T): T;
     pressForm(formId: string): PressedForm | null;
     pressComponent(component: Element): PressedForm | null;
-    queueFormSubmit(formId: string, pressedValues?: FormValues, readsNow?: (field: Element) => boolean): {
+    queueFormSubmit(formId: string, pressedValues?: FormValues, readsNow?: (field: Element) => boolean, pressedLogicalValues?: PressedForm["logicalValues"]): {
         readonly components: readonly Element[];
         readonly addresses: readonly { readonly id: number; readonly dynamicParameters?: readonly unknown[] }[];
     };
@@ -386,14 +387,15 @@ export class EventPipeline {
         }
 
         const endMark = this.startPendingMark(eventName, element, context);
-        const submitFormId = element.getAttribute(SubmitFormIdAttribute) ?? (registration.submitsForm === true ? this.fieldFormId(context) : null);
+        const readOnlyTarget = isReadOnly(element);
+        const submitFormId = element.getAttribute(SubmitFormIdAttribute) ?? (registration.submitsForm === true && !readOnlyTarget ? this.fieldFormId(context) : null);
 
         let form: SubmittedForm | null | undefined = null;
 
         try {
             form = submitFormId !== null
                 ? await this.waitForUploadsAsync(submitFormId, element, context)
-                : registration.submitsForm === true
+                : (registration.submitsForm === true || registration.submitsComponent === true) && !readOnlyTarget
                     ? { formId: null, component: element, componentId: context.componentId, pressed: this.options.valueBinding?.pressComponent(element) ?? undefined, waited: new Set<Element>() }
                     : null;
 
@@ -493,7 +495,7 @@ export class EventPipeline {
                     this.options.flushPendingValues?.();
 
                 return form.formId !== null
-                    ? binding.queueFormSubmit(form.formId, form.pressed?.values, field => isInsideAny(form.waited, field))
+                    ? binding.queueFormSubmit(form.formId, form.pressed?.values, field => isInsideAny(form.waited, field), form.pressed?.logicalValues)
                     : binding.queueComponentSubmit(form.component, form.pressed?.values);
             });
         }

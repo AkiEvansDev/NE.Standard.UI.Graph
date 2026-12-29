@@ -75,7 +75,7 @@ export class GraphEngine {
         const stopInert = context.states.observeInert(context.root, RootSelector, () => {
             for (const canvas of this.live) {
                 if (canvas.connected)
-                    canvas.refuseEdits();
+                    canvas.inertChanged();
             }
         });
 
@@ -290,7 +290,7 @@ class Canvas {
             redraw: () => this.render.draw(),
             redrawEdges: () => this.render.drawEdges(),
             saveSettled: (success, reason) => this.kind?.saveCompleted?.(success, reason)
-        }, context.values);
+        }, context.values, () => context.states.isInert(root));
         this.selection = new CanvasSelection(root, this.nodeElements, this.groupLayer, host);
         this.view = new CanvasView(root, this.settings, context, host);
         this.dragging = new CanvasDrag(this.selection, host, this.settings);
@@ -420,6 +420,12 @@ class Canvas {
             this.wordsWaitingOn = null;
             this.drawWords();
         }), { once: true });
+    }
+
+    public inertChanged(): void {
+        this.refuseEdits();
+        this.documentState.inertChanged();
+        this.kind.inertChanged?.();
     }
 
     /** Lets go of what stood open for an edit once the canvas may not be edited: the picker, and any gesture whose drop would edit. */

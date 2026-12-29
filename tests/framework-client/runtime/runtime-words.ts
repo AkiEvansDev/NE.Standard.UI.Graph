@@ -37,7 +37,6 @@ import { afterAppliedAsync } from "../transport/inbound-order";
 import { readTimeZone } from "../transport/reader-time-zone";
 import { SignalRTransport } from "../transport/signalr-transport";
 import { ValueChangeDispatcher } from "../transport/value-change-dispatcher";
-import { fetchStagedValuesAsync, hasStagedValues } from "../transport/value-staging";
 import { ContentRegion } from "../updates/content-fills";
 import { PropertyPatchEngine } from "../updates/property-patch-engine";
 import { UpdateProcessor } from "../updates/update-processor";
@@ -321,7 +320,8 @@ export function createValueBindingEngine(
         refuses: element => getValidation().refusesBounds(element),
         readRecorded: (reference, dynamicParameters) => propertyState.hasConfirmed(reference, dynamicParameters) ? propertyState.getConfirmed(reference, dynamicParameters) : undefined,
         markConflict: (component, conflicting) => getValidation().markConflict(component, conflicting),
-        failed: error => failures.say(error)
+        failed: error => failures.say(error),
+        writeValue: (element, bindingId, value) => propertyPatchEngine.writeBoundValue(element, value, bindingId)
     });
     propertyPatchEngine.setHeldTargets(valueBinding);
 
@@ -409,63 +409,6 @@ export async function switchRuntimeLanguageAsync(
         if (isCurrent())
             clientStrings.setRequested(null);
     }
-}
-
-export function applyStagedOrImmediateChanges(
-    changes: ServerChangeSet | undefined,
-    before: (() => void) | undefined,
-    from: string | null | undefined,
-    currentInbound: Promise<void> | null,
-    setInbound: (next: Promise<void> | null, expected?: Promise<void>) => void,
-    instanceId: string | null,
-    holdsRuntime: (from: string | null | undefined) => boolean,
-    applyAnswered: (changes: ServerChangeSet | undefined | null) => void,
-    ruleWatcher: ItemsRuleWatcher,
-    attachAsync: () => Promise<void>
-): void | Promise<void> {
-    if (currentInbound === null && !hasStagedValues(changes)) {
-        before?.();
-        applyAnswered(holdsRuntime(from) ? changes : null);
-
-        return;
-    }
-
-    const applied = (currentInbound ?? Promise.resolve())
-        .then(async () => {
-            before?.();
-            applyAnswered(holdsRuntime(from) ? await fetchStagedValuesAsync(changes, instanceId) : null);
-        })
-        .catch(error => {
-            ruleWatcher.followAnswered(null);
-            logError("a staged value could not be fetched; the page attaches again.", error);
-            void attachAsync().catch(attachError => logError("re-attaching after a lost staged value failed.", attachError));
-        });
-
-    setInbound(applied);
-    void applied.then(() => {
-        setInbound(null, applied);
-    });
-
-    return applied;
-}
-
-export function holdInboundQueue(
-    currentInbound: Promise<void> | null,
-    setInbound: (next: Promise<void> | null, expected?: Promise<void>) => void
-): { readonly previous: Promise<void>; readonly release: () => void } {
-    const previous = currentInbound ?? Promise.resolve();
-    let release: () => void = () => { };
-    const held = new Promise<void>(resolve => {
-        release = resolve;
-    });
-    const chained = previous.then(() => held);
-
-    setInbound(chained);
-    void chained.then(() => {
-        setInbound(null, chained);
-    });
-
-    return { previous, release };
 }
 
 export function revisitRuntimeUrl(

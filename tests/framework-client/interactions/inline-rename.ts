@@ -3,6 +3,7 @@
 // `.ts` on the value import: `node --test` runs this module directly.
 import { EventBoundaryAttribute, RenameFieldAttribute } from "../addressing/dom-attributes.ts";
 import { observeSize } from "./element-size.ts";
+import { isInert } from "./interactive-state.ts";
 import { isComposing } from "./keyboard-shortcut.ts";
 import { clientStrings } from "../rendering/client-strings.ts";
 
@@ -37,7 +38,7 @@ export function isInRenameField(target: EventTarget | null): boolean {
 export function openInlineRename(options: InlineRenameOptions): boolean {
     const { container, title } = options;
 
-    if (container.querySelector(`.${options.className}`) !== null)
+    if (isInert(container) || container.closest("[inert]") !== null || container.querySelector(`.${options.className}`) !== null)
         return false;
 
     const input = document.createElement("input");

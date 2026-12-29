@@ -266,3 +266,162 @@ test("auto-save debounces rapid edits, flushes immediately on flushAutoSave, and
 
     state.saveCompleted(true, undefined);
 });
+
+test("turning inert before autoSave timer fires preserves dirty edits and held value and flushes once active again", async () => {
+    const initialJson = JSON.stringify({ nodes: [], edges: [], groups: [], parameters: [] });
+    const { root, attributes } = canvasRoot();
+    attributes.add("data-ui-graph-auto-save");
+    let inert = false;
+    let changeEvents = 0;
+    let holds = 0;
+    let releases = 0;
+    const saveReasons: string[] = [];
+    const listeners = new Map<string, ((event: Event) => void)[]>();
+
+    const valueElement = {
+        getAttribute: () => initialJson,
+        setAttribute: () => undefined,
+        addEventListener: (type: string, handler: (event: Event) => void) => {
+            listeners.set(type, [...(listeners.get(type) ?? []), handler]);
+        },
+        dispatchEvent: (event: Event) => {
+            if (!inert && event.type === "change")
+                changeEvents++;
+
+            if (!inert) {
+                for (const handler of listeners.get(event.type) ?? [])
+                    handler(event);
+            }
+
+            return true;
+        }
+    } as unknown as HTMLElement;
+
+    valueElement.addEventListener("graph-save", event => {
+        const detail = (event as CustomEvent<{ reason: string; handled: boolean }>).detail;
+        detail.handled = true;
+        saveReasons.push(detail.reason);
+    });
+
+    const values = {
+        read: () => null,
+        hold: () => { holds++; },
+        release: () => { releases++; },
+        whenSettled: () => Promise.resolve(),
+        isRefused: () => false
+    } as unknown as ValueReading;
+
+    const state = new CanvasDocumentState(
+        root,
+        valueElement,
+        new CanvasSettings(root, ReadOnlyClass),
+        readDocument,
+        { clearSelectionSets: () => undefined, redraw: () => undefined, redrawEdges: () => undefined },
+        values,
+        () => inert
+    );
+
+    state.document.nodes.push({ id: "unsaved-1", type: "Number", x: 16, y: 16, values: {} });
+    state.edited();
+    assert.equal(root.classList.contains("ui-graph--dirty"), true);
+    assert.equal(holds > 0, true);
+    assert.equal(releases, 0);
+
+    // Canvas enters Loading/Disabled before the 400 ms autoSave timer expires.
+    inert = true;
+    state.inertChanged();
+    await new Promise(resolve => setTimeout(resolve, AutoSaveDelayMs + 50));
+    state.flushAutoSave();
+
+    // Edits and dirty hold MUST remain intact without releasing or marking clean.
+    assert.equal(changeEvents, 0);
+    assert.deepEqual(saveReasons, []);
+    assert.equal(releases, 0);
+    assert.equal(root.classList.contains("ui-graph--dirty"), true);
+    assert.equal(state.document.nodes.length, 1);
+
+    // Lifting Loading/Disabled flushes the deferred autoSave immediately.
+    inert = false;
+    state.inertChanged();
+    assert.equal(changeEvents, 1);
+    assert.deepEqual(saveReasons, ["auto"]);
+});
+
+test("NodesImageUpload cleans up progress attribute and suppresses upload event if canvas turns inert mid-upload", async () => {
+    const { NodesImageUpload } = await import("../src/nodes/nodes-upload.ts");
+    const { UploadAttribute } = await import("../src/nodes/node-view.ts");
+    let inert = false;
+    let resolveUpload!: (result: { selectionId: string }) => void;
+    let announced = 0;
+    const editorAttrs = new Map<string, string>();
+    const editor = {
+        firstElementChild: null,
+        setAttribute: (name: string, val: string) => editorAttrs.set(name, val),
+        removeAttribute: (name: string) => editorAttrs.delete(name),
+        hasAttribute: (name: string) => editorAttrs.has(name)
+    } as unknown as HTMLElement;
+    const nodeEl = {
+        querySelector: () => editor
+    } as unknown as HTMLElement;
+    const { root } = canvasRoot();
+    Object.assign(root, {
+        isConnected: true,
+        dispatchEvent: () => {
+            announced++;
+            return true;
+        }
+    });
+
+    let fileInputChange!: () => void;
+    const originalDocument = globalThis.document;
+    const originalCss = globalThis.CSS;
+    Object.assign(globalThis, {
+        CSS: originalCss ?? { escape: (v: string) => v },
+        document: {
+            createElement: () => ({
+                type: "",
+                name: "",
+                accept: "",
+                files: [{ name: "photo.png", size: 128, type: "image/png" }],
+                addEventListener: (_type: string, cb: () => void) => { fileInputChange = cb; },
+                click: () => fileInputChange()
+            })
+        }
+    });
+
+    try {
+        const uploader = new NodesImageUpload({
+            root,
+            settings: new CanvasSettings(root, ReadOnlyClass),
+            nodeElements: new Map([["n1", nodeEl]]),
+            context: {
+                states: { isInert: () => inert },
+                numbers: { format: (n: number) => String(n), readCulture: () => ({}) },
+                strings: { text: (k: string) => k, format: (k: string) => k },
+                uploads: {
+                    accepts: () => true,
+                    takeWithinSizeLimit: (_el: unknown, files: readonly unknown[]) => files,
+                    uploadAsync: (_files: unknown, onProgress: (p: number) => void) => new Promise<{ selectionId: string }>(resolve => {
+                        onProgress(50);
+                        resolveUpload = resolve;
+                    })
+                }
+            }
+        } as never);
+
+        uploader.pickImage("n1", "Picture");
+        assert.equal(editorAttrs.has(UploadAttribute), true);
+
+        // Turn canvas inert while upload is in flight, then resolve upload.
+        inert = true;
+        resolveUpload({ selectionId: "sel-99" });
+        await Promise.resolve();
+        await Promise.resolve();
+
+        assert.equal(announced, 0);
+        assert.equal(editorAttrs.has(UploadAttribute), false);
+    }
+    finally {
+        Object.assign(globalThis, { document: originalDocument, CSS: originalCss });
+    }
+});

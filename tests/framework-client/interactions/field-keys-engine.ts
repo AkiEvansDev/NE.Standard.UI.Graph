@@ -12,6 +12,7 @@ import type { PropertyPatchTarget } from "../state/property-state-store.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import { isCaretInput } from "./caret-fields.ts";
 import { dropWaiting } from "./debounced-commit-engine.ts";
+import { isInSight } from "./element-visibility.ts";
 import { isCancellingField } from "./field-escape.ts";
 import { isComposing, isPlainKey } from "./keyboard-shortcut.ts";
 import { isInert } from "./interactive-state.ts";
@@ -224,9 +225,11 @@ export class FieldKeysEngine {
         if (formId === null || formId.length === 0)
             return;
 
-        const button = this.root.querySelector<HTMLElement>(`[${SubmitFormIdAttribute}="${cssAttributeValue(formId)}"]`);
+        const selector = `[${SubmitFormIdAttribute}="${cssAttributeValue(formId)}"]`;
+        const buttons = [...this.root.querySelectorAll<HTMLElement>(selector)];
+        const button = buttons.find(candidate => isInSight(candidate) && !isInert(candidate)) ?? null;
 
-        if (button !== null && !isInert(button))
+        if (button !== null)
             button.click();
     }
 

@@ -27,9 +27,13 @@ export class NodesImageUpload {
         this.nodeElements = services.nodeElements;
     }
 
+    private get canUpload(): boolean {
+        return !this.settings.readOnly && !this.context.states.isInert(this.root) && this.root.isConnected;
+    }
+
     /** A file for a picture pin: chosen here, sent through the framework's own upload, and shown only once the server answers. */
     public pickImage(nodeId: string, pinName: string): void {
-        if (this.settings.readOnly)
+        if (!this.canUpload)
             return;
 
         const input = document.createElement("input");
@@ -38,6 +42,9 @@ export class NodesImageUpload {
         input.name = "ui-graph-image-file";
         input.accept = PictureAccept;
         input.addEventListener("change", () => {
+            if (!this.canUpload)
+                return;
+
             const file = input.files?.[0];
 
             // A file of another type is not sent, as the framework's picture field takes none.
@@ -49,6 +56,9 @@ export class NodesImageUpload {
     }
 
     private async uploadImage(nodeId: string, pinName: string, file: File): Promise<void> {
+        if (!this.canUpload)
+            return;
+
         // Looked up at every mark, since a redraw while the file is uploading replaces the node's elements; a mark on the old one would go unseen.
         const box = this.editorOf(nodeId, pinName);
         const field = (box?.firstElementChild as HTMLElement | null | undefined) ?? box;
@@ -59,11 +69,24 @@ export class NodesImageUpload {
         this.markUpload(nodeId, pinName, 0);
 
         try {
-            const selection = await this.context.uploads.uploadAsync([file], percent => this.markUpload(nodeId, pinName, percent));
+            const selection = await this.context.uploads.uploadAsync([file], percent => {
+                if (this.canUpload)
+                    this.markUpload(nodeId, pinName, percent);
+            });
+
+            if (!this.canUpload) {
+                this.editorOf(nodeId, pinName)?.removeAttribute(UploadAttribute);
+                return;
+            }
 
             this.announce(nodeId, pinName, selection.selectionId, file.name);
         }
         catch {
+            if (!this.canUpload) {
+                this.editorOf(nodeId, pinName)?.removeAttribute(UploadAttribute);
+                return;
+            }
+
             // The mark stays until the node is drawn again, so a failure is not silent while nothing else has changed.
             this.editorOf(nodeId, pinName)?.setAttribute(UploadAttribute, this.context.strings.text("ui.graph.upload-failed"));
         }

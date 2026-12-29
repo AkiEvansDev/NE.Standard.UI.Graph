@@ -14,15 +14,20 @@ export function setLogicalParent(element: Element, parent: Element | null): void
 
 /** The element's logical parent when portaled, else its DOM `parentElement`. */
 export function logicalParentOf(element: Element): Element | null {
-    return logicalParents.get(element) ?? element.parentElement;
+    return logicalParents.get(element) ?? element.parentElement ?? null;
 }
 
 /** `element.closest(selector)` walking across `logicalParentOf` boundaries when a subtree is portaled into a modal overlay. */
 export function closestLogical<TElement extends Element = Element>(element: Element, selector: string): TElement | null {
-    let current: Element | null = element;
+    let current: Element | null | undefined = element;
 
-    while (current !== null) {
-        const matched = typeof current.matches === "function" ? current.matches(selector) : current.closest(selector) === current;
+    while (current !== null && current !== undefined) {
+        if (!logicalParents.has(current) && current.parentElement === undefined)
+            return typeof current.closest === "function" ? current.closest<TElement>(selector) : null;
+
+        const matched = typeof current.matches === "function"
+            ? current.matches(selector)
+            : typeof current.closest === "function" && current.closest(selector) === current;
 
         if (matched)
             return current as TElement;
@@ -37,9 +42,15 @@ export function readParameterCount(element: Element): number {
     return readNumberAttribute(element, ComponentParameterCountAttribute);
 }
 
-/** Every enclosing row key from `element` up to the root of its current DOM or `<template>` fragment, outermost first. */
-export function collectEnclosingParameters(element: Element): unknown[] {
-    const parameters: unknown[] = [];
+export type EnclosingRowEntry = {
+    readonly row: Element;
+    readonly itemsHost: Element | null;
+    readonly key: string;
+};
+
+/** Every deduplicated enclosing row from `element` up to the root, outermost first (one entry per enclosing `[data-ui-items-host]`). */
+export function collectEnclosingRowEntries(element: Element): EnclosingRowEntry[] {
+    const entries: EnclosingRowEntry[] = [];
     let current: Element | null = element;
     let host: Element | null = null;
 
@@ -50,7 +61,7 @@ export function collectEnclosingParameters(element: Element): unknown[] {
             const own = closestLogical(current, ItemsHostSelector);
 
             if (own === null || own !== host)
-                parameters.push(parameter);
+                entries.push({ row: current, itemsHost: own, key: String(parameter) });
 
             host = own;
         }
@@ -58,8 +69,43 @@ export function collectEnclosingParameters(element: Element): unknown[] {
         current = logicalParentOf(current);
     }
 
-    parameters.reverse();
-    return parameters;
+    entries.reverse();
+    return entries;
+}
+
+/** Every enclosing items-host element from `element` up to the root, outermost first. */
+export function collectEnclosingItemHosts(element: Element): Element[] {
+    const hosts: Element[] = [];
+
+    for (const entry of collectEnclosingRowEntries(element)) {
+        if (entry.itemsHost !== null)
+            hosts.push(entry.itemsHost);
+    }
+
+    return hosts;
+}
+
+/** Whether `target` stands under the same outer `depth` `[data-ui-items-host]` containers as `sourceHosts`. */
+export function sharesItemHosts(target: Element, sourceHosts: readonly Element[], depth: number): boolean {
+    if (depth === 0)
+        return true;
+
+    const targetHosts = collectEnclosingItemHosts(target);
+
+    if (targetHosts.length < depth)
+        return false;
+
+    for (let i = 0; i < depth; i++) {
+        if (targetHosts[i] !== sourceHosts[i])
+            return false;
+    }
+
+    return true;
+}
+
+/** Every enclosing row key from `element` up to the root of its current DOM or `<template>` fragment, outermost first. */
+export function collectEnclosingParameters(element: Element): unknown[] {
+    return collectEnclosingRowEntries(element).map(entry => entry.key);
 }
 
 export function collectDynamicParameters(element: Element, expectedCount: number): unknown[] {

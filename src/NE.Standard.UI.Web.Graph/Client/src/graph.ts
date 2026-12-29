@@ -1,7 +1,7 @@
 import "./styles/ui-graph.less";
 import type { CanvasDocument } from "./canvas/canvas-model.ts";
 import type { CanvasKindDefinition } from "./canvas/canvas-kind.ts";
-import { readLiveDocumentValue, setLiveDocumentValue } from "./canvas/canvas-document.ts";
+import { readLiveDocumentValue, RunEventName, setLiveDocumentValue } from "./canvas/canvas-document.ts";
 import { DocumentValueKind, GraphEngine, SaveEffectKind, findCanvas } from "./canvas/canvas.ts";
 import { frameworkApi } from "./framework-api.ts";
 import { LayeredKind, LayeredKindDefinition } from "./graph/layered-kind.ts";
@@ -89,6 +89,9 @@ api.registerEngine(context => {
     const engine = new GraphEngine(context, kinds);
 
     context.events.onCompleted<CustomEvent<{ reason: string; id?: number; handled?: boolean }>>("graph-save", completion => {
+        engine.saveCompleted(completion.component, completion.success, completion.domEvent.detail?.id, completion.domEvent.detail?.reason ?? "", completion.dispatched);
+    });
+    context.events.onCompleted<CustomEvent<{ reason: string; id?: number; handled?: boolean }>>(RunEventName, completion => {
         engine.saveCompleted(completion.component, completion.success, completion.domEvent.detail?.id, completion.domEvent.detail?.reason ?? "", completion.dispatched);
     });
 

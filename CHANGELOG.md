@@ -2,16 +2,17 @@
 
 Each section below becomes the GitHub release body for that tag (`v<version>` in `NE.Standard.UI.Graph`) and is removed from this file after the release is cut.
 
-## 4.1.0
+## 4.2.0
 
 ### Added
 
-- Added *Copy* (`UIGraphCommands.Copy`, `UIGraphCommands.CopySelection`, `Ctrl+C`) and *Paste* (`UIGraphCommands.Paste`, `Ctrl+V`) entries to `NodeMenu` and `CanvasMenu` across `NodesComponent` (cross-sheet clipboard in the window, including read-only sheets) and `LayeredGraphComponent` / `ProductionGraphComponent` (within-sheet draft snapshots under `EditStructure`), anchoring `CanvasMenu` pastes at the pointer and cascading `NodeMenu` / `Ctrl+V` pastes by two grid steps.
+- **Split read-only node graph execution (`GraphEvents.Run`, `OnRun`)**: added `GraphEvents.Run` and `NodesComponentExtensions.OnRun` / `OnRunLiteral`, gating `Run` and `RunStop` behind `ShowRunPanel` (`IEventGateComponent`) and allowing read-only canvases to execute without saving (`IReadOnlyInteractiveComponent`, `SubmitsComponent`) while editable canvases commit only their own document; added `UIComponentReference` targeting overloads to `UINodeRuns`.
 
 ### Changed
 
-- Built on the framework's 4.1.0 release.
+- Built on the framework's 4.2.0 release.
 
 ### Fixed
 
-- Eliminated stationary lane wire jitter during node drags by scoping `LaneBox` obstacle checks to column neighbors and freezing stationary lanes while dragging, preserved internal level pin-aligned runs when snapping multi-node and group drops, isolated layered-layout column widths per disconnected subgraph, and ordered multi-pin forks and merges by pin depth.
+- Enforced `UINodeImageLimits.MaxPixels` in `ImageWork.Draw` across `ResizeImageNode`, `RotateImageNode`, `CropImageNode`, `BlurImageNode`, `FlipImageNode`, and `GrayscaleImageNode`.
+- Hardened canvas document editing, node parameter editors, run panel, and image uploads against inert and read-only states, and fixed `DemoApp.Graph` Planner SQLite startup.

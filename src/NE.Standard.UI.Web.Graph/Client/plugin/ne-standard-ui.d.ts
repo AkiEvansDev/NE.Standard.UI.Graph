@@ -142,6 +142,8 @@ declare module "ne-standard-ui" {
         readonly settlesValue?: boolean;
         /** Before the command, the form of the event's field is submitted, as a button's `OnSubmit` does: its held values are sent. */
         readonly submitsForm?: boolean;
+        /** Before the command, this component's own held value is sent (unless read-only), without validating or submitting sibling fields in its form. */
+        readonly submitsComponent?: boolean;
         /** The keys the command carries, named by the engine in place of the `data-ui-key` chain above the target; null keeps the chain. */
         dynamicParameters?(context: EventDispatchContext<TEvent>): readonly unknown[] | null;
         /**

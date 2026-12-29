@@ -56,7 +56,7 @@ export function isInSight(element: Element): boolean {
         if (current.checkVisibility({ visibilityProperty: true }))
             return true;
 
-        if (getComputedStyle(current).display !== "contents")
+        if (typeof getComputedStyle !== "function" || getComputedStyle(current).display !== "contents")
             return false;
     }
 

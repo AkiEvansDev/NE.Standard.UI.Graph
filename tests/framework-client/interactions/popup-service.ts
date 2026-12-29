@@ -72,6 +72,11 @@ const owned = new OwnedPopups({
     sheetOnPhone: ({ popup }) => sheets.has(popup)
 });
 
+/** Closes every package popup currently held open (including SVG-anchored popups attached directly to `document.body`). */
+export function closeOwnedPopups(): void {
+    owned.closeAll("owner");
+}
+
 /** The popups a package opens, their focus going back through the page's component index (`DomRegistry`). */
 export function createPopups(components: ComponentIndex): Popups {
     return {

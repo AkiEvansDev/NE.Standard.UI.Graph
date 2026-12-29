@@ -1,9 +1,9 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import type { AddressResolver, BoundElement, ResolvedPropertyAddress } from "../addressing/address-resolver.ts";
 import { ownMarkedElements, resolveOperationElements } from "../addressing/operation-targets.ts";
-import { ComponentKeyAttribute, ComponentSelector, IntoAttributePrefix, ValueBindingAttribute, toKebabCase } from "../addressing/dom-attributes.ts";
+import { ComponentSelector, IntoAttributePrefix, ValueBindingAttribute, toKebabCase } from "../addressing/dom-attributes.ts";
 import { readComponentId, resolveWritableBinding } from "../addressing/dom-registry.ts";
-import { closestLogical, collectDynamicParameters, logicalParentOf, readParameterCount, trimTrailingWildcardParameters } from "../addressing/dynamic-parameters.ts";
+import { closestLogical, collectDynamicParameters, collectEnclosingRowEntries, logicalParentOf, readParameterCount, trimTrailingWildcardParameters } from "../addressing/dynamic-parameters.ts";
 import { clearElementValue } from "../extensions/value-readers.ts";
 import type { ConverterRegistry } from "../extensions/converters.ts";
 import { getBindingParameterKind, getIdValue, rowKeysText } from "../metadata/metadata-index.ts";
@@ -412,21 +412,17 @@ function rowsOf(element: Element | undefined, dynamicParameters: readonly unknow
         return [];
 
     const enclosing: PropertyStateRow[] = [];
-    let row = closestLogical(element, `[${ComponentKeyAttribute}]`);
 
-    while (row !== null) {
-        const parent = logicalParentOf(row);
-        const owner = parent === null ? null : closestLogical(parent, ComponentSelector);
+    for (const { row, itemsHost, key } of collectEnclosingRowEntries(element)) {
+        const fallbackParent = logicalParentOf(row);
+        const owner = itemsHost !== null
+            ? closestLogical(itemsHost, ComponentSelector)
+            : (fallbackParent === null ? null : closestLogical(fallbackParent, ComponentSelector));
         const host = owner === null ? 0 : readComponentId(owner);
-        const key = row.getAttribute(ComponentKeyAttribute);
 
-        if (owner !== null && host > 0 && key !== null)
+        if (owner !== null && host > 0)
             enclosing.push({ host, hostParameters: collectDynamicParameters(owner, readParameterCount(owner)), key });
-
-        row = parent === null ? null : closestLogical(parent, `[${ComponentKeyAttribute}]`);
     }
-
-    enclosing.reverse();
 
     const rows: PropertyStateRow[] = [];
     const limit = Math.min(enclosing.length, dynamicParameters.length);

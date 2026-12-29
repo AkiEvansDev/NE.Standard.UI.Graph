@@ -47,6 +47,48 @@ type Found = {
 /** Which part of which row held the focus when the rows were drawn again: its node and pin, and the name, field or remove. */
 type FocusedPart = { readonly row: string; readonly part: string };
 
+/** Collects enclosing row keys from outermost to innermost, deduplicated per items host. */
+export function enclosingRowKeys(element: Element, rowKeyAttr: string, itemsHostAttr: string): string[] {
+    const keys: string[] = [];
+    const seenHosts = new Set<Element>();
+    const rowSelector = `[${rowKeyAttr}]`;
+    const hostSelector = `[${itemsHostAttr}]`;
+
+    for (let current: Element | null = element.closest(rowSelector); current !== null; current = current.parentElement?.closest(rowSelector) ?? null) {
+        const key = current.getAttribute(rowKeyAttr);
+
+        if (key === null)
+            continue;
+
+        const host = current.closest(hostSelector);
+
+        if (host !== null) {
+            if (seenHosts.has(host))
+                continue;
+
+            seenHosts.add(host);
+        }
+
+        keys.push(key);
+    }
+
+    keys.reverse();
+    return keys;
+}
+
+/** Whether two components stand in the same item-template row/tab scope. */
+function sameDynamicScope(left: readonly unknown[], right: readonly unknown[]): boolean {
+    if (left.length !== right.length)
+        return false;
+
+    for (let i = 0; i < left.length; i++) {
+        if (left[i] !== right[i])
+            return false;
+    }
+
+    return true;
+}
+
 export class NodesParameters {
     private readonly services: CanvasServices<GraphDocument>;
     private readonly host: NodesParametersHost;
@@ -55,6 +97,7 @@ export class NodesParameters {
     private drawnKey = "";
     private drawnList: HTMLElement | null = null;
     private readonly fields = new Map<string, { field: HTMLElement; found: Found }>();
+    private readonly removes: HTMLElement[] = [];
     private readonly rows = new Map<string, HTMLElement>();
     // The columns this canvas listens on: a column drawn again is a new element, and needs its listener anew.
     private readonly panelCleanups = new Map<HTMLElement, () => void>();
@@ -71,7 +114,19 @@ export class NodesParameters {
     private get panel(): HTMLElement | null {
         const id = this.services.root.getAttribute(this.services.context.names.componentId);
 
-        return id === null ? null : this.services.context.root.querySelector<HTMLElement>(`[${ParametersTargetAttribute}="${CSS.escape(id)}"]`);
+        if (id === null)
+            return null;
+
+        const { key, itemsHost } = this.services.context.names;
+        const canvasScope = enclosingRowKeys(this.services.root, key, itemsHost);
+        const candidates = this.services.context.root.querySelectorAll<HTMLElement>(`[${ParametersTargetAttribute}="${CSS.escape(id)}"]`);
+
+        for (const candidate of candidates) {
+            if (sameDynamicScope(canvasScope, enclosingRowKeys(candidate, key, itemsHost)))
+                return candidate;
+        }
+
+        return null;
     }
 
     /** Whether a column on the page shows this canvas's parameters; only then does a pin's menu offer to set one out. */
@@ -180,21 +235,44 @@ export class NodesParameters {
             for (const entry of found)
                 this.showValue(entry.node.id, entry.pin.name, entry.node.values[entry.pin.name]);
 
+            this.syncInert();
             return;
         }
 
         const focused = this.focusedPart(list);
+        const inert = this.services.context.states.isInert(this.services.root);
 
         this.drawnKey = key;
         this.drawnList = list;
         this.fields.clear();
+        this.removes.length = 0;
         this.rows.clear();
-        list.replaceChildren(...found.map(entry => this.row(entry, readOnly)));
+        list.replaceChildren(...found.map(entry => this.row(entry, readOnly, inert)));
         this.restoreFocus(focused);
+    }
+
+    /** Mirrors the canvas's disabled/loading/inert state onto sibling parameter editors and remove controls. */
+    public syncInert(): void {
+        const inert = this.services.context.states.isInert(this.services.root);
+        const readOnly = this.services.settings.readOnly;
+        const properties = this.services.context.properties;
+
+        for (const { field } of this.fields.values())
+            properties.set(field, "Enabled", !inert);
+
+        for (const remove of this.removes)
+            properties.set(remove, "Enabled", !readOnly && !inert);
     }
 
     /** Hears the column's presses, once per column element. */
     private listen(panel: HTMLElement): void {
+        for (const [tracked, cleanup] of this.panelCleanups) {
+            if (tracked !== panel && !tracked.isConnected) {
+                cleanup();
+                this.panelCleanups.delete(tracked);
+            }
+        }
+
         if (this.panelCleanups.has(panel))
             return;
 
@@ -289,7 +367,7 @@ export class NodesParameters {
      * One parameter: its node's name — over the input's caption where the field does not wear its own, as on the node — the node's
      * own field, and the button that takes it back.
      */
-    private row(entry: Found, readOnly: boolean): HTMLElement {
+    private row(entry: Found, readOnly: boolean, inert: boolean): HTMLElement {
         const context = this.services.context;
         const row = document.createElement("div");
         const name = document.createElement("button");
@@ -320,6 +398,9 @@ export class NodesParameters {
             field.classList.add(FieldClass);
             properties.set(field, "Value", this.shownValue(entry, entry.node.values[entry.pin.name]));
 
+            if (inert)
+                properties.set(field, "Enabled", false);
+
             if (readOnly)
                 properties.set(field, "IsReadOnly", true);
             else
@@ -340,7 +421,8 @@ export class NodesParameters {
             // Named by its row, as every row carries one.
             context.strings.write(remove, "aria-label", "ui.graph.remove-parameter-of", { pin: entry.pin.title, node: this.nameOf(entry) });
 
-            context.properties.set(remove, "Enabled", !readOnly);
+            context.properties.set(remove, "Enabled", !readOnly && !inert);
+            this.removes.push(remove);
             row.append(remove);
         }
 

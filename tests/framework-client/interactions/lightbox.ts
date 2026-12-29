@@ -84,7 +84,7 @@ export function showLightbox(dialogs: DialogEngine, pictures: readonly LightboxP
     // At the body's end at every opening: the open dialog last in the document is the one on top, so a lightbox opened from a dialog
     // stands over it, and Escape and the backdrop are its own. Not while it is open: moved, it would drop the focus it holds.
     if (parts.dialog.hasAttribute("hidden") || !parts.dialog.isConnected)
-        document.body.append(parts.dialog);
+        (dialogs.hostElement ?? document.body).append(parts.dialog);
 
     // A picture the page refused before the one asked for moves the start back by one.
     const skipped = pictures.slice(0, Math.max(0, start)).filter(picture => readImageSource(picture.source) === null).length;
@@ -98,8 +98,18 @@ export function showLightbox(dialogs: DialogEngine, pictures: readonly LightboxP
 
     restStrip(parts);
     present(parts, showing);
+    dialogs.onBeforeClose?.(LightboxKey, () => {
+        turning = null;
+        showing = null;
+    });
 
-    return dialogs.open(LightboxKey);
+    if (!dialogs.open(LightboxKey)) {
+        turning = null;
+        showing = null;
+        return false;
+    }
+
+    return true;
 }
 
 /**
@@ -227,6 +237,15 @@ function buildLightbox(): LightboxParts {
     });
 
     followTurns(dialog, stage);
+
+    if (typeof MutationObserver === "function") {
+        new MutationObserver(() => {
+            if (dialog.hasAttribute("hidden")) {
+                turning = null;
+                showing = null;
+            }
+        }).observe(dialog, { attributes: true, attributeFilter: ["hidden"] });
+    }
 
     return { dialog, stage, current, picture, previousPicture, nextPicture, neighbours: [previousFigure, nextFigure], count, countRoom, caption };
 }

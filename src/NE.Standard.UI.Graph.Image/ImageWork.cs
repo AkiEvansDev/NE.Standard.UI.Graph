@@ -34,6 +34,10 @@ internal static class ImageWork
 
     /// <summary>Reads the picture, makes a new one of it, and keeps that in the old one's format; answers the new one's address.</summary>
     public static ValueTask<string> TransformAsync(UINodeRunContext context, string? address, Func<SKBitmap, SKBitmap> transform, CancellationToken cancellationToken)
+        => TransformAsync(context, address, (source, _) => transform(source), null, null, DefaultQuality, cancellationToken);
+
+    /// <summary>Reads the picture, makes a new one of it guarded by the context's pixel limit, and keeps that in the old one's format.</summary>
+    public static ValueTask<string> TransformAsync(UINodeRunContext context, string? address, Func<SKBitmap, long, SKBitmap> transform, CancellationToken cancellationToken)
         => TransformAsync(context, address, transform, null, null, DefaultQuality, cancellationToken);
 
     /// <summary>Reads the picture, makes a new one of it, and keeps that in the format given, or the old one's.</summary>
@@ -41,7 +45,11 @@ internal static class ImageWork
     /// <paramref name="share"/>, given the picture's size as seen, answers the least share of it the step needs, so a picture that
     /// will come out smaller is decoded smaller where its format allows.
     /// </remarks>
-    public static async ValueTask<string> TransformAsync(UINodeRunContext context, string? address, Func<SKBitmap, SKBitmap> transform, Func<SKSizeI, double>? share, SKEncodedImageFormat? format, int quality, CancellationToken cancellationToken)
+    public static ValueTask<string> TransformAsync(UINodeRunContext context, string? address, Func<SKBitmap, SKBitmap> transform, Func<SKSizeI, double>? share, SKEncodedImageFormat? format, int quality, CancellationToken cancellationToken)
+        => TransformAsync(context, address, (source, _) => transform(source), share, format, quality, cancellationToken);
+
+    /// <summary>Reads the picture, makes a new one of it guarded by the context's pixel limit, and keeps that in the format given, or the old one's.</summary>
+    public static async ValueTask<string> TransformAsync(UINodeRunContext context, string? address, Func<SKBitmap, long, SKBitmap> transform, Func<SKSizeI, double>? share, SKEncodedImageFormat? format, int quality, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -55,7 +63,7 @@ internal static class ImageWork
         using (SKCodec codec = OpenCodec(file))
         using (SKBitmap source = Decode(codec, limits.MaxPixels, share))
         {
-            SKBitmap result = transform(source);
+            SKBitmap result = transform(source, limits.MaxPixels);
 
             try
             {
@@ -142,7 +150,7 @@ internal static class ImageWork
             {
                 canvas.SetMatrix(OriginMatrix(origin, width, height));
                 canvas.DrawBitmap(decoded, 0, 0, PixelForPixel, null);
-            }));
+            }, maxPixels));
         }
     }
 
@@ -225,12 +233,18 @@ internal static class ImageWork
             _ => "image/png"
         };
 
-    /// <summary>A new picture of the size given, drawn by one call onto a clear canvas.</summary>
-    public static SKBitmap Draw(int width, int height, Action<SKCanvas> draw)
+    /// <summary>A new picture of the size given, drawn by one call onto a clear canvas, guarded against <paramref name="maxPixels"/>.</summary>
+    public static SKBitmap Draw(int width, int height, Action<SKCanvas> draw, long maxPixels = UINodeImageLimits.DefaultMaxPixels)
     {
         ArgumentNullException.ThrowIfNull(draw);
 
-        SKBitmap target = new(new SKImageInfo(Math.Max(1, width), Math.Max(1, height), SKImageInfo.PlatformColorType, SKAlphaType.Premul));
+        var clampedWidth = Math.Max(1, width);
+        var clampedHeight = Math.Max(1, height);
+
+        if (maxPixels > 0 && (long)clampedWidth * clampedHeight > maxPixels)
+            throw new UINodeFailureException($"The picture is {clampedWidth} by {clampedHeight}: more pixels than a picture kind draws ({maxPixels:N0}).");
+
+        SKBitmap target = new(new SKImageInfo(clampedWidth, clampedHeight, SKImageInfo.PlatformColorType, SKAlphaType.Premul));
 
         using SKCanvas canvas = new(target);
 

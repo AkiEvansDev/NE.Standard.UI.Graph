@@ -234,7 +234,7 @@ public sealed class GraphServerRulesTests
         List<ClientEffect> sent = [];
         UINodeRuns runs = new("canvas", Catalog(), () => sheet, next => sheet = next) { ShowRunPanel = true, MaxNodes = 1 };
 
-        UINodeRunOutcome? outcome = await runs.SavedAsync(Collect(sent), Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        UINodeRunOutcome? outcome = await runs.RunAsync(Collect(sent), Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
         SetRunProgressEffect refused = Assert.IsType<SetRunProgressEffect>(Assert.Single(sent, static effect => effect is SetRunProgressEffect));
 
         Assert.NotNull(outcome?.Last?.Refusal);
@@ -272,12 +272,12 @@ public sealed class GraphServerRulesTests
         List<ClientEffect> sent = [];
         UINodeRuns runs = new("canvas", Catalog(), () => sheet, next => sheet = next);
 
-        Assert.Null(await runs.SavedAsync(Collect(sent), Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken));
+        Assert.Null(await runs.RunAsync(Collect(sent), Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken));
         Assert.Empty(sent);
 
         runs.ShowRunPanel = true;
 
-        Assert.True((await runs.SavedAsync(Collect(sent), Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken))?.Last?.Success);
+        Assert.True((await runs.RunAsync(Collect(sent), Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken))?.Last?.Success);
     }
 
     [Fact]
@@ -312,7 +312,7 @@ public sealed class GraphServerRulesTests
             return Task.CompletedTask;
         }
 
-        _ = await runs.SavedAsync(Send, Turn, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        _ = await runs.RunAsync(Send, Turn, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
 
         Assert.Equal(["kept in turn", "pushed outside"], order);
         Assert.Equal(1, sheet.Nodes[0].Values[nameof(CountingNode.Count)]);
@@ -324,7 +324,7 @@ public sealed class GraphServerRulesTests
         UINodeDocument sheet = new([new UINode("slow", nameof(SlowNode))]);
         UINodeRuns runs = new("canvas", Catalog(), () => sheet, next => sheet = next) { ShowRunPanel = true, MaxRunTime = TimeSpan.FromMilliseconds(100) };
 
-        UINodeRunOutcome? outcome = await runs.SavedAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        UINodeRunOutcome? outcome = await runs.RunAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
 
         Assert.NotNull(outcome);
         Assert.True(outcome.Stopped);
@@ -413,19 +413,19 @@ public sealed class GraphServerRulesTests
         UINodeDocument sheet = new([new UINode("count", nameof(CountingNode))]);
         UINodeRuns runs = new("canvas", () => activeCatalog, () => sheet, next => sheet = next) { ShowRunPanel = true };
 
-        UINodeRunOutcome? missingOutcome = await runs.SavedAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        UINodeRunOutcome? missingOutcome = await runs.RunAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
         Assert.NotNull(missingOutcome?.Last);
         Assert.False(missingOutcome.Last.Success);
         Assert.Equal(UIPhrase.Of(UIGraphWords.RunMissingKind, ("type", nameof(CountingNode))), Failure(missingOutcome.Last, "count"));
 
         activeCatalog = Catalog();
-        UINodeRunOutcome? loadedOutcome = await runs.SavedAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        UINodeRunOutcome? loadedOutcome = await runs.RunAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
         Assert.NotNull(loadedOutcome?.Last);
         Assert.True(loadedOutcome.Last.Success);
         Assert.Equal(1, sheet.Nodes[0].Values[nameof(CountingNode.Count)]);
 
         runs.Catalog = UINodeCatalog.FromTypes(typeof(BoundedNode));
-        UINodeRunOutcome? unloadedOutcome = await runs.SavedAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        UINodeRunOutcome? unloadedOutcome = await runs.RunAsync(static (_, _) => Task.CompletedTask, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
         Assert.NotNull(unloadedOutcome?.Last);
         Assert.False(unloadedOutcome.Last.Success);
         Assert.Equal(1, sheet.Nodes[0].Values[nameof(CountingNode.Count)]);
@@ -615,7 +615,10 @@ public sealed class GraphServerRulesTests
 
     [Fact]
     public void TheSaveEventIsThePackagesOwnName()
-        => Assert.Equal("graph-save", GraphEvents.Save);
+    {
+        Assert.Equal("graph-save", GraphEvents.Save);
+        Assert.Equal("graph-run", GraphEvents.Run);
+    }
 
     private static UIPhrase Failure(UINodeRunResult result, string nodeId)
         => Assert.Single(result.Failures, failure => failure.NodeId == nodeId).Error;

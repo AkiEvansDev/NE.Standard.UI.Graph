@@ -1,8 +1,6 @@
 using DemoApp.Graph;
-using DemoApp.Graph.Planner;
 using DemoApp.Graph.Web;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
@@ -19,9 +17,6 @@ builder.Logging.SetMinimumLevel(LogLevel.Warning);
 WebStartupBuilder.Configure<GraphWebStartup, GraphAppStartup>(builder.Services);
 
 WebApplication app = builder.Build();
-
-// The planner's tables exist before the first request is answered, seeded with the starter factory when empty.
-app.Services.GetRequiredService<PlannerDatabase>().EnsureCreated();
 
 app.MapStandardUIWeb();
 

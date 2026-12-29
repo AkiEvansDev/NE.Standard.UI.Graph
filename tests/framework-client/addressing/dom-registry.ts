@@ -487,13 +487,13 @@ const ReadOnlyScopeSelector = `[${ComponentIdAttribute}], .${ReadOnlyClass}, [${
 
 /** Whether an element takes no press, key or caret: itself disabled, or inside a component that is disabled, loading or inert. */
 export function isInert(element: Element): boolean {
-    return element.closest(BlockedSelector) !== null || element.matches(":disabled, [aria-disabled='true']");
+    return closestLogical(element, BlockedSelector) !== null || element.matches(":disabled, [aria-disabled='true']");
 }
 
 /** Whether an element belongs to an input the reader may look at but not change, by its own component's mark. */
 export function isReadOnly(element: Element): boolean {
     // Not an outer one's: a select in a read-only code field's status bar or an input's inline-renamable title answers for itself.
-    return element.closest(ReadOnlyScopeSelector)?.matches(`.${ReadOnlyClass}`) === true;
+    return closestLogical(element, ReadOnlyScopeSelector)?.matches(`.${ReadOnlyClass}`) === true;
 }
 
 export const ValueSyncEventNames: readonly string[] = ["change", "toggle"];
@@ -564,6 +564,7 @@ export type FormValues = ReadonlyMap<Element, unknown>;
 /** A form as a submit read it at its press: the buffered values it sends, and its text fields' words, kept until `close`. */
 export type PressedForm = {
     readonly values: FormValues;
+    readonly logicalValues?: ReadonlyMap<string, unknown>;
     /** Ends the press's hold on its text fields' words: the submit's answer has been applied, or it sends nothing. */
     close(): void;
 };

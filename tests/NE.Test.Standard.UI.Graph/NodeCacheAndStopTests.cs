@@ -355,12 +355,12 @@ public sealed class NodeCacheAndStopTests
             return Task.CompletedTask;
         }
 
-        Task<UINodeRunOutcome?> first = runs.SavedAsync(Send, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        Task<UINodeRunOutcome?> first = runs.RunAsync(Send, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
 
         await HeldNode.Reached.Task.WaitAsync(TestContext.Current.CancellationToken);
 
         Assert.True(runs.IsRunning);
-        Assert.Null(await runs.SavedAsync(Send, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken));
+        Assert.Null(await runs.RunAsync(Send, Invoke, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken));
 
         runs.Stop();
 
@@ -402,7 +402,7 @@ public sealed class NodeCacheAndStopTests
             return Task.CompletedTask;
         }
 
-        UINodeRunOutcome? outcome = await runs.SavedAsync(static (_, _) => Task.CompletedTask, Turn, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
+        UINodeRunOutcome? outcome = await runs.RunAsync(static (_, _) => Task.CompletedTask, Turn, null, UIGraphArguments.RunReason, TestContext.Current.CancellationToken);
 
         Assert.True(outcome?.Last?.Success);
         Assert.True(Assert.Single(writes));
@@ -429,7 +429,7 @@ public sealed class NodeCacheAndStopTests
             return Task.CompletedTask;
         }
 
-        Task<UINodeRunOutcome?> runningTask = runs.SavedAsync(Send, Invoke, null, UIGraphArguments.RunReason, callerCts.Token);
+        Task<UINodeRunOutcome?> runningTask = runs.RunAsync(Send, Invoke, null, UIGraphArguments.RunReason, callerCts.Token);
 
         await HeldNode.Reached.Task.WaitAsync(TestContext.Current.CancellationToken);
         await callerCts.CancelAsync();

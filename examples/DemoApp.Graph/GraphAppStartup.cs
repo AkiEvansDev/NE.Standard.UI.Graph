@@ -1,7 +1,10 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using DemoApp.Graph.Planner;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 
 namespace DemoApp.Graph;
 
@@ -16,10 +19,15 @@ public sealed class GraphAppStartup : UIStartupBase
 
         while (directory is not null)
         {
-            var shared = Path.Combine(directory.FullName, "DemoApp.Graph");
+            var sibling = Path.Combine(directory.FullName, "DemoApp.Graph");
 
-            if (File.Exists(Path.Combine(shared, "DemoApp.Graph.csproj")))
-                return Path.Combine(shared, "data");
+            if (File.Exists(Path.Combine(sibling, "DemoApp.Graph.csproj")))
+                return Path.Combine(sibling, "data");
+
+            var addonExample = Path.Combine(directory.FullName, "addons", "Graph", "examples", "DemoApp.Graph");
+
+            if (File.Exists(Path.Combine(addonExample, "DemoApp.Graph.csproj")))
+                return Path.Combine(addonExample, "data");
 
             directory = directory.Parent;
         }
@@ -31,12 +39,25 @@ public sealed class GraphAppStartup : UIStartupBase
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        _ = services.AddSingleton(new PlannerDatabase(DataDirectory));
+        _ = services.AddSingleton(static _ => new PlannerDatabase(DataDirectory));
+        _ = services.AddHostedService<PlannerDatabaseStartupTask>();
         _ = services.AddSingleton<PlannerStore>();
         _ = services.AddSingleton<PlannerPictures>();
 
         // The resources' pictures are the one content this demo serves, so the planner's store is the application's provider.
         _ = services.AddSingleton<IUIContentProvider>(static provider => provider.GetRequiredService<PlannerPictures>());
+    }
+
+    private sealed class PlannerDatabaseStartupTask(PlannerDatabase? database = null) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            database?.EnsureCreated();
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken)
+            => Task.CompletedTask;
     }
 
     protected override void ConfigureApplication(UIApplicationBuilder application)

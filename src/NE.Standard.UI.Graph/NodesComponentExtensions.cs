@@ -7,6 +7,8 @@ namespace NE.Standard.UI.Graph;
 
 public static class NodesComponentExtensions
 {
+    private static readonly KeyValuePair<string, UIActionArgument>[] RunOffered = [UIGraphArguments.Reason("reason")];
+
     private static readonly KeyValuePair<string, UIActionArgument>[] ImageUploadOffered =
     [
         UIGraphArguments.Node("node"),
@@ -42,6 +44,31 @@ public static class NodesComponentExtensions
     public static T OnImageUploadLiteral<T>(this T canvas, string command, params KeyValuePair<string, object?>[] arguments)
         where T : NodesComponent<T>, IUIComponentDefinition
         => canvas.OnImageUpload(command, UIActionArgument.Literals(arguments));
+
+    /// <summary>
+    /// Runs <paramref name="command"/> when the run panel's Run or Run all is pressed, passing the run reason
+    /// (<see cref="UIGraphArguments.RunReason"/> or <see cref="UIGraphArguments.RunAllReason"/>) after an editable canvas commits its
+    /// own document.
+    /// </summary>
+    public static T OnRun<T>(this T canvas, string command)
+        where T : NodesComponent<T>, IUIComponentDefinition
+        => canvas.OnRun(command, []);
+
+    /// <inheritdoc cref="OnRun{T}(T, string)"/>
+    public static T OnRun<T>(this T canvas, string command, params KeyValuePair<string, UIActionArgument>[] arguments)
+        where T : NodesComponent<T>, IUIComponentDefinition
+    {
+        ArgumentNullException.ThrowIfNull(canvas);
+        return canvas.On(GraphEvents.Run, command, UIAction.WithOffered(arguments, RunOffered));
+    }
+
+    /// <summary>
+    /// Runs <paramref name="command"/> when the run panel's Run or Run all is pressed, appending literal argument values after the
+    /// offered <c>reason</c> argument.
+    /// </summary>
+    public static T OnRunLiteral<T>(this T canvas, string command, params KeyValuePair<string, object?>[] arguments)
+        where T : NodesComponent<T>, IUIComponentDefinition
+        => canvas.OnRun(command, UIActionArgument.Literals(arguments));
 
     /// <summary>
     /// Runs <paramref name="command"/> when the run panel's Stop is pressed, a run being on — <c>UINodeRuns.Stop()</c> in it.

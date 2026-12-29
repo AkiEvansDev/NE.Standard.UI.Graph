@@ -18,6 +18,7 @@ import { clientStrings } from "../rendering/client-strings.ts";
 import { syncResponsiveStyleHook } from "../rendering/style-hooks.ts";
 import { listen } from "../runtime/cleanup-scope.ts";
 import type { DialogEngine } from "./dialog-engine.ts";
+import { isInSight, observeLine, SightAttributes } from "./element-visibility.ts";
 import { isFocusable, isInert } from "./interactive-state.ts";
 import { buildPageDialog } from "./page-dialog.ts";
 import { focusAsLastInput, isTouchLast } from "./popup-focus.ts";
@@ -50,6 +51,7 @@ type MovedAction = {
     readonly element: HTMLElement;
     readonly container: HTMLElement;
     readonly nextSibling: Element | null;
+    readonly ownInert: boolean;
 };
 
 type ExpandSession = {
@@ -65,6 +67,7 @@ type ExpandSession = {
     readonly appliedAppearance: string | null;
     readonly movedActions: readonly MovedAction[];
     readonly hasCustomActions: boolean;
+    readonly stopWatchingPlaceholder: () => void;
     collapsing: boolean;
 };
 
@@ -181,6 +184,11 @@ export function expandField(
 
     fieldRoot.setAttribute(FieldExpandedAttribute, "");
 
+    const stopWatchingPlaceholder = watchExpandedPlaceholder(root, parts, fieldRoot, placeholder, movedActions, hasCustomActions, () => {
+        dialogs.close(ExpandDialogKey);
+        collapseActive();
+    });
+
     activeSession = {
         dialogs,
         fieldRoot,
@@ -194,8 +202,11 @@ export function expandField(
         appliedAppearance,
         movedActions,
         hasCustomActions,
+        stopWatchingPlaceholder,
         collapsing: false
     };
+
+    syncExpandedFieldBlocking(parts, fieldRoot, movedActions, hasCustomActions);
 
     if (!isTouchLast() && textarea !== null && isFocusable(textarea))
         focusAsLastInput(textarea);
@@ -210,11 +221,13 @@ function collapseActive(): void {
         return;
 
     session.collapsing = true;
+    session.stopWatchingPlaceholder();
 
     // Commit an open inline title rename inside the dialog heading before tearing `activeSession` down.
     dialogParts?.heading.querySelector<HTMLInputElement>(`.${TextRenameClass}`)?.blur();
     dialogParts?.rename.setAttribute("hidden", "");
     dialogParts?.divider.setAttribute("hidden", "");
+    dialogParts?.body.removeAttribute("inert");
 
     activeSession = null;
 
@@ -380,6 +393,62 @@ function syncDialogHeaderActions(rename: HTMLButtonElement, divider: HTMLElement
     divider.toggleAttribute("hidden", !canRename && !hasCustomActions);
 }
 
+const PlaceholderWatchFilter: string[] = ["inert", "disabled", "aria-disabled", ...SightAttributes];
+const ExpandedStateWatchFilter: string[] = ["aria-busy", "aria-readonly", "readonly", TextRenamableAttribute, TextTitleAttribute, ...PlaceholderWatchFilter];
+
+function syncExpandedFieldBlocking(parts: DialogParts, fieldRoot: HTMLElement, movedActions: readonly MovedAction[], hasCustomActions: boolean): void {
+    const blocked = isInert(fieldRoot);
+
+    parts.body.toggleAttribute("inert", blocked);
+    for (const moved of movedActions) {
+        moved.element.toggleAttribute("inert", moved.ownInert);
+        moved.element.toggleAttribute("inert", isInert(moved.element));
+    }
+
+    syncDialogHeaderActions(parts.rename, parts.divider, fieldRoot, hasCustomActions);
+}
+
+function watchExpandedPlaceholder(
+    root: ParentNode,
+    parts: DialogParts,
+    fieldRoot: HTMLElement,
+    placeholder: HTMLElement,
+    movedActions: readonly MovedAction[],
+    hasCustomActions: boolean,
+    closeModal: () => void
+): () => void {
+    if (typeof MutationObserver !== "function")
+        return () => undefined;
+
+    let syncing = false;
+    const observer = new MutationObserver(() => {
+        if (syncing)
+            return;
+
+        if (!placeholder.isConnected || !isInSight(placeholder)) {
+            closeModal();
+            return;
+        }
+
+        syncing = true;
+        try {
+            syncExpandedFieldBlocking(parts, fieldRoot, movedActions, hasCustomActions);
+        }
+        finally {
+            syncing = false;
+        }
+    });
+
+    observer.observe(root, { subtree: true, childList: true });
+    observeLine(observer, placeholder, PlaceholderWatchFilter);
+    observer.observe(fieldRoot, { attributes: true, attributeFilter: ExpandedStateWatchFilter, subtree: true });
+
+    for (const moved of movedActions)
+        observer.observe(moved.element, { attributes: true, attributeFilter: ExpandedStateWatchFilter });
+
+    return () => observer.disconnect();
+}
+
 function writeDialogTitle(title: HTMLElement, fieldRoot: HTMLElement, textarea: HTMLTextAreaElement | null): void {
     const captionSelector = `:scope > .${InputHeaderClass} .${TextTitleClass}, :scope > .${InputHeaderRowClass} > .${InputHeaderClass} .${TextTitleClass}, :scope > .${FieldBoxClass} > .${InputHeaderClass} .${TextTitleClass}, :scope > .${FieldBoxClass} > .${InputHeaderRowClass} > .${InputHeaderClass} .${TextTitleClass}`;
     const captionText = fieldRoot.querySelector<HTMLElement>(captionSelector)?.textContent?.trim() ?? "";
@@ -430,7 +499,7 @@ function moveHeaderActionsIntoDialog(
         if (!isSystemAction)
             hasCustomActions = true;
 
-        moved.push({ element: child, container: headerActionBox, nextSibling: child.nextElementSibling });
+        moved.push({ element: child, container: headerActionBox, nextSibling: child.nextElementSibling, ownInert: child.hasAttribute("inert") });
         actionsHost.insertBefore(child, isSystemAction ? closeButton : divider);
         setLogicalParent(child, headerActionBox);
     }
@@ -440,8 +509,9 @@ function moveHeaderActionsIntoDialog(
 
 function restoreHeaderActions(moved: readonly MovedAction[]): void {
     for (let index = moved.length - 1; index >= 0; index--) {
-        const { element, container, nextSibling } = moved[index];
+        const { element, container, nextSibling, ownInert } = moved[index];
 
+        element.toggleAttribute("inert", ownInert);
         setLogicalParent(element, null);
 
         if (!container.isConnected)

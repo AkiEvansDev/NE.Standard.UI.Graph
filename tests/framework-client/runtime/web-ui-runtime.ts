@@ -16,6 +16,7 @@ import { NavigationProgress } from "../interactions/navigation-progress";
 import { NotificationEngine } from "../interactions/notification-engine";
 import { NumberInputEngine } from "../interactions/number-input-engine";
 import { clearPopupComponents, setPopupComponents } from "../interactions/owned-popup";
+import { closeOwnedPopups } from "../interactions/popup-service";
 import { registerChoosableKeysReader } from "../interactions/row-selection";
 import { closeOpenDrawers } from "../interactions/side-drawer-engine";
 import { TableColumnsEngine } from "../interactions/table-columns-engine";
@@ -41,6 +42,7 @@ import { PropertyStateStore } from "../state/property-state-store";
 import { pageSessionKey } from "../state/session-key";
 import { AttachCoreOutcome, attachWithRetryAsync, LeftToReconnect, runAttachLoopAsync } from "../transport/attach-retry";
 import { CommandDispatcher } from "../transport/command-dispatcher";
+import { applyStagedOrImmediateChanges, holdInboundQueue } from "../transport/inbound-order";
 import { SignalRTransport } from "../transport/signalr-transport";
 import { ValueChangeDispatcher } from "../transport/value-change-dispatcher";
 import { fetchStagedValuesAsync, hasStagedValues } from "../transport/value-staging";
@@ -68,9 +70,9 @@ import { rewritePageWords } from "./page-words";
 import { forgetReload, sessionMemory } from "./reload-guard";
 import { WebUIRuntimeOptions } from "./runtime-options";
 import {
-    applyStagedOrImmediateChanges, buildAttachRequest, contentRegion, createFailureNotice, createInteractionEngine,
+    buildAttachRequest, contentRegion, createFailureNotice, createInteractionEngine,
     createLeaveGuardOptions, createRuntimeEffectRegistry, createValueBindingEngine, delay,
-    followInPlaceUrl, holdInboundQueue, holdsPaintedPageWritten, registerRuntimeEffects, reloadForFreshRuntimeVerdict,
+    followInPlaceUrl, holdsPaintedPageWritten, registerRuntimeEffects, reloadForFreshRuntimeVerdict,
     reloadForViewVerdict, revisitRuntimeUrl, showConnectionLostNotification, showFromStart,
     switchRuntimeLanguageAsync, wireTransportCallbacks
 } from "./runtime-words";
@@ -273,6 +275,9 @@ export class WebUIRuntime {
 
             const valueChangeDispatcher = new ValueChangeDispatcher(this.transport, { whenCurrent: () => this.current });
             valueBinding = createValueBindingEngine(this.root, this.metadata, this.dom, valueChangeDispatcher, this.extensions, propertyPatchEngine, propertyState, this.ruleWatcher, this.failures, () => validationEngine!);
+            this.updateProcessor.addRowsRemovedHandler((componentId, dynamicParameters, keys) => valueBinding?.forgetRows(dynamicParameters, keys, componentId));
+            this.updateProcessor.addRowsChangedHandler(host => valueBinding?.rehydrateHeldFields(host));
+            this.virtualization.addRowsMountedHandler(host => valueBinding?.rehydrateHeldFields(host));
             let commitGate: CommitGate | null = null;
             const flushPendingValues = (): void => {
                 valueChangeDispatcher.batch(() => {
@@ -751,12 +756,13 @@ export class WebUIRuntime {
 
         stopObservedSizes(this.root);
         registerChoosableKeysReader(this.root, undefined);
+        closeOwnedPopups();
         clearPopupComponents(this.dom);
         this.unsubscribeWordsChange();
         this.unsubscribeMomentTick();
         clientStrings.clearAsker(this.wordsAsker);
         this.windows.dispose();
-        this.dialogs.closeAll();
+        this.dialogs.dispose();
         this.leaveGuard.release();
         this.navigationProgress.stop();
         this.releaseInertContent();
@@ -794,7 +800,8 @@ export class WebUIRuntime {
             runtime => this.holdsRuntime(runtime),
             answered => this.applyAnswered(answered),
             this.ruleWatcher,
-            () => this.attachAsync()
+            () => this.attachAsync(),
+            () => this.disposed
         );
     }
 
@@ -804,6 +811,9 @@ export class WebUIRuntime {
     }
 
     private applyAnswered(changes: ServerChangeSet | undefined | null): void {
+        if (this.disposed)
+            return;
+
         let applied: ServerChangeSet | undefined | null = null;
 
         try {
@@ -822,7 +832,7 @@ export class WebUIRuntime {
     }
 
     private applyNow(changes: ServerChangeSet | undefined): void {
-        if ((changes?.updates?.length ?? 0) === 0)
+        if (this.disposed || (changes?.updates?.length ?? 0) === 0)
             return;
 
         this.windows.noteShownRows();
@@ -830,6 +840,9 @@ export class WebUIRuntime {
     }
 
     private async attachAsync(): Promise<void> {
+        if (this.disposed || this.connectionLost)
+            return;
+
         if (this.attachTask !== null) {
             this.reattachRequested = true;
             return this.attachTask;
@@ -848,15 +861,18 @@ export class WebUIRuntime {
     private async attachRepeatedlyAsync(): Promise<void> {
         await runAttachLoopAsync(
             () => this.attachCoreAsync(),
-            () => this.reattachRequested,
+            () => !this.disposed && !this.connectionLost && this.reattachRequested,
             () => { this.reattachRequested = false; },
             AttachRunsInARow,
-            () => this.loseConnection(new Error("the page fell behind the server on every attach."))
+            () => {
+                if (!this.disposed)
+                    this.loseConnection(new Error("the page fell behind the server on every attach."));
+            }
         );
     }
 
     private async attachCoreAsync(): Promise<AttachCoreOutcome> {
-        if (this.connectionLost)
+        if (this.disposed || this.connectionLost)
             return "stop";
 
         const search = window.location.search;
@@ -865,8 +881,17 @@ export class WebUIRuntime {
         const started = performance.now();
 
         try {
-            const result = await attachWithRetryAsync(() => this.transport.attachAsync(request), () => this.transport.isReconnecting, AttachRetryDelaysMilliseconds, delay);
+            const result = await attachWithRetryAsync(
+                () => this.transport.attachAsync(request),
+                () => this.transport.isReconnecting,
+                AttachRetryDelaysMilliseconds,
+                delay,
+                () => this.disposed || this.connectionLost
+            );
             const answered = performance.now();
+
+            if (this.disposed || this.connectionLost)
+                return "stop";
 
             if (result === null) {
                 this.loseConnection(new Error("attaching the runtime failed after retrying."));
@@ -894,6 +919,9 @@ export class WebUIRuntime {
 
             await hold.previous;
 
+            if (this.disposed || this.connectionLost)
+                return "stop";
+
             const content = contentRegion();
 
             if (request.switchRuntime) {
@@ -909,6 +937,10 @@ export class WebUIRuntime {
 
             this.leaveGuard.set(false);
             await this.applyAttachChangesAsync(result.initialChanges);
+
+            if (this.disposed || this.connectionLost)
+                return "stop";
+
             this.markCurrent();
 
             this.updateProcessor.initializeItemsHosts();
@@ -957,10 +989,16 @@ export class WebUIRuntime {
         try {
             const snapshot = hasStagedValues(changes) ? await fetchStagedValuesAsync(changes, this.transport.instanceId) : changes;
 
+            if (this.disposed || this.connectionLost)
+                return;
+
             this.releaseInertContent();
             this.holdTypedDuring(() => this.applyNow(snapshot));
         }
         catch (error) {
+            if (this.disposed || this.connectionLost)
+                return;
+
             logError("a staged value of the attach could not be fetched; the page attaches again.", error);
             this.reattachRequested = true;
         }

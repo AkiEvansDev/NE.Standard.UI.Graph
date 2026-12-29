@@ -329,9 +329,9 @@ export class OwnedPopups {
         return this.options.closesWhenReadOnly ?? true;
     }
 
-    private closeAll(): void {
+    public closeAll(reason?: PopupDismissReason): void {
         for (const owner of [...this.entries.keys()])
-            this.close(owner);
+            this.close(owner, reason);
     }
 
     /**

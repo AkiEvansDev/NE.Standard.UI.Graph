@@ -46,6 +46,7 @@ export class DialogEngine {
     private readonly beforeCloseByKey = new Map<string, () => void>();
     private readonly awaitingCssByKey = new Map<string, () => void>();
     private captureStack: CapturedDialogOpen[][] | null = null;
+    private disposed = false;
 
     public constructor(options: DialogEngineOptions = {}) {
         this.root = options.root ?? document;
@@ -58,12 +59,20 @@ export class DialogEngine {
         listen(this.root, "keydown", domEvent => this.handleKeydown(domEvent as KeyboardEvent), true);
     }
 
+    /** Whether this dialog engine belongs to a runtime that has already been disposed. */
+    public get isDisposed(): boolean {
+        return this.disposed;
+    }
+
     /** The element page-built dialogs (leave, crop, field expand) attach under so `find` reaches them inside scoped roots too. */
     public get hostElement(): HTMLElement {
         return this.root instanceof HTMLElement ? this.root : document.body;
     }
 
     public open(key: string, loadingMode?: SurfaceLoadingMode): boolean {
+        if (this.disposed)
+            return false;
+
         const dialog = this.find(key);
 
         if (dialog === null) {
@@ -274,6 +283,12 @@ export class DialogEngine {
             if (key !== null)
                 this.close(key);
         }
+    }
+
+    /** Marks the engine disposed and closes every open dialog so late async callbacks cannot open over a dead runtime. */
+    public dispose(): void {
+        this.disposed = true;
+        this.closeAll();
     }
 
     private find(key: string): HTMLElement | null {

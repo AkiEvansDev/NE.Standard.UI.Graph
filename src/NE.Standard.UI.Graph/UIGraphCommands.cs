@@ -586,6 +586,13 @@ public static class GraphEvents
     /// <remarks>The pin shows nothing until the application replies with the stored address.</remarks>
     public const string ImageUpload = "graph-image-upload";
 
+    /// <summary>
+    /// Raised when the run panel's Run or Run all is pressed (<see cref="UIGraphArguments.RunReason"/>,
+    /// <see cref="UIGraphArguments.RunAllReason"/>); on an editable canvas its own document commits first without submitting sibling
+    /// fields in its form.
+    /// </summary>
+    public const string Run = "graph-run";
+
     /// <summary>The run panel's Stop, while a run is on: the command ends it (<see cref="UINodeRuns.Stop"/>).</summary>
     public const string RunStop = "run-stop";
 }

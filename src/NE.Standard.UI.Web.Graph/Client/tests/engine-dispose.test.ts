@@ -23,12 +23,12 @@ installFakeDom({
     }
 });
 
-test("run panel ignores Stop when idle, blocks Run and Stop when inert, and releases listeners on dispose", () => {
+test("run panel ignores Stop when idle, blocks Run and Stop when panel switch is off or inert, and releases listeners on dispose", () => {
     const once = FakeElement.of("ui-button", { "data-ui-graph-run-once": "" }, "button");
     const all = FakeElement.of("ui-button", { "data-ui-graph-run-all": "" }, "button");
     const stop = FakeElement.of("ui-button", { "data-ui-graph-run-stop": "" }, "button");
-    const root = FakeElement.of("ui-graph").append(once, all, stop);
-    const saves: string[] = [];
+    const root = FakeElement.of("ui-graph", { "data-ui-graph-run-panel": "" }).append(once, all, stop);
+    const runs: string[] = [];
     let stops = 0;
     let inert = false;
 
@@ -39,7 +39,7 @@ test("run panel ignores Stop when idle, blocks Run and Stop when inert, and rele
     const services = {
         root,
         documentState: {
-            requestSave: (reason: string) => saves.push(reason)
+            requestRun: (reason: string) => runs.push(reason)
         },
         context: {
             states: {
@@ -55,11 +55,23 @@ test("run panel ignores Stop when idle, blocks Run and Stop when inert, and rele
     stop.dispatchEvent(new FakeEvent("click"));
     assert.equal(stops, 0);
 
-    // Inert: Run and Run all raise no save.
+    // Panel switch off: Run and Stop raise nothing even when active.
+    root.removeAttribute("data-ui-graph-run-panel");
+    once.dispatchEvent(new FakeEvent("click"));
+    all.dispatchEvent(new FakeEvent("click"));
+    assert.deepEqual(runs, []);
+
+    panel.setRunning(true);
+    stop.dispatchEvent(new FakeEvent("click"));
+    assert.equal(stops, 0);
+    panel.setRunning(false);
+    root.setAttribute("data-ui-graph-run-panel", "");
+
+    // Inert: Run and Run all raise no run.
     inert = true;
     once.dispatchEvent(new FakeEvent("click"));
     all.dispatchEvent(new FakeEvent("click"));
-    assert.deepEqual(saves, []);
+    assert.deepEqual(runs, []);
 
     // Running while inert: Stop raises nothing; once active, Stop raises run-stop.
     panel.setRunning(true);

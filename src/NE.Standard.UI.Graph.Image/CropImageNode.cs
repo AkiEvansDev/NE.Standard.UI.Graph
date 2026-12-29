@@ -43,7 +43,7 @@ public sealed class CropImageNode : IGraphNodeAsync
     public async ValueTask ExecuteAsync(UINodeRunContext context, CancellationToken cancellationToken = default)
         => Result = await ImageWork.TransformAsync(context, Image, Crop, cancellationToken).ConfigureAwait(false);
 
-    private SKBitmap Crop(SKBitmap source)
+    private SKBitmap Crop(SKBitmap source, long maxPixels)
     {
         var left = Math.Max(0, Left);
         var top = Math.Max(0, Top);
@@ -55,6 +55,6 @@ public sealed class CropImageNode : IGraphNodeAsync
         var height = Math.Min(Math.Max(1, Height), source.Height - top);
         SKRectI kept = SKRectI.Create(left, top, width, height);
 
-        return ImageWork.Draw(kept.Width, kept.Height, canvas => canvas.DrawBitmap(source, kept, new SKRect(0, 0, kept.Width, kept.Height), ImageWork.PixelForPixel));
+        return ImageWork.Draw(kept.Width, kept.Height, canvas => canvas.DrawBitmap(source, kept, new SKRect(0, 0, kept.Width, kept.Height), ImageWork.PixelForPixel), maxPixels);
     }
 }

@@ -165,12 +165,15 @@ export class ContextMenuEngine {
 
         const trigger = domEvent.target.closest<HTMLElement>(TriggerSelector);
 
-        if (trigger === null)
+        if (trigger === null || isInert(trigger))
+            return;
+
+        const target = triggerTargetOf(trigger);
+
+        if (isInert(target))
             return;
 
         domEvent.preventDefault();
-
-        const target = triggerTargetOf(trigger);
         const currentOwner = this.menus.current;
 
         if (currentOwner !== null && (currentOwner === target || currentOwner.contains(target))) {
@@ -399,6 +402,9 @@ function prepareMenu(menu: HTMLElement, target: Element, actionBar: boolean): bo
  * opening asks it; null where that owner opens none for it. `actionBar` asks for the bar's showing rather than for an opening.
  */
 export function actionBarMenuOf(target: Element, actionBar: boolean): HTMLElement | null {
+    if (isInert(target))
+        return null;
+
     const owner = target.closest<HTMLElement>(`[${ContextMenuOwnerAttribute}]`);
     const refusing = target.closest(`[${NoContextMenuAttribute}]`);
 

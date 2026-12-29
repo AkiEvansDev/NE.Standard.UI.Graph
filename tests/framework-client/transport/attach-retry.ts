@@ -11,12 +11,24 @@ export const LeftToReconnect = "reconnecting";
 export type AttachOutcome<TAnswer> = TAnswer | null | typeof LeftToReconnect;
 
 /** Tries the attach, and again after each of `delays`; `reconnecting` says whether the connection is between a drop and its return. */
-export async function attachWithRetryAsync<TAnswer extends object>(attach: () => Promise<TAnswer>, reconnecting: () => boolean, delays: readonly number[], wait: (milliseconds: number) => Promise<void>): Promise<AttachOutcome<TAnswer>> {
+export async function attachWithRetryAsync<TAnswer extends object>(
+    attach: () => Promise<TAnswer>,
+    reconnecting: () => boolean,
+    delays: readonly number[],
+    wait: (milliseconds: number) => Promise<void>,
+    cancelled: () => boolean = () => false
+): Promise<AttachOutcome<TAnswer>> {
     for (let attempt = 0; ; attempt++) {
+        if (cancelled())
+            return null;
+
         try {
             return await attach();
         }
         catch (error) {
+            if (cancelled())
+                return null;
+
             // Every retry would fail at once until the connection is back, and giving up closes the page for good seconds before it is.
             if (reconnecting()) {
                 logWarn("attaching the runtime failed as the connection dropped again; the reconnect attaches.", error);

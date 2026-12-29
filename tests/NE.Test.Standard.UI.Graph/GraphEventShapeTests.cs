@@ -18,11 +18,12 @@ public sealed class GraphEventShapeTests
     {
         NodesComponent canvas = new NodesComponent("nodes")
             .OnSaveLiteral("Save", Sheet)
+            .OnRunLiteral("Run", Sheet)
             .OnMenuEntryLiteral("Duplicate", Sheet)
             .OnNodeClickLiteral("Inspect", Sheet)
             .OnStopLiteral("Stop", Sheet);
 
-        foreach (var eventName in new[] { GraphEvents.Save, GraphEvents.NodeClick, GraphEvents.RunStop })
+        foreach (var eventName in new[] { GraphEvents.Save, GraphEvents.Run, GraphEvents.NodeClick, GraphEvents.RunStop })
             AssertLiteral(Assert.Single(canvas.Events, candidate => candidate.Name == eventName));
 
         // A menu entry's pick is its menu's own event, on the templates its entries and checks are drawn by.

@@ -125,6 +125,10 @@ export class NodesKind implements CanvasKind {
         this.parameters.draw();
     }
 
+    public inertChanged(): void {
+        this.parameters.syncInert();
+    }
+
     private get document(): GraphDocument {
         return this.services.documentState.document;
     }

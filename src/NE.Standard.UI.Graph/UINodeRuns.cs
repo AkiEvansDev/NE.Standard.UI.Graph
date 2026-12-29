@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using NE.Standard.UI.Abstractions.Binding.Addresses;
 using NE.Standard.UI.Abstractions.Effects;
 using NE.Standard.UI.Abstractions.Items;
 
@@ -13,7 +14,7 @@ public sealed class UINodeRuns
     /// <summary>The longest one asked-for run lasts unless the application says otherwise: ten minutes.</summary>
     public static readonly TimeSpan DefaultMaxRunTime = TimeSpan.FromMinutes(10);
 
-    private readonly string _canvasId;
+    private readonly UIComponentReference _target;
     private readonly Func<UINodeCatalog>? _catalogSource;
     private readonly Func<UINodeDocument> _sheet;
     private readonly Action<UINodeDocument> _keep;
@@ -30,13 +31,21 @@ public sealed class UINodeRuns
     /// state written back through <paramref name="keep"/>.
     /// </summary>
     public UINodeRuns(string canvasId, UINodeCatalog catalog, Func<UINodeDocument> sheet, Action<UINodeDocument> keep)
+        : this(new UIComponentReference(canvasId), catalog, sheet, keep)
+    { }
+
+    /// <summary>
+    /// Runs the sheet the controller holds for <paramref name="target"/>, read through <paramref name="sheet"/> and its nodes'
+    /// state written back through <paramref name="keep"/>.
+    /// </summary>
+    public UINodeRuns(UIComponentReference target, UINodeCatalog catalog, Func<UINodeDocument> sheet, Action<UINodeDocument> keep)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(canvasId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.Id, nameof(target));
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(keep);
 
-        _canvasId = canvasId;
+        _target = target;
         _catalog = catalog;
         _sheet = sheet;
         _keep = keep;
@@ -47,13 +56,21 @@ public sealed class UINodeRuns
     /// returns when each run begins.
     /// </summary>
     public UINodeRuns(string canvasId, Func<UINodeCatalog> catalog, Func<UINodeDocument> sheet, Action<UINodeDocument> keep)
+        : this(new UIComponentReference(canvasId), catalog, sheet, keep)
+    { }
+
+    /// <summary>
+    /// Runs the sheet the controller holds for <paramref name="target"/> against the live catalogue <paramref name="catalog"/>
+    /// returns when each run begins.
+    /// </summary>
+    public UINodeRuns(UIComponentReference target, Func<UINodeCatalog> catalog, Func<UINodeDocument> sheet, Action<UINodeDocument> keep)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(canvasId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(target.Id, nameof(target));
         ArgumentNullException.ThrowIfNull(catalog);
         ArgumentNullException.ThrowIfNull(sheet);
         ArgumentNullException.ThrowIfNull(keep);
 
-        _canvasId = canvasId;
+        _target = target;
         _catalogSource = catalog;
         _sheet = sheet;
         _keep = keep;
@@ -139,8 +156,8 @@ public sealed class UINodeRuns
     }
 
     /// <summary>
-    /// Runs the sheet for a save made with <see cref="UIGraphArguments.RunReason"/> once, and with
-    /// <see cref="UIGraphArguments.RunAllReason"/> until its sequences run out; any other save answers null.
+    /// Runs the sheet for <see cref="UIGraphArguments.RunReason"/> once, and for
+    /// <see cref="UIGraphArguments.RunAllReason"/> until its sequences run out; any other reason answers null.
     /// </summary>
     /// <remarks>
     /// So does a run asked for while one is under way, or while the canvas carries no run panel (<see cref="ShowRunPanel"/>). What
@@ -149,7 +166,14 @@ public sealed class UINodeRuns
     /// <paramref name="invoke"/> (a controller's <c>Context.Runtime.InvokeAsync</c>), so a save the viewer makes meanwhile is
     /// neither lost nor half read.
     /// </remarks>
-    public async Task<UINodeRunOutcome?> SavedAsync(Func<IReadOnlyList<ClientEffect>, CancellationToken, Task> send, Func<Action, CancellationToken, Task> invoke, IServiceProvider? services, string? reason, CancellationToken cancellationToken = default)
+    public Task<UINodeRunOutcome?> RunAsync(Func<IReadOnlyList<ClientEffect>, CancellationToken, Task> send, Func<Action, CancellationToken, Task> invoke, IServiceProvider? services, string? reason, CancellationToken cancellationToken = default)
+        => RunAsync(send, invoke, services, reason, dynamicParameters: null, cancellationToken);
+
+    /// <summary>
+    /// Runs the sheet for <see cref="UIGraphArguments.RunReason"/> or <see cref="UIGraphArguments.RunAllReason"/>,
+    /// addressing run effects to a templated canvas instance identified by <paramref name="dynamicParameters"/>.
+    /// </summary>
+    public async Task<UINodeRunOutcome?> RunAsync(Func<IReadOnlyList<ClientEffect>, CancellationToken, Task> send, Func<Action, CancellationToken, Task> invoke, IServiceProvider? services, string? reason, object?[]? dynamicParameters, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(send);
         ArgumentNullException.ThrowIfNull(invoke);
@@ -158,6 +182,10 @@ public sealed class UINodeRuns
 
         if ((!all && !string.Equals(reason, UIGraphArguments.RunReason, StringComparison.Ordinal)) || !ShowRunPanel)
             return null;
+
+        UIComponentReference target = dynamicParameters is { Length: > 0 }
+            ? new UIComponentReference(_target.Id, dynamicParameters)
+            : _target;
 
         using CancellationTokenSource budget = new(MaxRunTime);
         CancellationTokenSource running = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, budget.Token);
@@ -192,11 +220,11 @@ public sealed class UINodeRuns
             MaxNodes = MaxNodes,
             MaxTextLength = MaxTextLength,
             PinChoices = PinChoices,
-            OnStatus = (nodeId, state, progress, message) => Push(new SetNodeStatusEffect(_canvasId, nodeId, state) { Progress = progress, Message = message }),
-            OnDisplay = (nodeId, pinName, value) => Push(new SetNodeDisplayEffect(_canvasId, nodeId, pinName, value)),
-            OnLog = (nodeId, level, message) => Push(new AddNodeLogEffect(_canvasId, nodeId, level, message)),
+            OnStatus = (nodeId, state, progress, message) => Push(new SetNodeStatusEffect(target, nodeId, state) { Progress = progress, Message = message }),
+            OnDisplay = (nodeId, pinName, value) => Push(new SetNodeDisplayEffect(target, nodeId, pinName, value)),
+            OnLog = (nodeId, level, message) => Push(new AddNodeLogEffect(target, nodeId, level, message)),
             // None through begins a run and clears the log — but only the first of a run of all, so the log keeps every run's lines.
-            OnRunProgress = (completed, total) => completed == 0 && !first ? ValueTask.CompletedTask : Push(new SetRunProgressEffect(_canvasId, completed, total)),
+            OnRunProgress = (completed, total) => completed == 0 && !first ? ValueTask.CompletedTask : Push(new SetRunProgressEffect(target, completed, total)),
             OnRunStarting = before =>
             {
                 first = before == 0;
@@ -208,7 +236,7 @@ public sealed class UINodeRuns
             OnState = async (nodeId, pinName, value) =>
             {
                 // As the canvas will hold it, so the sheet the controller keeps travels as surely as the effect does.
-                SetNodeValueEffect effect = new(_canvasId, nodeId, pinName, value) { Committed = true };
+                SetNodeValueEffect effect = new(target, nodeId, pinName, value) { Committed = true };
 
                 await invoke(() => _keep(_sheet().WithValue(nodeId, pinName, effect.Value)), cancellationToken).ConfigureAwait(false);
                 await Push(effect).ConfigureAwait(false);
@@ -217,7 +245,7 @@ public sealed class UINodeRuns
 
         try
         {
-            await Push(new SetRunningEffect(_canvasId, running: true)).ConfigureAwait(false);
+            await Push(new SetRunningEffect(target, running: true)).ConfigureAwait(false);
 
             UINodeRunOutcome outcome;
 
@@ -234,7 +262,7 @@ public sealed class UINodeRuns
 
             // Refused whole, the runner reported no progress at all: the canvas's run line would say nothing of why nothing ran.
             if (outcome.Last?.Refusal is { } refusal)
-                await Push(new SetRunProgressEffect(_canvasId, 0, 0) { Refusal = refusal }).ConfigureAwait(false);
+                await Push(new SetRunProgressEffect(target, 0, 0) { Refusal = refusal }).ConfigureAwait(false);
 
             return outcome;
         }
@@ -248,7 +276,7 @@ public sealed class UINodeRuns
                 _running = null;
 
             running.Dispose();
-            await send([new SetRunningEffect(_canvasId, running: false)], CancellationToken.None).ConfigureAwait(false);
+            await send([new SetRunningEffect(target, running: false)], CancellationToken.None).ConfigureAwait(false);
         }
     }
 

@@ -1,8 +1,8 @@
 // `.ts` on the value imports, and types imported as types: `node --test` loads this module as it is.
 import { ValueEndAttribute } from "../addressing/dom-attributes.ts";
-import { isPopoverToggle, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
+import { findOwningComponentId, isPopoverToggle, resolveWritableBinding, ValueSyncEventNames } from "../addressing/dom-registry.ts";
 import type { DomRegistry, EffectRunner } from "../addressing/dom-registry.ts";
-import { matchesDynamicParameters } from "../addressing/dynamic-parameters.ts";
+import { collectEnclosingItemHosts, matchesDynamicParameters, sharesItemHosts } from "../addressing/dynamic-parameters.ts";
 import { isComponentValueTarget, resolveEditedValueElement } from "../extensions/value-readers.ts";
 import type { ValueReaderRegistry } from "../extensions/value-readers.ts";
 import { getIdValue, getInteractionActionKind, isRowsOwn, rowKeysText } from "../metadata/metadata-index.ts";
@@ -10,6 +10,7 @@ import type {
     ClientEffect,
     ClientEffectTarget,
     DialogClientEffect,
+    IdValue,
     InsertTextClientEffect,
     MetadataIndex,
     TargetedClientEffect,
@@ -21,6 +22,7 @@ import { listen } from "../runtime/cleanup-scope.ts";
 import type { PropertyPatchTarget, PropertyValueChange } from "../state/property-state-store.ts";
 import { areValuesEqual } from "../state/value-equality.ts";
 import { isCaretField } from "./caret-fields.ts";
+import { isInert, isReadOnly } from "./interactive-state.ts";
 import { focusedElement, handFocusOnIfHidden } from "./focus-handoff.ts";
 import type { InteractionEvaluator } from "./interaction-evaluator.ts";
 import type { InteractionIndex } from "./interaction-index.ts";
@@ -121,6 +123,10 @@ export class InteractionEngine {
             return;
 
         const target = resolveEditedValueElement(domEvent.target);
+
+        if (isInert(target) || (domEvent.type === "change" && isReadOnly(target)))
+            return;
+
         const edited = this.resolveEdited(target);
 
         if (edited === null)
@@ -166,6 +172,9 @@ export class InteractionEngine {
     }
 
     private handleInput(domEvent: Event): void {
+        if (domEvent.target instanceof Element && (isInert(domEvent.target) || isReadOnly(domEvent.target)))
+            return;
+
         if (this.index.hasPropertyRules === true && isCaretField(domEvent.target))
             this.applyCaretPreview(domEvent.target);
 
@@ -206,7 +215,7 @@ export class InteractionEngine {
         this.frameRequested = false;
 
         for (const field of this.moved) {
-            const edited = field.isConnected ? this.resolveEdited(field) : null;
+            const edited = field.isConnected && !isInert(field) && !isReadOnly(field) ? this.resolveEdited(field) : null;
 
             if (edited === null)
                 continue;
@@ -246,7 +255,7 @@ export class InteractionEngine {
             this.heard.set(key, change.value);
 
         for (const interaction of interactions)
-            this.applyInteraction(interaction, change.dynamicParameters, false, change.value);
+            this.applyInteraction(interaction, change.dynamicParameters, false, change.value, change.components[0] ?? null);
     }
 
     private applyInteraction(
@@ -269,12 +278,16 @@ export class InteractionEngine {
             return;
 
         const nextValue = actionKind === "CopyValue" ? copiedValue(interaction, sourceValue) : this.evaluator.evaluate(interaction, sourceValue);
+        const targetParameters = projectTargetParameters(getIdValue(target.componentId), dynamicParameters, source, this.options.dom, target.dynamicParameterComponentIds);
 
-        this.writeTarget(target, dynamicParameters, nextValue, local);
+        if (targetParameters === null)
+            return;
+
+        this.writeTarget(target, targetParameters, nextValue, local);
 
         // Only what an event wrote: a property-sourced interaction answering a server change must not echo it back.
         if (local)
-            this.options.writeBack?.(target, dynamicParameters, nextValue);
+            this.options.writeBack?.(target, targetParameters, nextValue);
     }
 
     private writeTarget(target: WebRenderPropertyReferenceMetadata, dynamicParameters: readonly unknown[], value: unknown, local: boolean): void {
@@ -316,7 +329,7 @@ export class InteractionEngine {
                 : source;
 
             this.options.effects.apply({
-                effect: withScopeParameters(effect, dynamicParameters, this.options.dom),
+                effect: withScopeParameters(effect, dynamicParameters, resolvedSource, this.options.dom),
                 dom: this.options.dom,
                 row: dynamicParameters,
                 ...(resolvedSource === null ? {} : { source: resolvedSource })
@@ -342,46 +355,91 @@ function copiedValue(interaction: WebRenderInteractionMetadata, value: unknown):
  * Supplies the row an effect authored in an item template could not name at compile time: as many of its keys as the target stands
  * in, so a row's press still reaches a field outside the list (an emoji panel's tile inserting into the composer beside it).
  */
-function withScopeParameters(effect: ClientEffect, dynamicParameters: readonly unknown[], dom: Pick<DomRegistry, "findComponent">): ClientEffect {
+function withScopeParameters(effect: ClientEffect, dynamicParameters: readonly unknown[], source: Element | null, dom: Pick<DomRegistry, "findComponent">): ClientEffect {
     if (dynamicParameters.length === 0)
         return effect;
 
     const target = (effect as TargetedClientEffect).target;
 
     if (target !== undefined) {
-        const scopedTarget = scopeComponentAddress(target, dynamicParameters, dom);
+        const scopedTarget = scopeComponentAddress(target, dynamicParameters, source, dom);
 
         return scopedTarget === target ? effect : { ...effect, target: scopedTarget };
     }
 
-    const source = "source" in effect ? (effect as DialogClientEffect).source : undefined;
+    const dialogSource = "source" in effect ? (effect as DialogClientEffect).source : undefined;
 
-    if (source !== undefined) {
-        const scopedSource = scopeComponentAddress(source, dynamicParameters, dom);
+    if (dialogSource !== undefined) {
+        const scopedSource = scopeComponentAddress(dialogSource, dynamicParameters, source, dom);
 
-        return scopedSource === source ? effect : { ...effect, source: scopedSource };
+        return scopedSource === dialogSource ? effect : { ...effect, source: scopedSource };
     }
 
     return effect;
 }
 
-function scopeComponentAddress(address: ClientEffectTarget, dynamicParameters: readonly unknown[], dom: Pick<DomRegistry, "findComponent">): ClientEffectTarget {
+function scopeComponentAddress(address: ClientEffectTarget, dynamicParameters: readonly unknown[], source: Element | null, dom: Pick<DomRegistry, "findComponent">): ClientEffectTarget {
     if ((address.dynamicParameters?.length ?? 0) > 0)
         return address;
 
     const componentId = getIdValue(address.id);
+    const projected = projectTargetParameters(componentId, dynamicParameters, source, dom);
 
-    for (let depth = dynamicParameters.length; depth >= 0; depth--) {
+    if (projected !== null)
+        return projected.length === 0 ? address : { ...address, dynamicParameters: projected };
+
+    return source !== null ? { ...address, id: 0 } : { ...address, dynamicParameters };
+}
+
+function projectTargetParameters(
+    componentId: number,
+    dynamicParameters: readonly unknown[],
+    source: Element | null,
+    dom: Pick<DomRegistry, "findComponent">,
+    expectedHostIds?: readonly IdValue[]
+): readonly unknown[] | null {
+    if (dynamicParameters.length === 0 || componentId <= 0)
+        return dynamicParameters;
+
+    const sourceHosts = source !== null ? collectEnclosingItemHosts(source) : null;
+    const maxDepth = sourceHosts !== null ? Math.min(dynamicParameters.length, sourceHosts.length) : dynamicParameters.length;
+
+    for (let depth = maxDepth; depth >= 0; depth--) {
         const scope = dynamicParameters.slice(0, depth);
         const element = dom.findComponent(componentId, scope);
 
         // Rowless, `findComponent` answers a templated component by its first row too: only one standing in no row is the target.
-        if (element !== null && matchesDynamicParameters(element, scope))
-            return depth === 0 ? address : { ...address, dynamicParameters: scope };
+        if (element !== null && matchesDynamicParameters(element, scope) && (sourceHosts === null || sharesItemHosts(element, sourceHosts, depth)))
+            return scope;
     }
 
-    // Nowhere on the page: the effect says so under the whole row, as it always has.
-    return { ...address, dynamicParameters };
+    if (dom.findComponent(componentId, []) !== null)
+        return null;
+
+    if (expectedHostIds !== undefined) {
+        if (expectedHostIds.length > dynamicParameters.length)
+            return null;
+
+        if (sourceHosts !== null) {
+            if (expectedHostIds.length > sourceHosts.length)
+                return null;
+
+            for (let i = 0; i < expectedHostIds.length; i++) {
+                const expectedHostId = getIdValue(expectedHostIds[i]);
+                const actualHostId = findOwningComponentId(sourceHosts[i]) ?? 0;
+
+                if (expectedHostId > 0 && actualHostId > 0 && expectedHostId !== actualHostId)
+                    return null;
+            }
+        }
+
+        return dynamicParameters.slice(0, expectedHostIds.length);
+    }
+
+    if (sourceHosts === null)
+        return dynamicParameters;
+
+    return dynamicParameters.slice(0, maxDepth);
 }
 
 /** A source and its row, the row's parameters as text: a key sent as a number and read off the DOM as digits is one row. */

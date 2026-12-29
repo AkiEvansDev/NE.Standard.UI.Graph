@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using NE.Standard.UI.Abstractions.Effects;
 using NE.Standard.UI.Abstractions.Navigation;
 using NE.Standard.UI.Abstractions.Recursive;
 using NE.Standard.UI.Application;
@@ -190,6 +191,163 @@ public sealed partial class GraphHeldDocumentTests
 
         Assert.Null(mutatedUpdate.ExceptInstanceId);
         Assert.Contains(mutatedFlush.For(writer.Handle.Instance.Id).Updates.OfType<ServerValueUIUpdate>(), update => update.Address.Equals(valueBinding.Address) && Equals(update.Value, controller.Sheet));
+    }
+
+    [Fact]
+    public async Task ReadOnlyNodesCanvasAllowsNodeClickRunAndStopWhileRefusingOrdinarySaveAndDocumentWrites()
+    {
+        const string readOnlyRoute = "/readonly-nodes";
+        ServiceCollection services = new();
+        _ = services.AddLogging();
+        _ = services.AddStandardRenderers();
+        _ = services.AddGraph();
+        WebStartupBuilder.Configure<ReadOnlyNodesWebStartup, ReadOnlyNodesUIStartup>(services);
+
+        await using ServiceProvider provider = services.BuildServiceProvider(validateScopes: true);
+        IUIHost host = provider.GetRequiredService<IUIHost>();
+
+        UIViewResolution view = await host.ResolveViewAsync(
+            new UINavigationRequest { Route = readOnlyRoute },
+            new UserSessionInitData { ConnectionId = Guid.NewGuid().ToString("N"), ClientWindowId = "tab-ro" },
+            UIViewRequestPhase.Open,
+            TestContext.Current.CancellationToken);
+        RuntimeResolution runtime = await host.AttachRuntimeAsync(view, "tab-ro", TestContext.Current.CancellationToken);
+        _ = await host.FlushAsync(runtime.Handle, TestContext.Current.CancellationToken);
+
+        ReadOnlyNodesController controller = Assert.IsType<ReadOnlyNodesController>(runtime.Runtime!.Controller);
+        CompiledUIBinding valueBinding = Assert.Single(runtime.CompiledView.Bindings.All, static binding => binding.Mode == UIBindingMode.TwoWay && binding.Address.Property.Name == "Value");
+        CompiledUIEvent clickEvent = Assert.Single(runtime.CompiledView.Events.All, static ev => ev.Address.EventName == GraphEvents.NodeClick);
+        CompiledUIEvent runEvent = Assert.Single(runtime.CompiledView.Events.All, static ev => ev.Address.EventName == GraphEvents.Run);
+        CompiledUIEvent saveEvent = Assert.Single(runtime.CompiledView.Events.All, static ev => ev.Address.EventName == GraphEvents.Save);
+        CompiledUIEvent stopEvent = Assert.Single(runtime.CompiledView.Events.All, static ev => ev.Address.EventName == GraphEvents.RunStop);
+
+        // Node click, Run, Run all, and Stop succeed on a read-only NodesComponent while ShowRunPanel is true.
+        _ = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = clickEvent.Id, DynamicParameters = ["n1"] }, TestContext.Current.CancellationToken);
+        Assert.Equal(["n1"], controller.ClickedNodes);
+
+        _ = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = runEvent.Id, DynamicParameters = [UIGraphArguments.RunReason] }, TestContext.Current.CancellationToken);
+        _ = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = runEvent.Id, DynamicParameters = [UIGraphArguments.RunAllReason] }, TestContext.Current.CancellationToken);
+        Assert.Equal([UIGraphArguments.RunReason, UIGraphArguments.RunAllReason], controller.RunReasons);
+
+        _ = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = stopEvent.Id, DynamicParameters = [] }, TestContext.Current.CancellationToken);
+        Assert.Equal(1, controller.Stops);
+
+        // Every graph-save invocation (even carrying RunReason) and client document writes remain strictly refused on a read-only canvas.
+        UICommandExecutionResult refusedRunSave = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = saveEvent.Id, DynamicParameters = [UIGraphArguments.RunReason] }, TestContext.Current.CancellationToken);
+        UICommandExecutionResult refusedAuto = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = saveEvent.Id, DynamicParameters = ["auto"] }, TestContext.Current.CancellationToken);
+        UICommandExecutionResult refusedManual = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = saveEvent.Id, DynamicParameters = [string.Empty] }, TestContext.Current.CancellationToken);
+        Assert.True(refusedRunSave.Refused);
+        Assert.False(refusedRunSave.Command.Success);
+        Assert.True(refusedAuto.Refused);
+        Assert.False(refusedAuto.Command.Success);
+        Assert.True(refusedManual.Refused);
+        Assert.False(refusedManual.Command.Success);
+        Assert.Empty(controller.SaveReasons);
+
+        // Turning off bound ShowRunPanel closes both graph-run and run-stop on the server.
+        await runtime.Runtime.InvokeAsync(() => controller.RunPanelOpen = false, TestContext.Current.CancellationToken);
+        UICommandExecutionResult refusedRunPanelOff = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = runEvent.Id, DynamicParameters = [UIGraphArguments.RunReason] }, TestContext.Current.CancellationToken);
+        UICommandExecutionResult refusedStopPanelOff = await host.ProcessEventAsync(runtime.Handle, new UICommandRequest { EventId = stopEvent.Id, DynamicParameters = [] }, TestContext.Current.CancellationToken);
+        Assert.True(refusedRunPanelOff.Refused);
+        Assert.True(refusedStopPanelOff.Refused);
+        Assert.Equal([UIGraphArguments.RunReason, UIGraphArguments.RunAllReason], controller.RunReasons);
+        Assert.Equal(1, controller.Stops);
+
+        UINodeDocument forged = new([new UINode("forged", "calc", x: 99, y: 99)]);
+        var forgedWire = ObjectToInferredTypesConverter.ToInferredValue(JsonSerializer.SerializeToElement(forged, Wire));
+        _ = await host.ProcessChangeSetAsync(runtime.Handle, new ClientChangeSet { Updates = [new ClientValueUIUpdate { Address = valueBinding.Address, Value = forgedWire }] }, TestContext.Current.CancellationToken);
+        Assert.NotEqual(forged, controller.Sheet);
+    }
+
+    [Fact]
+    public async Task TemplatedNodeRunsTargetsScopedDynamicParametersOnAllRunEffects()
+    {
+        UINodeDocument sheet = new([new UINode("n1", TextNode.NodeKey, values: new Dictionary<string, object?> { [nameof(TextNode.Value)] = "hi" })]);
+        UINodeCatalog catalog = UINodeCatalog.FromTypes(typeof(TextNode));
+        UINodeRuns runs = new("sheet", catalog, () => sheet, next => sheet = next) { ShowRunPanel = true };
+        List<ClientEffect> effects = [];
+
+        UINodeRunOutcome? outcome = await runs.RunAsync(
+            (batch, _) =>
+            {
+                effects.AddRange(batch);
+                return Task.CompletedTask;
+            },
+            (work, _) =>
+            {
+                work();
+                return Task.CompletedTask;
+            },
+            services: null,
+            UIGraphArguments.RunReason,
+            ["tab-b"],
+            TestContext.Current.CancellationToken);
+
+        Assert.NotNull(outcome);
+        Assert.NotEmpty(effects);
+        Assert.All(effects.OfType<TargetedClientEffect>(), static effect =>
+        {
+            Assert.Equal("sheet", effect.Target.Id);
+            Assert.Equal(["tab-b"], effect.Target.DynamicParameters);
+        });
+    }
+
+    private sealed class ReadOnlyNodesUIStartup : UIStartupBase
+    {
+        protected override void ConfigureApplication(UIApplicationBuilder application)
+            => _ = application.Route<ReadOnlyNodesView, ReadOnlyNodesController>("/readonly-nodes");
+    }
+
+    private sealed class ReadOnlyNodesWebStartup : WebStartupBase<ReadOnlyNodesUIStartup>;
+
+    private sealed class ReadOnlyNodesView : UIViewBase, IUIViewDefinition
+    {
+        public static string ViewKey => "test.graph.readonly-nodes";
+
+        protected override IVisualComponent CreateContent()
+            => new StackPanelComponent()
+                .AddChild(new NodesComponent("sheet")
+                    .SetIsReadOnly(true)
+                    .BindShowRunPanel<ReadOnlyNodesController>(static x => x.RunPanelOpen)
+                    .BindValue<ReadOnlyNodesController>(static x => x.Sheet, mode: UIBindingMode.TwoWay)
+                    .OnNodeClick(nameof(ReadOnlyNodesController.NodeClicked), "nodeId")
+                    .OnRun(nameof(ReadOnlyNodesController.Run), UIGraphArguments.Reason("reason"))
+                    .OnSave(nameof(ReadOnlyNodesController.Save), UIGraphArguments.Reason("reason"))
+                    .OnStop(nameof(ReadOnlyNodesController.Stop))
+                );
+    }
+
+    private sealed partial class ReadOnlyNodesController : UIControllerBase
+    {
+        [RecursiveMember]
+        public partial UINodeDocument Sheet { get; set; } = new([new UINode("n1", "calc", x: 32, y: 32)]);
+
+        [RecursiveMember]
+        public partial bool RunPanelOpen { get; set; } = true;
+
+        public List<string> ClickedNodes { get; } = [];
+
+        public List<string> RunReasons { get; } = [];
+
+        public List<string> SaveReasons { get; } = [];
+
+        public int Stops { get; private set; }
+
+        [UICommand]
+        public void NodeClicked(string nodeId)
+            => ClickedNodes.Add(nodeId);
+
+        [UICommand]
+        public void Run(string reason)
+            => RunReasons.Add(reason);
+
+        [UICommand]
+        public void Save(string reason)
+            => SaveReasons.Add(reason);
+
+        [UICommand]
+        public void Stop()
+            => Stops++;
     }
 
     private static Task<UIViewResolution> ResolveAsync(IUIHost host, string? sessionId, string windowId)

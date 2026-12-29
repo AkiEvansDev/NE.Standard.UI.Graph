@@ -7,7 +7,7 @@
 // the menu is drawn with them; drawn, it stays while its row does, as one drawn with the row did.
 
 // `node --test` loads this module as it is: `.ts` on the value imports, `import type` on the rest.
-import { ComponentSelector, ContextMenuLaterAttribute, ContextMenuTemplateAttribute, ItemsHostAttribute, ShortcutAttribute, SplitMenuLaterAttribute, SplitMenuTemplateAttribute } from "../addressing/dom-attributes.ts";
+import { ComponentKeyAttribute, ComponentSelector, ContextMenuLaterAttribute, ContextMenuTemplateAttribute, ItemsHostAttribute, ShortcutAttribute, SplitMenuLaterAttribute, SplitMenuTemplateAttribute } from "../addressing/dom-attributes.ts";
 import { isDeferredSurfaceTemplate } from "../addressing/deferred-surface.ts";
 import { findOwningComponentId, readComponentId } from "../addressing/dom-registry.ts";
 import { forEachSubtree } from "../rendering/client-strings.ts";
@@ -269,9 +269,31 @@ export class RowMenus {
         if (outermost === null && template.parentElement !== null && template.parentElement.hasAttribute(laterAttributeOf(kind)) && readComponentId(template.parentElement) === ownerId)
             return;
 
-        // Out of the row template, beside the outermost one on the page: no row clones it, and a language switch reaches its words.
-        if (outermost !== null)
-            outermost.after(template);
+        if (Number.isInteger(ownerId) && ownerId > 0) {
+            const existing = this.shared.get(key);
+
+            // Already hoisted outside live rows: strip duplicate copy from an SSR submenu's inner template so row removal never orphans `shared`.
+            if (existing !== undefined && existing.isConnected && existing.closest(`[${ComponentKeyAttribute}]`) === null) {
+                if (existing !== template)
+                    template.remove();
+
+                return;
+            }
+        }
+
+        // Out of the row template, beside the outermost host outside any live `[data-ui-key]` row: no row clones it, removing an SSR
+        // row never detaches it, and a language switch always reaches its words.
+        if (outermost !== null) {
+            let anchor: Element = outermost;
+            let enclosingRow = anchor.parentElement?.closest(`[${ComponentKeyAttribute}]`) ?? null;
+
+            while (enclosingRow !== null) {
+                anchor = enclosingRow.closest(`[${ItemsHostAttribute}]`) ?? enclosingRow;
+                enclosingRow = anchor.parentElement?.closest(`[${ComponentKeyAttribute}]`) ?? null;
+            }
+
+            anchor.parentElement?.insertBefore(template, anchor.nextElementSibling);
+        }
 
         if (Number.isInteger(ownerId) && ownerId > 0)
             this.shared.set(key, template);

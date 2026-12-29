@@ -121,6 +121,11 @@ export async function cropPictureAsync(dialogs: DialogEngine, file: File, reques
     if (source === null)
         return "unreadable";
 
+    if (dialogs.isDisposed) {
+        source.release();
+        return "cancelled";
+    }
+
     const decoded = source;
 
     return new Promise<CropOutcome>(resolve => {
@@ -134,6 +139,21 @@ export async function cropPictureAsync(dialogs: DialogEngine, file: File, reques
             host.append(crop.dialog);
         }
 
+        let settled = false;
+        const settle = (outcome: CropOutcome, closeDialog: boolean): void => {
+            if (settled)
+                return;
+
+            settled = true;
+            session = null;
+
+            if (closeDialog)
+                dialogs.close(CropDialogKey);
+
+            decoded.release();
+            resolve(outcome);
+        };
+
         session = {
             file,
             source: decoded,
@@ -141,13 +161,10 @@ export async function cropPictureAsync(dialogs: DialogEngine, file: File, reques
             imaging,
             view: centredView(decoded),
             applying: false,
-            finish: outcome => {
-                session = null;
-                dialogs.close(CropDialogKey);
-                decoded.release();
-                resolve(outcome);
-            }
+            finish: outcome => settle(outcome, true)
         };
+
+        dialogs.onBeforeClose?.(CropDialogKey, () => settle("cancelled", false));
 
         // Written at every opening, so a language switched since shows in its words.
         clientStrings.write(crop.title, null, "ui.crop.title");
@@ -157,7 +174,11 @@ export async function cropPictureAsync(dialogs: DialogEngine, file: File, reques
         clientStrings.write(crop.apply, null, "ui.crop.apply");
         crop.stage.setAttribute(ImageCropFrameAttribute, request.frame);
 
-        dialogs.open(CropDialogKey);
+        if (!dialogs.open(CropDialogKey)) {
+            settle("cancelled", false);
+            return;
+        }
+
         show(crop);
     });
 }
