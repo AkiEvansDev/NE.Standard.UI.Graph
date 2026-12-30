@@ -370,10 +370,11 @@ export class ItemsTemplateRenderer {
                     logWarn("item binding value could not be resolved; the item's path stops short of the property.", { binding, stack });
                 }
 
-                continue;
+                if (!entry.itemScoped || !holdsScopes(binding, stack))
+                    continue;
             }
 
-            const rawValue = resolution.value;
+            const rawValue = resolution.ok ? resolution.value : null;
 
             if ((rawValue === null || rawValue === undefined) && entry.skipsInitialNull)
                 continue;
@@ -388,7 +389,7 @@ export class ItemsTemplateRenderer {
             if (componentRoot === undefined)
                 continue;
 
-            const scope = "scope" in resolution ? resolution.scope : undefined;
+            const scope = resolution.ok && "scope" in resolution ? resolution.scope : lastDynamicScopeItem(binding, stack);
             const held = rawValue ?? binding.fallbackValue;
             const value = shownValue(held, () => entry.translatable && !isContentItem(scope));
             const markup = markupWords(held, this.extensions.converters);
@@ -609,12 +610,13 @@ export class ItemsTemplateRenderer {
                 logWarn("item binding value could not be resolved; the item's path stops short of the property.", { binding, stack });
             }
 
-            return;
+            if (!isItemScoped(binding) || !holdsScopes(binding, stack))
+                return;
         }
 
         // An unset property falls back to the template's value; its words are looked up as a patch's are, unless the item is content.
-        const scope = "scope" in resolution ? resolution.scope : undefined;
-        const held = resolution.value ?? binding.fallbackValue;
+        const scope = resolution.ok && "scope" in resolution ? resolution.scope : lastDynamicScopeItem(binding, stack);
+        const held = (resolution.ok ? resolution.value : null) ?? binding.fallbackValue;
 
         if (only !== undefined && !only(held))
             return;
@@ -675,6 +677,19 @@ export class ItemsTemplateRenderer {
 /** Whether a binding reads an item's path, rather than the controller's value pushed to every copy. */
 function isItemScoped(binding: WebRenderBindingMetadata): boolean {
     return binding.itemTemplate !== null && binding.itemTemplate !== undefined;
+}
+
+function lastDynamicScopeItem(binding: WebRenderBindingMetadata, stack: readonly ItemStackEntry[]): unknown {
+    const scopeId = lastDynamicScopeId(binding);
+
+    if (scopeId > 0) {
+        for (let i = stack.length - 1; i >= 0; i--) {
+            if (stack[i].scopeComponentId === scopeId)
+                return stack[i].item;
+        }
+    }
+
+    return stack.length === 0 ? undefined : stack[stack.length - 1].item;
 }
 
 function lastDynamicScopeId(binding: WebRenderBindingMetadata): number {

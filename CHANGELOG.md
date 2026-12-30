@@ -2,17 +2,12 @@
 
 Each section below becomes the GitHub release body for that tag (`v<version>` in `NE.Standard.UI.Graph`) and is removed from this file after the release is cut.
 
-## 4.2.0
+## 4.2.1
 
 ### Added
 
-- **Split read-only node graph execution (`GraphEvents.Run`, `OnRun`)**: added `GraphEvents.Run` and `NodesComponentExtensions.OnRun` / `OnRunLiteral`, gating `Run` and `RunStop` behind `ShowRunPanel` (`IEventGateComponent`) and allowing read-only canvases to execute without saving (`IReadOnlyInteractiveComponent`, `SubmitsComponent`) while editable canvases commit only their own document; added `UIComponentReference` targeting overloads to `UINodeRuns`.
+- **Border and surface controls on Graph canvases and parameters**: implemented `IBorderedComponent` (`SetBorderThickness`, `SetBorderRadius`, `SetBorderColor`, and responsive `Bind*` counterparts) on `IGraphCanvasComponent` / `GraphCanvasComponentBase` (`.ui-graph__viewport`, keeping `NodesComponent.NodeCornerRadius` separate for nodes and group frames), and implemented `ISurfaceComponent` and `IBorderedComponent` on `NodesParametersComponent` (`.ui-graph-parameters`). Unframed (`0`) and one-sided borders automatically square default outer corners to `0` for full-bleed sheets while honoring an explicit `BorderRadius`, and `CanvasView` accounts for `clientLeft` and `clientTop` across live and cached gestures.
 
 ### Changed
 
-- Built on the framework's 4.2.0 release.
-
-### Fixed
-
-- Enforced `UINodeImageLimits.MaxPixels` in `ImageWork.Draw` across `ResizeImageNode`, `RotateImageNode`, `CropImageNode`, `BlurImageNode`, `FlipImageNode`, and `GrayscaleImageNode`.
-- Hardened canvas document editing, node parameter editors, run panel, and image uploads against inert and read-only states, and fixed `DemoApp.Graph` Planner SQLite startup.
+- Built on the framework's 4.2.1 release.

@@ -36,6 +36,7 @@ public sealed class NodesParametersComponentRenderer : WebComponentRendererBase
         if (!string.IsNullOrWhiteSpace(target) && context.ViewResolution.View.Graph.TryGetComponentId(target, out UIComponentId canvas))
             _ = root.Attribute(TargetAttribute, canvas.Value.ToString(CultureInfo.InvariantCulture));
 
+        ContainerStyleRenderer.RenderContainerStyle(context, root, includeOverflow: false);
         RenderTooltip(context, root);
         RenderAccessibleName(context, root, GraphStrings.Parameters);
         // A holder of the keyboard, as a dialog's surface is: Enter or Escape leaving a field hands the keyboard to the column, and

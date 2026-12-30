@@ -14,9 +14,11 @@ namespace NE.Standard.UI.Graph;
 /// canvas such a component is aimed at offers a pin's <i>Add to parameters</i>. Where it stands is the page's: a column beside the
 /// canvas, a pane the viewer moves (<c>PaneContainerComponent</c>).
 /// </remarks>
+[UIComponentPropertyBlock(typeof(ISurfaceComponent))]
+[UIComponentPropertyBlock(typeof(IBorderedComponent))]
 [UIComponentPropertyBlock(typeof(ITooltipComponent))]
 [UIComponentPropertyBlock(typeof(IAccessibleNameComponent))]
-public abstract partial class NodesParametersComponent<T>(string? id = null) : VisualComponentBase<T>(id), ITooltipComponent, IAccessibleNameComponent, IPressablePartsComponent, IViewValidatedComponent
+public abstract partial class NodesParametersComponent<T>(string? id = null) : VisualComponentBase<T>(id), ISurfaceComponent, IBorderedComponent, ITooltipComponent, IAccessibleNameComponent, IPressablePartsComponent, IViewValidatedComponent
     where T : NodesParametersComponent<T>, IUIComponentDefinition
 {
     /// <summary>

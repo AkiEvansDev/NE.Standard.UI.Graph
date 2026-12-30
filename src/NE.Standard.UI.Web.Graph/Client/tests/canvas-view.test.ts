@@ -567,3 +567,27 @@ test("a canvas with ShowGrid turned off skips SVG grid geometry and transform wr
 
     view.dispose();
 });
+
+test("toViewport measures from the padding box inside asymmetric viewport borders both live and during cached gestures", () => {
+    const viewport = FakeElement.of("ui-graph__viewport").append(FakeElement.of("ui-graph__scene"));
+    const root = FakeElement.of("ui-graph").append(viewport);
+
+    viewport.rect = { left: 20, top: 40, width: 320, height: 240 };
+    Object.defineProperty(viewport, "clientLeft", { value: 0, configurable: true });
+    Object.defineProperty(viewport, "clientTop", { value: 4, configurable: true });
+
+    const store = real<ClientStore>({ readJson: () => null, write: () => {} });
+    const context = real<PluginEngineContext>({ store, names: { collapsed: "data-ui-collapsed" }, observeSize: () => () => {} });
+    const host: CanvasViewHost = { items: () => [], groups: () => [], itemColor: () => "", nodeRect: () => null, nodeExtent: () => null };
+    const view = new CanvasView(real(root), real<CanvasSettings>({ gridSize: 32, minZoom: 0.1, maxZoom: 2.5 }), context, host);
+
+    assert.deepEqual(view.toViewport(real<PointerEvent>({ clientX: 50, clientY: 70 })), { x: 30, y: 26 });
+
+    Object.defineProperty(viewport, "clientLeft", { value: 6, configurable: true });
+    Object.defineProperty(viewport, "clientTop", { value: 2, configurable: true });
+    view.beginGesture();
+    assert.deepEqual(view.toViewport(real<PointerEvent>({ clientX: 50, clientY: 70 })), { x: 24, y: 28 });
+    view.endGesture();
+
+    view.dispose();
+});

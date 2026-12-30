@@ -77,6 +77,8 @@ export class CanvasView {
     private gridStyleZoom = Number.NaN;
     private inGesture = false;
     private gestureViewportRect: DOMRect | null = null;
+    private gestureClientLeft = 0;
+    private gestureClientTop = 0;
     private gestureViewportWidth = 0;
     private gestureViewportHeight = 0;
     private gestureVisibleWidth = 0;
@@ -161,6 +163,8 @@ export class CanvasView {
     private clearGesture(): void {
         this.inGesture = false;
         this.gestureViewportRect = null;
+        this.gestureClientLeft = 0;
+        this.gestureClientTop = 0;
         this.gestureViewportWidth = 0;
         this.gestureViewportHeight = 0;
         this.gestureVisibleWidth = 0;
@@ -250,6 +254,8 @@ export class CanvasView {
             return;
 
         this.gestureViewportRect = this.viewport.getBoundingClientRect();
+        this.gestureClientLeft = this.viewport.clientLeft;
+        this.gestureClientTop = this.viewport.clientTop;
         this.gestureViewportWidth = width;
         this.gestureViewportHeight = height;
         this.gestureVisibleWidth = this.visibleRect().width;
@@ -566,9 +572,14 @@ export class CanvasView {
     }
 
     public toViewport(event: PointerEvent | MouseEvent): Point {
-        const rect = this.gestureViewportRect ?? this.viewport.getBoundingClientRect();
+        const rect = this.gestureViewportRect;
 
-        return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+        if (rect !== null)
+            return { x: event.clientX - rect.left - this.gestureClientLeft, y: event.clientY - rect.top - this.gestureClientTop };
+
+        const current = this.viewport.getBoundingClientRect();
+
+        return { x: event.clientX - current.left - this.viewport.clientLeft, y: event.clientY - current.top - this.viewport.clientTop };
     }
 
     /** A view a pinch made, its zoom already held to the limits. */

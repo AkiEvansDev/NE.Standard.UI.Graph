@@ -15,7 +15,8 @@ namespace NE.Standard.UI.Graph;
 
 /// <summary>The base for a canvas component whose value is the whole document, committed by a save.</summary>
 /// <remarks>Provides the view settings, menus and colour choices every kind of canvas shares; item drawing is the kind's own.</remarks>
-public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComponentBase<T, TDocument>, IGraphCanvasComponent, IFormSubmittingComponent, IReadOnlyInteractiveComponent, IShortcutOwnerComponent
+[UIComponentPropertyBlock(typeof(IBorderedComponent))]
+public abstract partial class GraphCanvasComponentBase<T, TDocument> : InputComponentBase<T, TDocument>, IGraphCanvasComponent, IBorderedComponent, IFormSubmittingComponent, IReadOnlyInteractiveComponent, IShortcutOwnerComponent
     where T : GraphCanvasComponentBase<T, TDocument>, IUIComponentDefinition
 {
     private static readonly UIGraphColorChoice[] DefaultColorChoices = [.. UIGraphColorChoice.Defaults];

@@ -8,7 +8,7 @@ namespace NE.Standard.UI.Graph;
 /// <summary>
 /// What every canvas of the package has, whatever its kind draws on it: the view's settings, the corner menu and the empty surface's.
 /// </summary>
-public interface IGraphCanvasComponent : IInputComponent
+public interface IGraphCanvasComponent : IInputComponent, IBorderedComponent
 {
     /// <summary>Gets the registered property key for <see cref="EdgeShape"/>.</summary>
     static UIProperty EdgeShapeProperty { get; } = new(nameof(EdgeShape));

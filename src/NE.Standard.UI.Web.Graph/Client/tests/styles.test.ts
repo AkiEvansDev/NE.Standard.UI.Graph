@@ -161,7 +161,7 @@ test("the parameters stand beside the canvas in a column of their own; nothing o
     // A card in the page's flow, scrolling its rows; not a panel over the sheet.
     assert.match(column, /flex-direction: column;/);
     assert.match(column, /overflow: hidden auto;/);
-    assert.doesNotMatch(column, /position|z-index/);
+    assert.doesNotMatch(column, /(?:^|\s)(?:position|z-index):/);
     assert.doesNotMatch(css, /ui-graph__parameters[\s,{]|ui-graph__parameters-(toggle|icon|chevron|body)|ui-graph__lead|--ui-graph-lead-top|data-ui-graph-parameters\]/);
     // The corner menu stands alone in its corner, under the run line where there is one; the plan over the trailing side.
     assert.match(rule(".ui-graph .ui-graph__menu-panel"), /position: absolute;\s*left: 0\.5rem;/);
@@ -424,4 +424,24 @@ test("a headed node's coloured head bleeds borderless at rest whether open or fo
     const forced = css.slice(css.indexOf("@media (forced-colors: active)"));
 
     assert.match(forced, /\.ui-graph__node \{\s*--ui-graph-head-bleed: 0px;\s*\}/);
+});
+
+test("the canvas viewport and parameters column read authored border tiers and square their default corners when unframed or stroked on one side", () => {
+    const rules = (selector: string): string => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(match => match[1].trim() === selector).map(match => match[2]).join("");
+    const viewport = rules(".ui-graph__viewport");
+    const parameters = rules(".ui-graph-parameters");
+    const squareEdges = ":is(.ui-border--none, .ui-border--left, .ui-border--top, .ui-border--right, .ui-border--bottom)";
+
+    for (const body of [viewport, parameters]) {
+        assert.match(body, /border-style: solid;/);
+        assert.match(body, /border-width: var\(--ui-border-thickness-xxl,.*var\(--ui-border-thickness, var\(--ui-border-width\)\)\)+;/);
+        assert.match(body, /border-radius: var\(--ui-border-radius-xxl,.*var\(--ui-border-radius, var\(--ui-radius-card\)\)\)+;/);
+        assert.match(body, /border-color: var\(--ui-color-border\);/);
+    }
+
+    assert.match(rules(`.ui-graph__viewport${squareEdges}`), /border-radius: var\(--ui-border-radius-xxl,.*var\(--ui-border-radius, 0\)\)+;/);
+    assert.match(rules(`.ui-graph-parameters${squareEdges}`), /border-radius: var\(--ui-border-radius-xxl,.*var\(--ui-border-radius, 0\)\)+;/);
+    assert.match(parameters, /--ui-surface-fill: var\(--ui-surface-color, var\(--ui-color-surface\)\);/);
+    assert.match(parameters, /background-color: var\(--ui-surface-fill\);/);
+    assert.match(parameters, /background-image: var\(--ui-surface-image\);/);
 });

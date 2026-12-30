@@ -312,6 +312,7 @@ public abstract class GraphCanvasRendererBase<TDocument> : TextContentRendererBa
         _ = root.Element("div", viewport =>
         {
             _ = viewport.Class($"{ClassName}__viewport");
+            BorderStyleRenderer.RenderBorderStyle(context, viewport);
             // The canvas takes the keyboard: Delete, the clipboard keys and Ctrl+S are its own, and it is reached by Tab. A group the
             // package's word describes, not an application: that would take a screen reader's own keys from the panels and fields
             // inside it as well.

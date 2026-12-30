@@ -84,9 +84,7 @@
     flex: 1 0 auto;
     overflow: hidden;
     height: var(--ui-graph-height);
-    border: var(--ui-border-width) solid var(--ui-color-border);
-    border-radius: var(--ui-radius-card);
-    corner-shape: @ui-corner-shape;
+    .ui-authored-border(var(--ui-border-width); var(--ui-radius-card); var(--ui-color-border));
     background: var(--ui-color-background);
     // An opaque ground of its own: what stands on the sheet reads the page's inks, not those of a filled card the canvas is in.
     --ui-faint-base: initial;
@@ -97,6 +95,12 @@
     .ui-user-select(none);
     cursor: grab;
 }
+
+    // With no frame of its own, or a stroke on one side alone (a full-bleed sheet parted by a bottom line), the corners square so the
+    // stroke stays straight and the grid, run bar and log reach the corners; an authored BorderRadius still wins through the chain.
+    .ui-graph__viewport:is(.ui-border--none, .ui-border--left, .ui-border--top, .ui-border--right, .ui-border--bottom) {
+        .ui-responsive-property(border-radius, --ui-border-radius, 0);
+    }
 
     .ui-graph__viewport input,
     .ui-graph__viewport textarea {

@@ -1,6 +1,7 @@
 using System;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
+using NE.Standard.UI.Abstractions.Styling;
 using NE.Standard.UI.Application;
 using NE.Standard.UI.Authoring.Components;
 using NE.Standard.UI.Authoring.Views;
@@ -74,6 +75,25 @@ public sealed partial class NodesParametersComponentTests
         Assert.DoesNotContain("ui-graph__lead", html, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task TheColumnRendersAuthoredSurfaceAndBorderChrome()
+    {
+        var html = await RenderAsync();
+        var plain = RenderedView.TagWith(html, "data-ui-name=\"column\"");
+        var styled = RenderedView.TagWith(html, "data-ui-name=\"styled\"");
+
+        Assert.DoesNotContain("--ui-border-", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("--ui-padding", plain, StringComparison.Ordinal);
+        Assert.DoesNotContain("--ui-surface-color", plain, StringComparison.Ordinal);
+
+        Assert.Contains("ui-border--left", styled, StringComparison.Ordinal);
+        Assert.Contains("--ui-border-thickness: 0px 0px 0px 1px", styled, StringComparison.Ordinal);
+        Assert.Contains("--ui-border-radius: 0px", styled, StringComparison.Ordinal);
+        Assert.Contains("border-color: var(--ui-color-border)", styled, StringComparison.Ordinal);
+        Assert.Contains("--ui-padding: 16px", styled, StringComparison.Ordinal);
+        Assert.Contains("--ui-surface-color: var(--ui-color-background)", styled, StringComparison.Ordinal);
+    }
+
     private static Task<string> RenderAsync()
         => RenderedView.RenderRouteAsync<ParametersWebStartup, ParametersUIStartup>(Route, services: static services => _ = services.AddGraph());
 
@@ -97,7 +117,14 @@ public sealed partial class NodesParametersComponentTests
             => new StackPanelComponent()
                 .AddChild(new NodesParametersComponent("column").SetCanvas("sheet"))
                 .AddChild(new NodesComponent("sheet"))
-                .AddChild(new NodesParametersComponent("loose"));
+                .AddChild(new NodesParametersComponent("loose"))
+                .AddChild(new NodesParametersComponent("styled")
+                    .SetCanvas("sheet")
+                    .SetPadding(UIThickness.Uniform(16))
+                    .SetBackground(UIThemeColor.Background)
+                    .SetBorderThickness(UIThickness.All(1, 0, 0, 0))
+                    .SetBorderRadius(UICornerRadius.Uniform(0))
+                    .SetBorderColor(UIThemeColor.Border));
     }
 
     private sealed class StrayParametersUIStartup : UIStartupBase
